@@ -123,10 +123,16 @@ impl Drop for Playtest {
 pub fn deploy(document: &Document, map_name: &str, mods_dir: &Path) -> io::Result<String> {
     let folder = mods_dir.join(MOD_NAME);
     let maps = folder.join("Maps").join(MOD_NAME);
+    let file_name = plain_name(map_name);
     fs::create_dir_all(&maps)?;
     fs::write(folder.join("everest.yaml"), format!("- Name: {MOD_NAME}\n  Version: 1.0.0\n"))?;
-    write_map(&document.to_value(), &maps.join(format!("{map_name}.bin")))?;
-    Ok(format!("{MOD_NAME}/{map_name}"))
+    write_map(&document.to_value(), &maps.join(format!("{file_name}.bin")))?;
+    Ok(format!("{MOD_NAME}/{file_name}"))
+}
+
+/// The console of the game cuts names at spaces and commas.
+fn plain_name(name: &str) -> String {
+    name.chars().map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '-' }).collect()
 }
 
 struct Follower {
@@ -290,8 +296,8 @@ mod tests {
     fn unsaved_maps_can_be_tested() {
         let mods = temporary("deploy");
         let area = deploy(&Document::empty("x"), "My map", &mods).unwrap();
-        assert_eq!(area, "SummitPlaytest/My map");
-        let map = mods.join("SummitPlaytest/Maps/SummitPlaytest/My map.bin");
+        assert_eq!(area, "SummitPlaytest/My-map");
+        let map = mods.join("SummitPlaytest/Maps/SummitPlaytest/My-map.bin");
         assert_eq!(read_map(&map).unwrap()["__name"], "Map");
         fs::remove_dir_all(mods).unwrap();
     }

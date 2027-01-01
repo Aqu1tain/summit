@@ -1,8 +1,10 @@
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpStream};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+const OPENING_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Talks to the server Everest opens when its debug mode is on.
 #[derive(Clone, Copy)]
@@ -59,10 +61,27 @@ impl Remote {
     pub fn play(&self, area: &str, room: &str, position: Option<(f32, f32)>) -> io::Result<()> {
         let area = encode(area);
         self.get(&format!("/reloadmap?area={area}&side=A"))?;
+        if self.session()?.is_none() {
+            self.open(&area)?;
+        }
         let at = position.map(|(x, y)| format!("&x={x}&y={y}")).unwrap_or_default();
         let room = encode(room);
         self.get(&format!("/tp?area={area}&side=A&level={room}{at}&forcenew=true"))?;
         let _ = self.get("/focus");
+        Ok(())
+    }
+
+    /// Teleporting from the menu can crash Everest, which then creates the save
+    /// while the game reads it. Its console does it safely.
+    fn open(&self, area: &str) -> io::Result<()> {
+        self.get(&format!("/console?command=load%20{area}"))?;
+        let deadline = Instant::now() + OPENING_TIMEOUT;
+        while self.session()?.is_none() {
+            if Instant::now() > deadline {
+                return Err(io::Error::other("Celeste did not open the map, see its log.txt"));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
         Ok(())
     }
 
@@ -150,30 +169,45 @@ mod tests {
         assert_eq!(parse_response(response).unwrap(), "OK!");
     }
 
-    #[test]
-    fn playing_reloads_then_teleports() {
+    /// Plays a map on a pretend game, and returns what was asked of it.
+    fn requests_to_play(sessions: &'static [&'static str]) -> Vec<String> {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let server = std::thread::spawn(move || {
-            (0..3)
-                .map(|_| {
-                    let (mut stream, _) = listener.accept().unwrap();
-                    let mut request = [0; 512];
-                    let length = stream.read(&mut request).unwrap();
-                    stream.write_all(b"HTTP/1.1 200 OK\r\n\r\nOK").unwrap();
-                    let request = String::from_utf8_lossy(&request[..length]).into_owned();
-                    request.split(' ').nth(1).unwrap().to_string()
-                })
-                .collect::<Vec<_>>()
+        let mut sessions = sessions.iter().copied();
+        let server = thread::spawn(move || {
+            let mut asked = Vec::new();
+            while asked.last().map(String::as_str) != Some("/focus") {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0; 512];
+                let length = stream.read(&mut request).unwrap();
+                let request = String::from_utf8_lossy(&request[..length]).into_owned();
+                let path = request.split(' ').nth(1).unwrap().to_string();
+                let body = if path == "/session" { sessions.next().unwrap() } else { "OK" };
+                write!(stream, "HTTP/1.1 200 OK\r\n\r\n{body}").unwrap();
+                asked.push(path);
+            }
+            asked
         });
-        Remote::new(port).play("Summit/my map", "a-00", Some((8.0, 16.0))).unwrap();
+        Remote::new(port).play("Summit/my-map", "a 00", Some((8.0, 16.0))).unwrap();
+        server.join().unwrap()
+    }
+
+    const MENU: &str = "Area: \nSide: '?'\nLevel: \nX: 0\nY: 0\n";
+    const IN_LEVEL: &str = "Area: Summit/my-map\nSide: A\nLevel: b\nX: 0\nY: 0\n";
+    const RELOAD: &str = "/reloadmap?area=Summit/my-map&side=A";
+    const TELEPORT: &str = "/tp?area=Summit/my-map&side=A&level=a%2000&x=8&y=16&forcenew=true";
+
+    #[test]
+    fn playing_reloads_then_teleports() {
+        assert_eq!(requests_to_play(&[IN_LEVEL]), [RELOAD, "/session", TELEPORT, "/focus"]);
+    }
+
+    #[test]
+    fn playing_from_the_menu_opens_the_map_before_teleporting() {
+        let load = "/console?command=load%20Summit/my-map";
         assert_eq!(
-            server.join().unwrap(),
-            [
-                "/reloadmap?area=Summit/my%20map&side=A",
-                "/tp?area=Summit/my%20map&side=A&level=a-00&x=8&y=16&forcenew=true",
-                "/focus",
-            ]
+            requests_to_play(&[MENU, MENU, IN_LEVEL]),
+            [RELOAD, "/session", load, "/session", "/session", TELEPORT, "/focus"]
         );
     }
 }
