@@ -34,7 +34,7 @@ cd summit
 cargo build --release
 ```
 
-The binary will be located in `target/release/summit`.
+The binary will be located in `target/release/summit`. On macOS, `scripts/macos-app.sh` builds `target/release/Summit.app` instead.
 
 ## Usage
 
