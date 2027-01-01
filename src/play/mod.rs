@@ -1,5 +1,6 @@
 //! Trying a map in the game, and learning from how it goes.
 
+pub mod profile;
 pub mod recording;
 pub mod remote;
 
@@ -13,6 +14,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::data::assets::config_dir;
 use crate::map::document::Document;
 use crate::map::file::write_map;
 use crate::play::recording::{Recording, Sample};
@@ -173,7 +175,7 @@ impl Follower {
             }
             if Instant::now() > deadline || self.is_stopped() {
                 return Err(io::Error::other(
-                    "Celeste did not answer, turn on debug mode in the Everest options",
+                    "Celeste did not answer, see its log.txt",
                 ));
             }
             thread::sleep(Duration::from_millis(500));
@@ -246,8 +248,11 @@ pub fn find_game(content_dir: &Path) -> Result<PathBuf, String> {
 /// Without its identifier, Steam would start the game again and drop `--debug` on the way.
 fn open_game(game: &Path) -> io::Result<Child> {
     let folder = game.parent().unwrap_or(game);
+    let profile = config_dir().unwrap_or_default().join("playtest");
+    profile::prepare(&profile::player_saves(folder), &profile)?;
     Command::new(game)
         .arg("--debug")
+        .env("EVEREST_SAVEPATH", profile)
         .env("SteamAppId", STEAM_APP_ID)
         .env("SteamGameId", STEAM_APP_ID)
         .current_dir(folder)
