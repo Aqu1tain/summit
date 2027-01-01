@@ -18,7 +18,7 @@ use crate::map::file::{read_map, MapFile};
 use crate::map::items::{self, tidy_number, Layer, Part};
 use crate::map::prefabs::{self, Prefab};
 use crate::map::problems::{self, Fix, Known, Problem};
-use crate::map::{rooms, styles};
+use crate::map::{chapters, rooms, styles};
 use crate::play::recording::{self, Recording};
 use crate::play::{find_game, Playtest, Start, Status};
 use crate::project::Project;
@@ -210,8 +210,11 @@ impl CelesteMapEditor {
         };
         let start = Start { room: map.rooms[room].name.clone(), position };
         let game = find_game(&assets.content_dir);
-        let test =
-            Playtest::start(map.document(), &map.name(), start, &assets.mods_dir(), game);
+        let mut document = map.document().clone();
+        if self.is_game_map() {
+            chapters::keep_rules(&mut document, &map.name());
+        }
+        let test = Playtest::start(&document, &map.name(), start, &assets.mods_dir(), game);
         match test {
             Ok(test) => {
                 self.finish_test();

@@ -1,6 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde_json::{json, Value};
+
+use crate::map::document::{child_or_insert, Document};
+
 /// A chapter of the base game, with one map per side.
 #[derive(Debug, PartialEq)]
 pub struct Chapter {
@@ -43,6 +47,64 @@ fn group_by_chapter(paths: impl Iterator<Item = PathBuf>) -> Vec<Chapter> {
     chapters
 }
 
+/// Writes in a copy of a chapter what the game only sets for the original, such as
+/// the lack of a dash in the prologue. Settings already in the map win.
+pub fn keep_rules(document: &mut Document, stem: &str) {
+    let (number, side, name) = parse_stem(stem);
+    let number = if name == "Lost Levels" { 10 } else { number };
+    let Some((inventory, settings)) = rules(number, side) else { return };
+    let meta = child_or_insert(document.root_mut(), "meta");
+    for (key, value) in settings.as_object().into_iter().flatten() {
+        set_if_missing(meta, key, value);
+    }
+    set_if_missing(child_or_insert(meta, "mode"), "Inventory", &inventory.into());
+}
+
+fn set_if_missing(element: &mut Value, key: &str, value: &Value) {
+    if element[key].is_null() || element[key] == "" {
+        element[key] = value.clone();
+    }
+}
+
+/// Abilities and settings of each chapter, as found in the code of Celeste 1.4.
+fn rules(chapter: u32, side: Side) -> Option<(&'static str, Value)> {
+    Some(match chapter {
+        0 => ("Prologue", json!({ "IntroType": "WalkInRight" })),
+        1 => ("Default", json!({ "IntroType": "Jump" })),
+        2 => (
+            if side == Side::A { "OldSite" } else { "Default" },
+            json!({
+                "IntroType": "WakeUp", "Dreaming": true, "ColorGrade": "oldsite",
+                "DarknessAlpha": 0.15, "BloomBase": 0.5,
+            }),
+        ),
+        3 => ("Default", json!({ "IntroType": "WalkInRight", "DarknessAlpha": 0.15 })),
+        4 => (
+            "Default",
+            json!({
+                "IntroType": "WalkInRight", "DarknessAlpha": 0.1, "BloomBase": 0.25,
+                "Jumpthru": "cliffside",
+            }),
+        ),
+        5 => (
+            "Default",
+            json!({ "IntroType": "WakeUp", "DarknessAlpha": 0.15, "Jumpthru": "temple" }),
+        ),
+        6 => (
+            "Default",
+            json!({
+                "IntroType": "None", "ColorGrade": "reflection", "DarknessAlpha": 0.2,
+                "BloomBase": 0.2, "Jumpthru": "reflection",
+            }),
+        ),
+        7 => ("TheSummit", json!({ "IntroType": "None", "BloomBase": 0.2, "Jumpthru": "temple" })),
+        8 => ("TheSummit", json!({ "IntroType": "WalkInLeft" })),
+        9 => ("Core", json!({ "IntroType": "WalkInRight", "CoreMode": "Hot", "Jumpthru": "core" })),
+        10 => ("Farewell", json!({ "IntroType": "ThinkForABit", "BloomBase": 0.5 })),
+        _ => return None,
+    })
+}
+
 /// `1H-ForsakenCity` is the B-side of chapter 1, `1X-ForsakenCity` its C-side.
 fn parse_stem(stem: &str) -> (u32, Side, String) {
     let (prefix, name) = stem.split_once('-').unwrap_or(("", stem));
@@ -69,6 +131,35 @@ fn split_words(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::document::child;
+
+    fn inventory(document: &Document) -> Value {
+        let mode = child(&document.root, "meta").and_then(|meta| child(meta, "mode"));
+        mode.map_or(Value::Null, |mode| mode["Inventory"].clone())
+    }
+
+    #[test]
+    fn copies_of_chapters_keep_their_abilities() {
+        let kept = |stem: &str| {
+            let mut document = Document::empty(stem);
+            keep_rules(&mut document, stem);
+            inventory(&document)
+        };
+        assert_eq!(kept("0-Intro"), "Prologue");
+        assert_eq!(kept("2-OldSite"), "OldSite");
+        assert_eq!(kept("2H-OldSite"), "Default");
+        assert_eq!(kept("7X-Summit"), "TheSummit");
+        assert_eq!(kept("LostLevels"), "Farewell");
+    }
+
+    #[test]
+    fn settings_of_the_map_win_over_those_of_the_chapter() {
+        let mut document = Document::empty("0-Intro");
+        let meta = child_or_insert(document.root_mut(), "meta");
+        child_or_insert(meta, "mode")["Inventory"] = json!("Core");
+        keep_rules(&mut document, "0-Intro");
+        assert_eq!(inventory(&document), "Core");
+    }
 
     #[test]
     fn sides_are_grouped_in_game_order() {

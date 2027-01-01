@@ -20,6 +20,7 @@ use crate::app::selection::Selection;
 use crate::config::keybindings::{InputBinding, KeyBindings};
 use crate::app::workspace::{Checks, Dialog, Playing, Reference, Safety};
 use crate::data::assets::{config_dir, save_install_dir, CelesteAssets};
+use crate::map::chapters::keep_rules;
 use crate::map::file::{read_map, MapFile};
 use crate::map::items::{Layer, TileLayer};
 use crate::map::prefabs::Prefab;
@@ -236,7 +237,14 @@ impl CelesteMapEditor {
     }
 
     pub fn save_as(&mut self, path: &Path) -> bool {
-        let result = self.map.as_mut().map_or(Ok(()), |map| map.save_as(path));
+        let chapter = self.is_game_map();
+        let result = self.map.as_mut().map_or(Ok(()), |map| {
+            let stem = map.name();
+            if chapter {
+                map.edit("Chapter rules", None, |document| keep_rules(document, &stem));
+            }
+            map.save_as(path)
+        });
         self.saved(result)
     }
 
