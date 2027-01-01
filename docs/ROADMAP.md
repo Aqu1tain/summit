@@ -13,7 +13,7 @@ Priorities come from what mapmakers report on r/celestegame, on the issue tracke
 | P0 | Autosave and recovery | Done |
 | P1 | Search in the player's own words, with previews | Done, previews are still images |
 | P1 | Interactive inspector | Done, links between switches and gates are not drawn |
-| P1 | One key playtest | Starts the game and loads the map, teleporting waits for Everest to support Celeste 1.5 |
+| P1 | One key playtest | Done, checked with Celeste 1.4 and Everest on macOS. Everest does not support Celeste 1.5 yet |
 | P1 | Diagnostics and dependencies | Done |
 | P1 | Visual styleground editor | Images are previewed, effects are only listed |
 | P1 | Project manager | Done |
