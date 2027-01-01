@@ -1,19 +1,18 @@
-# Summit - Celeste Map Editor
+# Summit
 
-Summit is a graphical editor for Celeste map files. It uses Cairn for file conversions between Celeste's binary format and JSON.
+Summit is a graphical editor for Celeste maps. It reads and writes the game's binary format through [Cairn](https://github.com/Aqu1tain/cairn).
 
 ## Features
 
-- View and edit Celeste map files
-- Visual grid-based tile editor
-- View all rooms at once or focus on a specific room
+- Draws rooms with the game's own tiles, decals and entity sprites
+- Places and removes foreground tiles, with autotiling
+- Lists every chapter and side of the installed game
 - Customizable key bindings
-- Simple and intuitive UI
 
 ## Requirements
 
-- Cairn (must be installed and available in your PATH)
-- Rust (for building from source)
+- Rust, to build from source
+- Celeste, for tiles and sprites. Steam installs are detected, any other folder can be chosen from File > Celeste folder
 
 ## Building from Source
 
@@ -27,44 +26,29 @@ The binary will be located in `target/release/summit`.
 
 ## Usage
 
-1. Open Summit
-2. Click File > Open to select a Celeste .bin map file
-3. Edit the map by placing or removing tiles
-4. Save your changes with File > Save
+Pick a chapter on the start screen, or open any `.bin` map. Maps of the game itself are saved as a copy, so the originals stay intact.
 
 ### Controls
 
-- Pan: Middle Mouse Button (default)
-- Place Block: Left Mouse Button (default)
-- Remove Block: Right Mouse Button (default)
-- Zoom In: E key or mouse wheel up
-- Zoom Out: Q key or mouse wheel down
-- Save: Ctrl+S
-- Open: Ctrl+O
+- Pan: Middle Mouse Button
+- Place tile: Left Mouse Button, held to paint
+- Remove tile: Right Mouse Button
+- Zoom: mouse wheel, pinch, or E and Q
+- Save: Ctrl+S, or Cmd+S on macOS
+- Open: Ctrl+O, or Cmd+O on macOS
 
-All key bindings can be customized in the View > Key Bindings menu.
+All of them can be changed in View > Key bindings.
 
 ## Project Structure
 
 ```
-summit/
-├── src/
-│   ├── main.rs                 # Entry point
-│   ├── app.rs                  # CelesteMapEditor app implementation
-│   ├── map/
-│   │   ├── mod.rs              # Module exports
-│   │   ├── loader.rs           # Map loading/saving functions
-│   │   └── editor.rs           # Map editing functions
-│   ├── ui/
-│   │   ├── mod.rs              # Module exports
-│   │   ├── render.rs           # Rendering functions
-│   │   ├── dialogs.rs          # UI dialogs (open, save, etc.)
-│   │   └── input.rs            # Input handling
-│   └── config/
-│       ├── mod.rs              # Module exports
-│       └── keybindings.rs      # Key bindings management
-├── Cargo.toml
-└── README.md
+src/
+├── app/       Editor state and camera
+├── config/    Key bindings
+├── data/      Celeste assets: atlas, tilesets, install folder
+├── map/       Map files, rooms and chapter list
+└── ui/        Canvas, panels, dialogs, start screen and theme
+tests/         Editing sessions driven through the interface
 ```
 
 ## Acknowledgments
