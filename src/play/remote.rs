@@ -1,5 +1,5 @@
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpStream};
 use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -35,8 +35,11 @@ impl Remote {
     }
 
     fn connect(&self) -> io::Result<TcpStream> {
-        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, self.port));
-        TcpStream::connect_timeout(&address, Duration::from_millis(500))
+        let connect = |ip: IpAddr| {
+            TcpStream::connect_timeout(&(ip, self.port).into(), Duration::from_millis(500))
+        };
+        // Everest listens on "localhost", which is IPv6 only on macOS.
+        connect(Ipv4Addr::LOCALHOST.into()).or_else(|_| connect(Ipv6Addr::LOCALHOST.into()))
     }
 
     pub fn get(&self, path: &str) -> io::Result<String> {
@@ -117,6 +120,15 @@ fn encode(text: &str) -> String {
 mod tests {
     use super::*;
     use std::net::TcpListener;
+
+    #[test]
+    fn finds_the_game_on_either_loopback_address() {
+        for address in ["127.0.0.1:0", "[::1]:0"] {
+            let listener = TcpListener::bind(address).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            assert!(Remote::new(port).is_up(), "{address}");
+        }
+    }
 
     #[test]
     fn reads_where_the_player_is() {
