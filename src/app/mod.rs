@@ -85,9 +85,9 @@ impl CelesteMapEditor {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let mut editor = Self {
             assets: CelesteAssets::load_installed(&cc.egui_ctx),
+            key_bindings: KeyBindings::load(),
             ..Self::default()
         };
-        editor.key_bindings.load();
         if editor.assets.is_none() {
             editor.error = Some("Celeste not found. Choose its folder in the File menu.".into());
         }
@@ -131,6 +131,15 @@ impl CelesteMapEditor {
     pub fn save_as(&mut self, path: &Path) -> bool {
         let result = self.map.as_mut().map_or(Ok(()), |map| map.save_as(path));
         self.report("Map not saved", result)
+    }
+
+    pub fn set_key_bindings(&mut self, bindings: KeyBindings) {
+        if bindings == self.key_bindings {
+            return;
+        }
+        let saved = bindings.save();
+        self.key_bindings = bindings;
+        self.report("Key bindings not saved", saved);
     }
 
     pub fn load_assets(&mut self, install_dir: &Path, ctx: &egui::Context) {
