@@ -157,7 +157,7 @@ pub fn images(style: &Value, view: Rect, time: f32, atlas: &Atlas) -> Vec<Image>
     let strength = value("alpha", 1.0)
         * fade(style["fadex"].as_str(), seen_from.x)
         * fade(style["fadey"].as_str(), seen_from.y);
-    let tint = faded(color.unwrap_or(Color32::WHITE), strength, style["blendmode"] == "additive");
+    let tint = faded(color.unwrap_or(Color32::WHITE), strength);
 
     let rows = positions(start.y, size.y, view.height(), loops[1]);
     let columns = positions(start.x, size.x, view.width(), loops[0]);
@@ -167,15 +167,11 @@ pub fn images(style: &Value, view: Rect, time: f32, atlas: &Atlas) -> Vec<Image>
         .collect()
 }
 
-/// The game mixes colors as they are stored, the editor as light: fading the
-/// stored values brings both close. Additive images are faded twice by the game.
-fn faded(color: Color32, strength: f32, additive: bool) -> Color32 {
-    let strength = strength.clamp(0.0, 1.0);
-    let scale = |channel: u8, by: f32| (f32::from(channel) * by).round() as u8;
-    let light = if additive { strength * strength } else { strength };
-    let alpha = if additive { 0 } else { scale(255, strength) };
-    let [r, g, b] = [color.r(), color.g(), color.b()].map(|channel| scale(channel, light));
-    Color32::from_rgba_premultiplied(r, g, b, alpha)
+/// The game fades colors as they are stored, transparency included.
+fn faded(color: Color32, strength: f32) -> Color32 {
+    let scale = |channel: u8| (f32::from(channel) * strength.clamp(0.0, 1.0)).round() as u8;
+    let [r, g, b, a] = color.to_array().map(scale);
+    Color32::from_rgba_premultiplied(r, g, b, a)
 }
 
 /// Strength at a position, from ranges such as `n200-n100,0-1:300-400,1-0`.
@@ -251,13 +247,6 @@ mod tests {
                 json!({ "__name": "parallax", "only": "b", "loopx": false }),
             ]
         );
-    }
-
-    #[test]
-    fn additive_images_only_add_a_little_light() {
-        let white = Color32::WHITE;
-        assert_eq!(faded(white, 0.5, false), Color32::from_rgba_premultiplied(128, 128, 128, 128));
-        assert_eq!(faded(white, 0.25, true), Color32::from_rgba_premultiplied(16, 16, 16, 0));
     }
 
     #[test]

@@ -19,8 +19,8 @@ const DECAL_DELAY: f32 = 1.0 / 12.0;
 
 const SCREEN: &str = "playbackBillboard";
 const SCREEN_COLOR: Color32 = Color32::from_rgb(29, 24, 56);
-/// A tenth of white, as the game adds it.
-const NOISE_COLOR: Color32 = Color32::from_rgba_premultiplied(26, 26, 26, 26);
+/// Looks like the tenth of white the game puts on that color.
+const NOISE_COLOR: Color32 = Color32::from_rgba_premultiplied(44, 44, 50, 26);
 const NOISE_FRAMES: usize = 16;
 
 pub struct Room {

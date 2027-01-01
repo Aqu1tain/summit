@@ -1,3 +1,4 @@
+pub mod blend;
 pub mod canvas;
 pub mod decor;
 pub mod dialogs;

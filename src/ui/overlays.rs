@@ -9,7 +9,7 @@ use crate::map::physics::{self, Hitbox};
 use crate::map::room::Room;
 use crate::map::styles::{self, Side};
 use crate::map::weather;
-use crate::ui::paint::Batch;
+use crate::ui::blend::Blended;
 use crate::ui::theme::{counted, RAISED, TEXT};
 
 const HITBOX: Color32 = Color32::from_rgb(255, 92, 92);
@@ -120,21 +120,21 @@ pub fn player_frame(editor: &CelesteMapEditor) -> Option<(Rect, &Room)> {
 pub fn decor(editor: &CelesteMapEditor, painter: &Painter, side: Side, time: f32) {
     let Some((frame, room)) = player_frame(editor) else { return };
     let Some((map, assets)) = editor.map.as_ref().zip(editor.assets.as_ref()) else { return };
-    let painter = painter.with_clip_rect(
-        editor.camera.rect_to_screen(frame).intersect(painter.clip_rect()),
-    );
+    let area = editor.camera.rect_to_screen(frame).intersect(painter.clip_rect());
+    let painter = painter.with_clip_rect(area);
     if side == Side::Background {
-        painter.rect_filled(painter.clip_rect(), 0.0, Color32::BLACK);
+        painter.rect_filled(area, 0.0, Color32::BLACK);
     }
-    let mut batch = Batch::new(editor.camera, frame);
+    let mut layer = Blended::default();
     for style in styles::drawn(map.document(), side) {
         if styles::shows_in(&style, &room.name) {
-            batch.images(&styles::images(&style, frame, time, &assets.atlas));
+            let adds = style["blendmode"] == "additive";
+            layer.images(&styles::images(&style, frame, time, &assets.atlas), adds, &editor.camera);
             let effect = style["__name"].as_str().unwrap_or_default();
-            batch.images(&weather::images(effect, frame, time, &assets.atlas));
+            layer.images(&weather::images(effect, frame, time, &assets.atlas), false, &editor.camera);
         }
     }
-    batch.paint(&painter);
+    layer.paint(&painter, area);
 }
 
 /// Dims everything the player would not see.
