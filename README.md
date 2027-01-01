@@ -38,7 +38,7 @@ The binary will be located in `target/release/summit`. On macOS, `scripts/macos-
 
 ## Usage
 
-Create a project, pick a chapter on the start screen, or open any `.bin` map. Maps of the game itself are saved as a copy, so the originals stay intact.
+Create a project, pick a chapter on the start screen, or open any `.bin` map. `summit path/to/map.bin` opens one directly. Maps of the game itself are saved as a copy, so the originals stay intact.
 
 Cmd+K (Ctrl+K elsewhere) reaches every command, room and object by name.
 

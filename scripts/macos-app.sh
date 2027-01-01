@@ -30,6 +30,7 @@ cat > "$app/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-cp target/release/summit "$app/MacOS/summit"
+cp target/release/summit "$app/MacOS/summit.new"
+mv "$app/MacOS/summit.new" "$app/MacOS/summit"
 codesign --force --sign - target/release/Summit.app
 echo "target/release/Summit.app"
