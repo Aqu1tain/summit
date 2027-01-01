@@ -1,5 +1,7 @@
 # Summit
 
+![Static Badge](https://img.shields.io/badge/still_in_dev-pre--release-blue)
+
 Summit is a graphical editor for Celeste maps. It reads and writes the game's binary format through [Cairn](https://github.com/Aqu1tain/cairn).
 
 ## Features
