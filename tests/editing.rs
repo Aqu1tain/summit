@@ -153,6 +153,13 @@ fn a_stroke_paints_without_gaps_and_is_undone_at_once() {
 }
 
 #[test]
+fn tools_are_chosen_from_their_icons() {
+    let mut session = Session::with_tool("icons", Tool::Select);
+    session.click(pos2(234.0, 172.0));
+    assert_eq!(session.editor.tool, Tool::Brush);
+}
+
+#[test]
 fn right_click_erases_and_rectangles_fill() {
     let mut session = Session::with_tool("rectangle", Tool::Rectangle);
     session.editor.tile_layer = TileLayer::Background;

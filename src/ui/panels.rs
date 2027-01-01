@@ -9,7 +9,7 @@ use crate::play::Status;
 use crate::ui::dialogs::{
     export_mod, pick_celeste_dir, pick_map, pick_recording, pick_reference, save_map, save_map_as,
 };
-use crate::ui::tools::{self, Tool};
+use crate::ui::tools;
 use crate::ui::theme::{
     bar_frame, counted, primary_button, ACCENT, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY,
 };
@@ -37,10 +37,6 @@ pub fn menu_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 view_menu(editor, ui);
             });
             editor.block_canvas(menu_open, ctx);
-            if editor.map.is_some() {
-                ui.add_space(16.0);
-                toolbar(editor, ui);
-            }
             open_map_title(editor, ui);
         });
     });
@@ -51,6 +47,7 @@ fn open_map_title(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let (name, path, modified) = (map.name(), map.path.display().to_string(), map.is_modified());
     let status = editor.playing.test.as_ref().map(|test| test.status.clone());
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().button_padding.x = 12.0;
         match status {
             None => {
                 let play = ui.add(primary_button("Play")).on_hover_text("This room, F5");
@@ -116,18 +113,6 @@ fn file_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     if ui.button("Quit").clicked() {
         ui.close_menu();
         editor.request(Action::Quit);
-    }
-}
-
-fn toolbar(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    ui.spacing_mut().item_spacing.x = 4.0;
-    ui.spacing_mut().button_padding.x = 10.0;
-    for tool in Tool::ALL {
-        let button = ui.selectable_label(editor.tool == tool, tool.label());
-        if button.on_hover_text(format!("{:?}", tool.key())).clicked() {
-            editor.cancel_gesture();
-            editor.tool = tool;
-        }
     }
 }
 

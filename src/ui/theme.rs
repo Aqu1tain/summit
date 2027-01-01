@@ -36,7 +36,8 @@ pub fn apply(ctx: &egui::Context) {
     style.spacing.item_spacing = Vec2::new(8.0, 8.0);
     style.spacing.button_padding = Vec2::new(12.0, 4.0);
     style.spacing.interact_size = Vec2::new(40.0, 28.0);
-    style.spacing.window_margin = Margin::same(20.0);
+    // Only tooltips and popups use it, windows come with `window_frame`.
+    style.spacing.window_margin = Margin::symmetric(12.0, 8.0);
     style.spacing.combo_height = 320.0;
 
     let visuals = &mut style.visuals;
@@ -65,6 +66,10 @@ fn widget(fill: Color32, border: Color32, text: Color32) -> WidgetVisuals {
 
 pub fn bar_frame() -> Frame {
     Frame::none().fill(PANEL).inner_margin(Margin::symmetric(12.0, 4.0))
+}
+
+pub fn window_frame(ctx: &egui::Context) -> Frame {
+    Frame::window(&ctx.style()).inner_margin(Margin::same(20.0))
 }
 
 pub fn primary_button(text: &str) -> Button {

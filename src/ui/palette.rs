@@ -4,7 +4,7 @@ use crate::app::workspace::{Dialog, NewProject, Palette, PlayFrom};
 use crate::app::{Action, CelesteMapEditor};
 use crate::map::items::Layer;
 use crate::ui::dialogs;
-use crate::ui::theme::{TEXT, TEXT_MUTED};
+use crate::ui::theme::{window_frame, TEXT, TEXT_MUTED};
 use crate::ui::tools::Tool;
 
 const SHOWN: usize = 12;
@@ -22,6 +22,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut palette: Pal
     let mut keep = true;
     let mut chosen = None;
     egui::Window::new("palette")
+        .frame(window_frame(ctx))
         .title_bar(false)
         .resizable(false)
         .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 96.0))

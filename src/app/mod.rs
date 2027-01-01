@@ -26,7 +26,7 @@ use crate::map::prefabs::Prefab;
 use crate::map::room::Room;
 use crate::map::styles::Side;
 use crate::ui::tools::{self, Gesture, Tool};
-use crate::ui::{canvas, dialogs, library, panels, start, theme};
+use crate::ui::{canvas, dialogs, library, panels, start, theme, toolbar};
 
 const ZOOM_STEP: f32 = 1.2;
 
@@ -359,6 +359,7 @@ impl CelesteMapEditor {
         panels::status_bar(self, ctx);
         panels::problem_list(self, ctx);
         panels::room_list(self, ctx);
+        toolbar::show(self, ctx);
         library::side_panel(self, ctx);
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(theme::CANVAS))

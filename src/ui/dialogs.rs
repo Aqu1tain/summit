@@ -7,7 +7,7 @@ use crate::config::keybindings::{InputBinding, KeyBindings, KEYS, MOUSE_BUTTONS}
 use crate::map::backups::{age, now};
 use crate::map::document::child_or_insert;
 use crate::plugins::Field;
-use crate::ui::theme::{primary_button, TEXT_MUTED};
+use crate::ui::theme::{primary_button, window_frame, TEXT_MUTED};
 use crate::ui::{form, palette};
 
 fn map_picker() -> rfd::FileDialog {
@@ -51,6 +51,7 @@ pub fn unsaved_changes(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     }
     let name = editor.map.as_ref().map(|m| m.name()).unwrap_or_default();
     egui::Window::new(format!("Save changes to {name}?"))
+        .frame(window_frame(ctx))
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -118,7 +119,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         Dialog::Recover(unsaved) => {
             let name = unsaved.map.file_stem().unwrap_or_default().to_string_lossy().into_owned();
             let mut keep = true;
-            window("Unsaved work found").show(ctx, |ui| {
+            window("Unsaved work found", ctx).show(ctx, |ui| {
                 ui.label(format!("{name} was not saved last time"));
                 ui.horizontal(|ui| {
                     if ui.add(primary_button("Recover")).clicked() {
@@ -140,8 +141,9 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     }
 }
 
-fn window<'a>(title: &str) -> egui::Window<'a> {
+fn window<'a>(title: &str, ctx: &egui::Context) -> egui::Window<'a> {
     egui::Window::new(title.to_string())
+        .frame(window_frame(ctx))
         .collapsible(false)
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -150,7 +152,7 @@ fn window<'a>(title: &str) -> egui::Window<'a> {
 fn new_project(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut form: NewProject) {
     let mut open = true;
     let mut done = false;
-    window("New project").open(&mut open).show(ctx, |ui| {
+    window("New project", ctx).open(&mut open).show(ctx, |ui| {
         egui::Grid::new("project").num_columns(2).show(ui, |ui| {
             ui.label("Title");
             ui.add(TextEdit::singleline(&mut form.title).hint_text("Night Climb"));
@@ -178,7 +180,7 @@ fn versions(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let versions = editor.safety.versions(&path);
     let mut open = true;
     let mut chosen = None;
-    window("Earlier versions").open(&mut open).show(ctx, |ui| {
+    window("Earlier versions", ctx).open(&mut open).show(ctx, |ui| {
         if versions.is_empty() {
             ui.label("None yet, one is kept every minute of work");
         }
@@ -202,7 +204,7 @@ fn versions(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
 fn save_prefab(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut name: String) {
     let mut open = true;
     let mut done = false;
-    window("Save prefab").open(&mut open).show(ctx, |ui| {
+    window("Save prefab", ctx).open(&mut open).show(ctx, |ui| {
         ui.add(TextEdit::singleline(&mut name).hint_text("Name"));
         let ready = !name.trim().is_empty();
         if ui.add_enabled(ready, primary_button("Save prefab")).clicked() {
@@ -218,7 +220,7 @@ fn save_prefab(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut name: Str
 fn pick_background(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let mut open = true;
     let mut chosen = None;
-    window("Background from").open(&mut open).show(ctx, |ui| {
+    window("Background from", ctx).open(&mut open).show(ctx, |ui| {
         let chapters = editor.assets.iter().flat_map(|assets| &assets.chapters);
         for chapter in chapters {
             ui.horizontal(|ui| {
@@ -247,7 +249,7 @@ fn map_settings(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let mut open = true;
     let mut change = None;
     let meta = with_meta_defaults(&editor.map_settings());
-    window("Map settings").open(&mut open).show(ctx, |ui| {
+    window("Map settings", ctx).open(&mut open).show(ctx, |ui| {
         egui::ScrollArea::vertical().max_height(480.0).show(ui, |ui| {
             change = form::show(ui, "meta", &meta_fields(), &meta);
         });
@@ -342,6 +344,7 @@ fn key_bindings(editor: &mut CelesteMapEditor, ctx: &egui::Context) -> bool {
     let mut bindings = editor.key_bindings.clone();
 
     egui::Window::new("Key bindings")
+        .frame(window_frame(ctx))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

@@ -9,4 +9,5 @@ pub mod palette;
 pub mod panels;
 pub mod start;
 pub mod theme;
+pub mod toolbar;
 pub mod tools;
