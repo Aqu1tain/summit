@@ -219,6 +219,12 @@ impl Plugins {
         sides.map_or([false; 2], |(horizontal, vertical)| [horizontal, vertical])
     }
 
+    pub fn minimum_size(&self, kind: Kind, item: &Value) -> [f32; 2] {
+        let size: Option<(f32, f32)> =
+            self.item(item).and_then(|item| self.call("minimumSize", (kind.key(), item)));
+        size.map_or([8.0; 2], |(width, height)| [width, height])
+    }
+
     /// Lets the plugin flip, rotate or otherwise change an item. `None` when it refuses.
     pub fn edit(
         &self,

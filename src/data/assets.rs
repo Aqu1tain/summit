@@ -82,6 +82,11 @@ impl CelesteAssets {
     }
 }
 
+/// Where Summit keeps its own files.
+pub fn config_dir() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join("summit"))
+}
+
 pub fn save_install_dir(install_dir: &Path) -> io::Result<()> {
     let path = install_dir_file()
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "No config directory"))?;
@@ -97,7 +102,7 @@ fn saved_install_dir() -> Option<PathBuf> {
 }
 
 fn install_dir_file() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("summit").join("celeste_path.txt"))
+    Some(config_dir()?.join("celeste_path.txt"))
 }
 
 fn default_install_dirs() -> Vec<PathBuf> {

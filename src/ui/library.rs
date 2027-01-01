@@ -1,0 +1,468 @@
+use std::time::{Duration, Instant};
+
+use eframe::egui::{
+    self, vec2, Align, Align2, Layout, Rect, Response, RichText, Sense, TextEdit, TextStyle, Ui,
+    Vec2,
+};
+use serde_json::{json, Value};
+
+use crate::app::favorites::SLOTS;
+use crate::app::CelesteMapEditor;
+use crate::data::tile_xml::Tileset;
+use crate::map::items::{Layer, TileLayer};
+use crate::map::room::TILE_PX;
+use crate::plugins::Field;
+use crate::ui::form;
+use crate::ui::paint::paint_fitted;
+use crate::ui::theme::{bar_frame, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
+use crate::ui::tools::{self, Tool};
+
+const WIDTH: f32 = 296.0;
+const ROW_HEIGHT: f32 = 40.0;
+const THUMBNAIL: f32 = 32.0;
+const PREVIEW_BUDGET: Duration = Duration::from_millis(4);
+
+/// What goes with the current tool: tiles to draw, objects to place or settings to change.
+pub fn side_panel(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
+    if editor.map.is_none() {
+        return;
+    }
+    let margin = egui::style::Margin::symmetric(16.0, 12.0);
+    egui::SidePanel::right("library")
+        .frame(bar_frame().fill(PANEL).inner_margin(margin))
+        .resizable(false)
+        .default_width(WIDTH)
+        .show(ctx, |ui| {
+            ui.set_width(WIDTH);
+            match editor.tool {
+                Tool::Place => objects(editor, ui),
+                Tool::Rooms => room_settings(editor, ui),
+                Tool::Select => selection(editor, ui),
+                _ => tilesets(editor, ui),
+            }
+        });
+}
+
+pub fn title(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).color(TEXT));
+}
+
+fn tilesets(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.selectable_value(&mut editor.tile_layer, TileLayer::Foreground, "Foreground");
+        ui.selectable_value(&mut editor.tile_layer, TileLayer::Background, "Background");
+    });
+    if matches!(editor.tool, Tool::Brush | Tool::Line) {
+        ui.add(egui::Slider::new(&mut editor.brush_size, 1..=9).text("Brush size"));
+    }
+    ui.add_space(8.0);
+
+    let current = editor.tile();
+    let Some(assets) = &editor.assets else {
+        ui.label("Tiles need the Celeste folder");
+        return;
+    };
+    let tilesets = match editor.tile_layer {
+        TileLayer::Foreground => &assets.fg_tilesets,
+        TileLayer::Background => &assets.bg_tilesets,
+    };
+    let mut sorted: Vec<&Tileset> = tilesets.values().filter(|t| t.id != 'z').collect();
+    sorted.sort_by_key(|tileset| tileset.name());
+
+    let mut chosen = None;
+    egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for tileset in sorted {
+            let (row, thumbnail) = list_row(ui, tileset.id == current, &tileset.name(), "");
+            if let Some(sprite) = assets.atlas.sprite(&tileset.sprite_path) {
+                let corner = Rect::from_min_size(Default::default(), Vec2::splat(TILE_PX * 4.0));
+                let region = corner.intersect(Rect::from_min_size(Default::default(), sprite.size));
+                paint_fitted(ui.painter(), &[sprite.region_image(region, region)], thumbnail);
+            }
+            if row.clicked() {
+                chosen = Some(tileset.id);
+            }
+        }
+    });
+    if let Some(tile) = chosen {
+        editor.set_tile(tile);
+    }
+}
+
+/// A list entry with room for a picture. Returns where to draw it.
+fn list_row(ui: &mut Ui, selected: bool, name: &str, detail: &str) -> (Response, Rect) {
+    let size = vec2(ui.available_width(), ROW_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let fill = match (selected, response.hovered() || response.has_focus()) {
+        (true, _) => Some(RAISED),
+        (false, true) => Some(HOVERED),
+        _ => None,
+    };
+    if let Some(fill) = fill {
+        ui.painter().rect_filled(rect, 6.0, fill);
+    }
+    let thumbnail = Rect::from_center_size(
+        rect.left_center() + vec2(THUMBNAIL * 0.5 + 4.0, 0.0),
+        Vec2::splat(THUMBNAIL),
+    );
+    let text_left = thumbnail.right() + 12.0;
+    let painter = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 0.0)));
+    let body = TextStyle::Body.resolve(ui.style());
+    let color = if selected { TEXT } else { TEXT_SECONDARY };
+    let middle = rect.center().y;
+    if detail.is_empty() {
+        painter.text(egui::pos2(text_left, middle), Align2::LEFT_CENTER, name, body, color);
+    } else {
+        let small = TextStyle::Small.resolve(ui.style());
+        painter.text(egui::pos2(text_left, middle - 8.0), Align2::LEFT_CENTER, name, body, color);
+        let below = egui::pos2(text_left, middle + 9.0);
+        painter.text(below, Align2::LEFT_CENTER, detail, small, TEXT_MUTED);
+    }
+    (response, thumbnail)
+}
+
+fn objects(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        for (layer, label) in [
+            (Layer::Entities, "Entities"),
+            (Layer::Triggers, "Triggers"),
+            (Layer::FgDecals, "Decals"),
+        ] {
+            let current = editor.library_layer;
+            let selected = current == layer || (layer.kind().is_none() && current.kind().is_none());
+            if ui.selectable_label(selected, label).clicked() {
+                editor.library_layer = layer;
+            }
+        }
+    });
+    if editor.library_layer.kind().is_none() {
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut editor.library_layer, Layer::FgDecals, "In front");
+            ui.selectable_value(&mut editor.library_layer, Layer::BgDecals, "Behind");
+        });
+    }
+    let search = ui.add(
+        TextEdit::singleline(&mut editor.search)
+            .hint_text("Search, like spike ball or wind")
+            .desired_width(f32::INFINITY),
+    );
+    if std::mem::take(&mut editor.search_focus) {
+        search.request_focus();
+    }
+    favorites(editor, ui);
+    ui.add_space(4.0);
+
+    let found = editor.catalog.search(editor.library_layer, &editor.search);
+    if search.lost_focus() && ui.input().key_pressed(egui::Key::Enter) {
+        if let Some(&first) = found.first() {
+            editor.place_entry(first);
+        }
+    }
+    let settings_height = if editor.placing.is_some() { 264.0 } else { 0.0 };
+    let list_height = (ui.available_height() - settings_height).max(ROW_HEIGHT * 3.0);
+    if found.is_empty() {
+        ui.label("Nothing by that name");
+        return;
+    }
+    if let Some(index) = results(editor, ui, &found, list_height) {
+        editor.place_entry(index);
+    }
+    placing_settings(editor, ui);
+}
+
+fn results(editor: &CelesteMapEditor, ui: &mut Ui, found: &[usize], height: f32) -> Option<usize> {
+    let started = Instant::now();
+    let mut chosen = None;
+    egui::ScrollArea::vertical().max_height(height).auto_shrink([false; 2]).show_rows(
+        ui,
+        ROW_HEIGHT - ui.spacing().item_spacing.y,
+        found.len(),
+        |ui, rows| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for &index in &found[rows] {
+                let entry = &editor.catalog.entries[index];
+                let selected = editor
+                    .placing
+                    .as_ref()
+                    .is_some_and(|p| p.layer == entry.layer && p.name == entry.name);
+                let (row, thumbnail) = list_row(ui, selected, &entry.name, &entry.mods.join(", "));
+                let known = editor.catalog.known_preview(index);
+                let preview = known.or_else(|| {
+                    let assets = editor.assets.as_ref()?;
+                    let in_time = started.elapsed() < PREVIEW_BUDGET;
+                    if !in_time {
+                        ui.ctx().request_repaint();
+                    }
+                    in_time.then(|| editor.catalog.preview(index, assets))
+                });
+                if let Some(images) = preview {
+                    paint_fitted(ui.painter(), &images, thumbnail);
+                }
+                let row = match entry.description.is_empty() {
+                    true => row,
+                    false => row.on_hover_text(&entry.description),
+                };
+                if row.clicked() {
+                    chosen = Some(index);
+                }
+            }
+        },
+    );
+    chosen
+}
+
+fn favorites(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let mut keep = None;
+    let mut use_slot = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.spacing_mut().button_padding.x = 4.0;
+        let size = (ui.available_width() + 4.0) / SLOTS as f32 - 4.0;
+        for slot in 0..SLOTS {
+            let favorite = editor.favorites.get(slot);
+            let number = RichText::new((slot + 1).to_string());
+            let number = number.color(if favorite.is_some() { TEXT } else { TEXT_MUTED });
+            let help = match favorite {
+                Some(favorite) => format!("{}. Right click to replace", favorite.name),
+                None => "Click to keep the object being placed".to_string(),
+            };
+            let button = ui.add_sized([size, 24.0], egui::Button::new(number)).on_hover_text(help);
+            if button.secondary_clicked() || (button.clicked() && favorite.is_none()) {
+                keep = Some(slot);
+            } else if button.clicked() {
+                use_slot = Some(slot);
+            }
+        }
+    });
+    if let Some(slot) = keep.filter(|_| editor.placing.is_some()) {
+        editor.keep_favorite(slot);
+    }
+    if let Some(slot) = use_slot {
+        editor.use_favorite(slot);
+    }
+}
+
+/// Settings of the next objects, so that they come out right the first time.
+fn placing_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(placing) = &editor.placing else { return };
+    ui.separator();
+    title(ui, &placing.name);
+    let fields: Vec<Field> = fields_of(editor, placing.layer, &placing.item)
+        .into_iter()
+        .filter(|field| field.key != "x" && field.key != "y")
+        .collect();
+    let item = placing.item.clone();
+    let change = egui::ScrollArea::vertical()
+        .id_source("placing")
+        .auto_shrink([false; 2])
+        .show(ui, |ui| form::show(ui, "placing", &fields, &item))
+        .inner;
+    if let (Some((key, value)), Some(placing)) = (change, &mut editor.placing) {
+        placing.item[key] = value;
+    }
+}
+
+pub fn fields_of(editor: &CelesteMapEditor, layer: Layer, item: &Value) -> Vec<Field> {
+    let plugins = editor.assets.as_ref().and_then(|assets| assets.plugins.as_ref());
+    match (plugins, layer.kind()) {
+        (Some(plugins), Some(kind)) => plugins.fields(kind, item),
+        (_, None) => vec![
+            form::field("x", "X", "number", "", &[]),
+            form::field("y", "Y", "number", "", &[]),
+            form::field("texture", "Texture", "string", "", &[]),
+            form::field("scaleX", "Scale X", "number", "Negative values mirror the decal", &[]),
+            form::field("scaleY", "Scale Y", "number", "Negative values mirror the decal", &[]),
+            form::field("rotation", "Rotation", "number", "In degrees", &[]),
+            form::field("color", "Color", "color", "", &[]),
+        ],
+        (None, Some(_)) => Vec::new(),
+    }
+}
+
+fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let selected = editor.selected_items();
+    let Some(&(first_id, first)) = selected.first() else {
+        nothing_selected(editor, ui);
+        return;
+    };
+    let alike = selected.iter().all(|(id, item)| {
+        id.layer == first_id.layer && item["__name"] == first["__name"]
+    });
+    let count = selected.len();
+    let (layer, mut item) = (first_id.layer, first.clone());
+    let name = editor.catalog.name_of(layer, &item);
+
+    title(ui, &if alike { name } else { format!("{count} objects") });
+    if alike && count > 1 {
+        ui.label(format!("{count} selected, changes apply to all"));
+    }
+    ui.add_space(4.0);
+    let mut action = None;
+    ui.horizontal_wrapped(|ui| {
+        for (label, hint) in [
+            ("Duplicate", "Cmd D"),
+            ("Rotate", "R"),
+            ("Flip", "Shift H"),
+            ("Delete", "Delete"),
+        ] {
+            if ui.button(label).on_hover_text(hint).clicked() {
+                action = Some(label);
+            }
+        }
+    });
+    ui.add_space(8.0);
+
+    if alike {
+        if layer.kind().is_none() {
+            for (key, default) in [("rotation", json!(0)), ("color", json!("ffffff"))] {
+                if item[key].is_null() {
+                    item[key] = default;
+                }
+            }
+        }
+        let mut fields = fields_of(editor, layer, &item);
+        if count > 1 {
+            fields.retain(|field| field.key != "x" && field.key != "y");
+        }
+        let change = egui::ScrollArea::vertical()
+            .auto_shrink([false; 2])
+            .show(ui, |ui| form::show(ui, "selection", &fields, &item))
+            .inner;
+        if let Some((key, value)) = change {
+            editor.set_attribute(&key, value);
+        }
+    }
+    match action {
+        Some("Duplicate") => tools::duplicate(editor),
+        Some("Rotate") => tools::transform(editor, "rotate", 1.0),
+        Some("Flip") => tools::transform(editor, "flip", 0.0),
+        Some(_) => tools::delete_selection(editor),
+        None => {}
+    }
+}
+
+fn nothing_selected(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(room) = editor.current_room() else { return };
+    let counts: Vec<(Layer, usize)> = Layer::ALL
+        .into_iter()
+        .map(|layer| {
+            let items = &room.objects(editor.assets.as_ref()).items;
+            (layer, items.iter().filter(|item| item.id.layer == layer).count())
+        })
+        .collect();
+    title(ui, &format!("Room {}", room.name));
+    ui.add_space(4.0);
+    for (layer, count) in counts {
+        ui.horizontal(|ui| {
+            ui.label(layer.label());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new(count.to_string()).color(TEXT));
+            });
+        });
+    }
+    ui.add_space(12.0);
+    ui.label("Click an object to change it, or drag around several");
+}
+
+fn room_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(room) = editor.current_room() else {
+        ui.label("Drag on the canvas to draw a room");
+        return;
+    };
+    title(ui, &format!("Room {}", room.name));
+    let level = room.level.clone();
+    let mut action = None;
+    ui.horizontal(|ui| {
+        for (label, hint) in [("Duplicate", "Cmd D"), ("Copy", "Cmd C"), ("Delete", "Delete")] {
+            if ui.button(label).on_hover_text(hint).clicked() {
+                action = Some(label);
+            }
+        }
+    });
+    ui.add_space(8.0);
+
+    let fields = room_fields();
+    let item = with_room_defaults(&level);
+    let change = egui::ScrollArea::vertical()
+        .auto_shrink([false; 2])
+        .show(ui, |ui| form::show(ui, "room", &fields, &item))
+        .inner;
+    if let Some((key, value)) = change {
+        let value = match key.as_str() {
+            "name" => format!("lvl_{}", value.as_str().unwrap_or_default()).into(),
+            _ => value,
+        };
+        editor.set_room_attribute(&key, value);
+    }
+    match action {
+        Some("Duplicate") => editor.duplicate_room(),
+        Some("Copy") => tools::copy(editor, ui.ctx()),
+        Some(_) => editor.delete_room(),
+        None => {}
+    }
+}
+
+fn with_room_defaults(level: &Value) -> Value {
+    let mut item = level.clone();
+    let name = item["name"].as_str().unwrap_or_default().trim_start_matches("lvl_").to_string();
+    item["name"] = name.into();
+    for field in room_fields() {
+        if !item[&field.key].is_null() {
+            continue;
+        }
+        item[&field.key] = match field.kind.as_str() {
+            "boolean" => field.key.starts_with("musicLayer").into(),
+            "string" => "".into(),
+            _ => 0.into(),
+        };
+    }
+    item
+}
+
+fn room_fields() -> Vec<Field> {
+    let winds = [
+        "None", "Left", "Right", "LeftStrong", "RightStrong", "LeftOnOff", "RightOnOff",
+        "LeftOnOffFast", "RightOnOffFast", "Alternating", "LeftGemsOnly", "RightCrazy", "Down",
+        "Up", "Space",
+    ]
+    .map(|wind| (wind, json!(wind)));
+    let color = |i: i32| json!(i);
+    let colors = [
+        ("White", color(0)),
+        ("Orange", color(1)),
+        ("Green", color(2)),
+        ("Cyan", color(3)),
+        ("Purple", color(4)),
+        ("Yellow", color(5)),
+        ("Red", color(6)),
+    ];
+    let toggle = |key: &str, label: &str, help: &str| form::field(key, label, "boolean", help, &[]);
+    let text = |key: &str, label: &str, help: &str| form::field(key, label, "string", help, &[]);
+    let number = |key: &str, label: &str| form::field(key, label, "integer", "", &[]);
+    vec![
+        text("name", "Name", ""),
+        number("x", "X"),
+        number("y", "Y"),
+        number("width", "Width"),
+        number("height", "Height"),
+        form::field("windPattern", "Wind", "", "Blows through the whole room", &winds),
+        toggle("dark", "Dark", "Only lights show what is around"),
+        toggle("space", "Space", "Low gravity, and the room wraps around"),
+        toggle("underwater", "Underwater", "The whole room is filled with water"),
+        toggle("whisper", "Whisper", ""),
+        toggle("disableDownTransition", "Closed below", "Falling out is deadly"),
+        text("music", "Music", "Event played in the room, like event:/music/lvl1/main"),
+        text("alt_music", "Other music", ""),
+        text("ambience", "Ambience", ""),
+        text("musicProgress", "Progress", ""),
+        text("ambienceProgress", "Ambience progress", ""),
+        toggle("musicLayer1", "Music layer 1", ""),
+        toggle("musicLayer2", "Music layer 2", ""),
+        toggle("musicLayer3", "Music layer 3", ""),
+        toggle("musicLayer4", "Music layer 4", ""),
+        toggle("delayAltMusicFade", "Delay music fade", ""),
+        form::field("cameraOffsetX", "Camera X", "number", "Shifts what the camera looks at", &[]),
+        form::field("cameraOffsetY", "Camera Y", "number", "Shifts what the camera looks at", &[]),
+        form::field("c", "Map color", "", "Color in the debug map", &colors),
+    ]
+}

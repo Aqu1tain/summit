@@ -79,6 +79,19 @@ impl History {
         }
     }
 
+    /// The document as it was at `begin`.
+    pub fn before(&self) -> Option<&Document> {
+        self.open.as_ref().map(|version| &version.document)
+    }
+
+    /// Joins the step being recorded with the previous one when both have the same label.
+    pub fn merge_with_previous(&mut self) {
+        let same = self.open.as_ref().map(|v| &v.label) == self.past.last().map(|v| &v.label);
+        if same && self.future.is_empty() {
+            self.open = self.past.pop();
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.open.is_some()
     }

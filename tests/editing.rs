@@ -1,15 +1,26 @@
 use std::path::PathBuf;
 
 use cairn::{encode_map, DecodedElement};
-use eframe::egui::{pos2, vec2, Context, Event, PointerButton, Pos2, RawInput, Rect};
-use serde_json::json;
-use summit::app::{Action, CelesteMapEditor};
+use eframe::egui::{
+    pos2, vec2, Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect,
+};
+use serde_json::{json, Value};
+use summit::app::catalog::Shape;
+use summit::app::{Action, CelesteMapEditor, Placing};
+use summit::map::items::{ItemId, Layer, Part, TileLayer};
+use summit::ui::tools::Tool;
 
 struct Session {
     ctx: Context,
     editor: CelesteMapEditor,
     path: PathBuf,
+    modifiers: Modifiers,
 }
+
+const ORIGIN: Pos2 = pos2(-960.0, -184.0);
+const FILE_MENU: Pos2 = pos2(22.0, 16.0);
+const REFILL: ItemId = ItemId { layer: Layer::Entities, index: 0 };
+const ZIP: ItemId = ItemId { layer: Layer::Entities, index: 1 };
 
 impl Session {
     fn start(name: &str) -> Self {
@@ -17,23 +28,43 @@ impl Session {
         let map: DecodedElement = serde_json::from_value(json!({
             "__name": "Map", "package": "test",
             "__children": [{ "__name": "levels", "__children": [{
-                "__name": "level", "name": "a-00", "x": -960, "y": -184, "width": 320, "height": 184,
-                "__children": [{ "__name": "solids", "innerText": "" }],
+                "__name": "level", "name": "lvl_a-00", "x": ORIGIN.x as i32, "y": ORIGIN.y as i32,
+                "width": 320, "height": 184,
+                "__children": [
+                    { "__name": "solids", "innerText": "" },
+                    { "__name": "entities", "__children": [
+                        { "__name": "refill", "id": 1, "x": 40, "y": 40 },
+                        { "__name": "zipMover", "id": 2, "x": 80, "y": 80, "width": 32, "height": 32,
+                          "__children": [{ "__name": "node", "x": 200, "y": 80 }] },
+                    ]},
+                ],
             }]}],
         }))
         .unwrap();
         encode_map(&map, &path).unwrap();
 
-        let mut session = Self { ctx: Context::default(), editor: CelesteMapEditor::default(), path };
+        let mut session = Self {
+            ctx: Context::default(),
+            editor: CelesteMapEditor::default(),
+            path,
+            modifiers: Modifiers::default(),
+        };
         session.editor.request(Action::Open(session.path.clone()));
         session.frame(vec![]);
         session.frame(vec![]);
         session
     }
 
+    fn with_tool(name: &str, tool: Tool) -> Self {
+        let mut session = Self::start(name);
+        session.editor.tool = tool;
+        session
+    }
+
     fn frame(&mut self, events: Vec<Event>) -> String {
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0))),
+            modifiers: self.modifiers,
             events,
             ..Default::default()
         };
@@ -41,23 +72,67 @@ impl Session {
         format!("{:?}", self.ctx.run(input, |ctx| editor.show(ctx)).shapes)
     }
 
+    fn button(&mut self, pos: Pos2, button: PointerButton, pressed: bool) {
+        let modifiers = self.modifiers;
+        self.frame(vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton { pos, button, pressed, modifiers },
+        ]);
+    }
+
     fn click(&mut self, pos: Pos2) -> String {
-        for pressed in [true, false] {
-            self.frame(vec![
-                Event::PointerMoved(pos),
-                Event::PointerButton {
-                    pos,
-                    button: PointerButton::Primary,
-                    pressed,
-                    modifiers: Default::default(),
-                },
-            ]);
-        }
+        self.button(pos, PointerButton::Primary, true);
+        self.button(pos, PointerButton::Primary, false);
         self.frame(vec![])
+    }
+
+    /// Position on screen of a point of the room.
+    fn at(&self, x: f32, y: f32) -> Pos2 {
+        self.editor.camera.to_screen(ORIGIN + vec2(x, y))
+    }
+
+    fn drag_with(&mut self, button: PointerButton, from: (f32, f32), to: (f32, f32)) {
+        let (from, to) = (self.at(from.0, from.1), self.at(to.0, to.1));
+        self.button(from, button, true);
+        self.frame(vec![Event::PointerMoved(from + (to - from) * 0.5)]);
+        self.frame(vec![Event::PointerMoved(to)]);
+        self.button(to, button, false);
+        self.frame(vec![]);
+    }
+
+    fn drag(&mut self, from: (f32, f32), to: (f32, f32)) {
+        self.drag_with(PointerButton::Primary, from, to);
+    }
+
+    fn press(&mut self, key: Key, modifiers: Modifiers) {
+        self.modifiers = modifiers;
+        self.frame(vec![Event::Key { key, pressed: true, modifiers }]);
+        self.frame(vec![Event::Key { key, pressed: false, modifiers }]);
+        self.modifiers = Modifiers::default();
+    }
+
+    fn undo(&mut self) {
+        self.press(Key::Z, Modifiers { command: true, ..Default::default() });
     }
 
     fn is_modified(&self) -> bool {
         self.editor.map.as_ref().unwrap().is_modified()
+    }
+
+    fn item(&self, id: ItemId) -> &Value {
+        self.editor.item(0, id).unwrap()
+    }
+
+    fn entity_count(&self) -> usize {
+        (0..).take_while(|&index| self.editor.item(0, ItemId { index, ..REFILL }).is_some()).count()
+    }
+
+    fn tile(&self, x: usize, y: usize) -> char {
+        self.editor.map.as_ref().unwrap().rooms[0].tiles(self.editor.tile_layer).get((x, y))
+    }
+
+    fn room_count(&self) -> usize {
+        self.editor.map.as_ref().unwrap().rooms.len()
     }
 }
 
@@ -67,18 +142,127 @@ impl Drop for Session {
     }
 }
 
-const FILE_MENU: Pos2 = pos2(22.0, 12.0);
+#[test]
+fn a_stroke_paints_without_gaps_and_is_undone_at_once() {
+    let mut session = Session::with_tool("stroke", Tool::Brush);
+    session.drag((4.0, 4.0), (84.0, 4.0));
+    assert!((0..=10).all(|x| session.tile(x, 0) == '3'));
+    session.undo();
+    assert!((0..=10).all(|x| session.tile(x, 0) == '0'));
+    assert!(!session.is_modified());
+}
 
 #[test]
-fn clicking_the_canvas_places_a_tile() {
-    let mut session = Session::start("canvas");
-    session.click(session.editor.canvas_rect.center());
-    assert!(session.is_modified());
+fn right_click_erases_and_rectangles_fill() {
+    let mut session = Session::with_tool("rectangle", Tool::Rectangle);
+    session.editor.tile_layer = TileLayer::Background;
+    session.drag((4.0, 4.0), (28.0, 20.0));
+    assert_eq!((session.tile(3, 2), session.tile(4, 2)), ('1', '0'));
+    session.drag_with(PointerButton::Secondary, (12.0, 12.0), (12.0, 12.0));
+    assert_eq!((session.tile(1, 1), session.tile(0, 0)), ('0', '1'));
+}
+
+#[test]
+fn filling_covers_the_connected_area() {
+    let mut session = Session::with_tool("fill", Tool::Fill);
+    session.click(session.at(100.0, 100.0));
+    assert_eq!((session.tile(0, 0), session.tile(39, 22)), ('3', '3'));
+}
+
+#[test]
+fn objects_move_on_the_grid_with_their_nodes() {
+    let mut session = Session::start("move");
+    session.drag((90.0, 90.0), (107.0, 90.0));
+    assert_eq!(session.item(ZIP)["x"], 96);
+    assert_eq!(session.item(ZIP)["__children"][0]["x"], 216);
+    session.undo();
+    assert_eq!(session.item(ZIP)["x"], 80);
+}
+
+#[test]
+fn alt_drag_leaves_the_original_behind() {
+    let mut session = Session::start("copy");
+    session.modifiers.alt = true;
+    session.drag((90.0, 90.0), (90.0, 130.0));
+    assert_eq!(session.entity_count(), 3);
+    assert_eq!(session.item(ZIP)["y"], 80);
+    let copy = session.item(ItemId { index: 2, ..ZIP });
+    assert_eq!((&copy["y"], &copy["id"]), (&json!(120), &json!(3)));
+}
+
+#[test]
+fn sides_can_be_dragged_to_resize() {
+    let mut session = Session::start("resize");
+    session.click(session.at(90.0, 90.0));
+    session.drag((111.0, 96.0), (127.0, 96.0));
+    assert_eq!(session.item(ZIP)["width"], 48);
+    assert_eq!(session.item(ZIP)["x"], 80);
+}
+
+#[test]
+fn a_change_applies_to_every_selected_object() {
+    let mut session = Session::start("lasso");
+    session.drag((20.0, 20.0), (120.0, 120.0));
+    let whole: Vec<ItemId> = session.editor.selection.items().collect();
+    assert_eq!(whole, [REFILL, ZIP]);
+    session.editor.set_attribute("flag", json!("on"));
+    session.editor.set_attribute("flag", json!("one"));
+    assert_eq!(session.item(REFILL)["flag"], "one");
+    session.undo();
+    assert!(session.item(ZIP)["flag"].is_null(), "typing is a single step");
+}
+
+#[test]
+fn keys_delete_nudge_and_add_nodes() {
+    let mut session = Session::start("keys");
+    session.click(session.at(42.0, 42.0));
+    session.press(Key::ArrowRight, Modifiers::default());
+    assert_eq!(session.item(REFILL)["x"], 48);
+    session.press(Key::N, Modifiers::default());
+    assert_eq!(session.item(REFILL)["__children"][0]["x"], 64);
+    session.click(session.at(50.0, 42.0));
+    session.press(Key::Delete, Modifiers::default());
+    assert_eq!(session.entity_count(), 1);
+}
+
+#[test]
+fn placing_sizes_an_object_as_it_is_drawn() {
+    let mut session = Session::with_tool("place", Tool::Place);
+    session.editor.placing = Some(Placing {
+        name: "Dream Block".into(),
+        layer: Layer::Entities,
+        shape: Shape::Rectangle,
+        nodes: 0,
+        item: json!({ "__name": "dreamBlock", "width": 8, "height": 8 }),
+    });
+    session.drag((161.0, 41.0), (190.0, 60.0));
+    let placed = session.item(ItemId { index: 2, ..ZIP });
+    assert_eq!((&placed["x"], &placed["width"]), (&json!(160), &json!(32)));
+    session.undo();
+    assert_eq!(session.entity_count(), 2);
+}
+
+#[test]
+fn rooms_are_drawn_duplicated_and_restored() {
+    let mut session = Session::with_tool("rooms", Tool::Rooms);
+    session.press(Key::D, Modifiers { command: true, ..Default::default() });
+    assert_eq!(session.room_count(), 2);
+    let copy = session.editor.current_room().unwrap();
+    assert_eq!((copy.name.as_str(), copy.bounds.min.x), ("a-01", ORIGIN.x + 320.0));
+
+    session.press(Key::Delete, Modifiers::default());
+    assert_eq!(session.room_count(), 1);
+    session.undo();
+    assert_eq!(session.room_count(), 2);
+
+    session.editor.camera.zoom_by(0.4, session.editor.canvas_rect.center());
+    session.drag((0.0, 220.0), (160.0, 300.0));
+    assert_eq!(session.room_count(), 3);
 }
 
 #[test]
 fn using_a_menu_leaves_the_map_alone() {
-    let mut session = Session::start("menu");
+    let mut session = Session::with_tool("menu", Tool::Brush);
     assert!(session.click(FILE_MENU).contains("Save as"));
     assert!(!session.is_modified());
 
@@ -91,12 +275,9 @@ fn using_a_menu_leaves_the_map_alone() {
 
 #[test]
 fn opening_another_map_asks_about_unsaved_changes() {
-    let mut session = Session::start("unsaved");
+    let mut session = Session::with_tool("unsaved", Tool::Brush);
     session.click(session.editor.canvas_rect.center());
     session.editor.request(Action::Open("missing.bin".into()));
-    assert!(session.editor.pending.is_some());
-    session.frame(vec![]);
-    session.click(session.editor.canvas_rect.left_top() + vec2(300.0, 300.0));
     assert!(session.editor.pending.is_some());
 
     session.editor.resume_pending();
@@ -109,4 +290,11 @@ fn opened_map_is_framed_on_its_first_room() {
     let session = Session::start("frame");
     let room = session.editor.camera.rect_to_screen(session.editor.current_room().unwrap().bounds);
     assert!(session.editor.canvas_rect.contains_rect(room));
+}
+
+#[test]
+fn nodes_are_selected_on_their_own() {
+    let mut session = Session::start("nodes");
+    session.click(session.at(204.0, 84.0));
+    assert_eq!(session.editor.selection.parts, [Part { item: ZIP, node: Some(0) }]);
 }

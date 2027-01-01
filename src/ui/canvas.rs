@@ -1,17 +1,18 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Color32, FontId, Painter, Pos2, Rect, Response, Sense, Stroke, Vec2,
+    self, Color32, CursorIcon, FontId, Painter, Pos2, Rect, Response, Sense, Stroke, Vec2,
 };
 
 use crate::app::camera::Camera;
 use crate::app::{CelesteMapEditor, ViewOptions};
-use crate::config::keybindings::InputBinding;
 use crate::data::tile_xml::EMPTY_TILE;
-use crate::map::items::TileLayer;
+use crate::map::items::Part;
 use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
+use crate::map::rooms;
 use crate::ui::paint::Batch;
 use crate::ui::theme::{ACCENT, CANVAS, TEXT};
+use crate::ui::tools::{self, edges_at, Gesture, Tool};
 
 const ROOM_FILL: Color32 = Color32::from_rgb(30, 30, 33);
 const GRID: Color32 = Color32::from_rgb(38, 38, 41);
@@ -20,7 +21,10 @@ const LABEL_PLATE: Color32 = Color32::from_rgb(27, 27, 30);
 const FG_FALLBACK: Color32 = Color32::from_rgb(190, 188, 184);
 const BG_FALLBACK: Color32 = Color32::from_rgb(58, 57, 62);
 
-const SOLID_TILE: char = '9';
+const SELECTION: Color32 = Color32::from_rgb(110, 190, 255);
+const SELECTION_FAINT: Color32 = Color32::from_rgb(70, 110, 145);
+const ERASING: Color32 = Color32::from_rgb(226, 88, 76);
+
 const MIN_GRID_SPACING: f32 = 12.0;
 const LABEL_PADDING: Vec2 = Vec2::new(8.0, 4.0);
 const MIN_LABELLED_WIDTH: f32 = 64.0;
@@ -41,11 +45,39 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
     editor.canvas_rect = response.rect;
     editor.pointer = response.hover_pos().map(|p| editor.camera.to_map(p));
 
+    if editor.pointer.is_some() {
+        editor.last_pointer = editor.pointer;
+    }
+
     zoom(editor, &response);
     if !pan(editor, &response) && !editor.canvas_blocked {
-        paint(editor, &response);
+        tools::handle(editor, &response);
     }
+    show_cursor(editor, &response);
     draw(editor, &painter, response.rect);
+}
+
+/// The cursor tells what a press would do.
+fn show_cursor(editor: &CelesteMapEditor, response: &Response) {
+    let Some(p) = response.hover_pos() else { return };
+    let target = match editor.tool {
+        Tool::Select => {
+            let [part] = editor.selection.parts[..] else { return };
+            editor.selected_item_rect(part).map(|(item, rect)| {
+                (rect, editor.resizable_sides(part.item, item))
+            })
+        }
+        Tool::Rooms => editor.current_room().map(|room| (room.bounds, [true; 2])),
+        _ => None,
+    };
+    let Some((rect, sides)) = target else { return };
+    let Some(edges) = edges_at(editor.camera.rect_to_screen(rect), p, sides) else { return };
+    response.ctx.output().cursor_icon = match edges {
+        [0, _] => CursorIcon::ResizeVertical,
+        [_, 0] => CursorIcon::ResizeHorizontal,
+        [x, y] if x == y => CursorIcon::ResizeNwSe,
+        _ => CursorIcon::ResizeNeSw,
+    };
 }
 
 fn zoom(editor: &mut CelesteMapEditor, response: &Response) {
@@ -61,47 +93,11 @@ fn zoom(editor: &mut CelesteMapEditor, response: &Response) {
 }
 
 fn pan(editor: &mut CelesteMapEditor, response: &Response) -> bool {
-    let panning = is_held(&editor.key_bindings.pan, response);
+    let panning = tools::is_held(&editor.key_bindings.pan, response);
     if panning {
         editor.camera.pan(response.ctx.input().pointer.delta());
     }
     panning
-}
-
-fn paint(editor: &mut CelesteMapEditor, response: &Response) {
-    let tile = if is_held(&editor.key_bindings.place_block, response) {
-        SOLID_TILE
-    } else if is_held(&editor.key_bindings.remove_block, response) {
-        EMPTY_TILE
-    } else {
-        return;
-    };
-    let Some(p) = editor.pointer else { return };
-    let Some(map) = &mut editor.map else { return };
-
-    if editor.view.all_rooms {
-        let Some(room) = map.room_at(p) else { return };
-        editor.reveal_requested |= editor.current_room != room;
-        editor.current_room = room;
-    }
-    let Some(cell) = map.rooms.get(editor.current_room).and_then(|room| room.fg.cell_at(p)) else {
-        return;
-    };
-    let (room, assets) = (editor.current_room, editor.assets.as_ref());
-    map.begin("Paint");
-    map.paint_tiles(room, TileLayer::Foreground, &[cell], tile, assets);
-    map.commit(assets);
-}
-
-fn is_held(binding: &InputBinding, response: &Response) -> bool {
-    match binding {
-        InputBinding::MouseButton(button) => response.dragged_by(*button),
-        InputBinding::Key(key) => {
-            response.hovered()
-                && !response.ctx.wants_keyboard_input()
-                && response.ctx.input().key_down(*key)
-        }
-    }
 }
 
 fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
@@ -138,7 +134,8 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     for (i, room) in &rooms {
         draw_overlay(editor, painter, room, *i == editor.current_room);
     }
-    draw_hovered_cell(editor, painter);
+    draw_selection(editor, painter);
+    draw_gesture(editor, painter);
 }
 
 fn draw_grid(painter: &Painter, camera: &Camera, viewport: Rect) {
@@ -246,9 +243,134 @@ fn draw_triggers(editor: &CelesteMapEditor, painter: &Painter, objects: &Objects
     }
 }
 
-fn draw_hovered_cell(editor: &CelesteMapEditor, painter: &Painter) {
-    let Some((room, cell)) = editor.hovered_cell() else { return };
-    let rect = editor.camera.rect_to_screen(room.fg.cell_rect(cell));
-    painter.rect_stroke(rect, 0.0, Stroke::new(1.0, Color32::WHITE));
+fn draw_selection(editor: &CelesteMapEditor, painter: &Painter) {
+    let Some(map) = &editor.map else { return };
+    let Some(room) = map.rooms.get(editor.selection.room) else { return };
+    let assets = editor.assets.as_ref();
+    for item in &room.objects(assets).items {
+        let part = Part { item: item.id, node: None };
+        let involved = editor.selection.parts.iter().any(|p| p.item == item.id);
+        if !involved {
+            continue;
+        }
+        let center = |rect: Rect| editor.camera.to_screen(rect.center());
+        let mut previous = center(item.rect);
+        for node in &item.nodes {
+            painter.line_segment([previous, center(*node)], Stroke::new(1.0, SELECTION_FAINT));
+            previous = center(*node);
+        }
+        for (part_here, rect) in item.parts() {
+            let selected = editor.selection.parts.contains(&part_here);
+            let color = if selected { SELECTION } else { SELECTION_FAINT };
+            let rect = editor.camera.rect_to_screen(rect).expand(1.0);
+            painter.rect_stroke(rect, 0.0, Stroke::new(1.0, color));
+            if selected {
+                painter.rect_filled(rect, 0.0, SELECTION.linear_multiply(0.08));
+            }
+        }
+        if editor.selection.parts == [part] {
+            draw_handles(editor, painter, part, item.rect);
+        }
+    }
 }
 
+fn draw_handles(editor: &CelesteMapEditor, painter: &Painter, part: Part, rect: Rect) {
+    let Some(item) = editor.item(editor.selection.room, part.item) else { return };
+    let [horizontal, vertical] = editor.resizable_sides(part.item, item);
+    let rect = editor.camera.rect_to_screen(rect).expand(1.0);
+    let mut handles = Vec::new();
+    if horizontal {
+        handles.extend([rect.left_center(), rect.right_center()]);
+    }
+    if vertical {
+        handles.extend([rect.center_top(), rect.center_bottom()]);
+    }
+    if horizontal && vertical {
+        handles.extend([rect.left_top(), rect.right_top(), rect.left_bottom(), rect.right_bottom()]);
+    }
+    for handle in handles {
+        painter.rect_filled(Rect::from_center_size(handle, Vec2::splat(6.0)), 1.0, SELECTION);
+    }
+}
+
+/// What the tool is about to do, or is doing.
+fn draw_gesture(editor: &CelesteMapEditor, painter: &Painter) {
+    match &editor.gesture {
+        Some(Gesture::Lasso { from, .. }) => draw_area(editor, painter, *from),
+        Some(Gesture::NewRoom { from }) => {
+            if let Some(p) = editor.pointer {
+                let rect = rooms::snapped(Rect::from_two_pos(*from, p));
+                let rect = editor.camera.rect_to_screen(rect);
+                painter.rect_stroke(rect, 0.0, Stroke::new(2.0, ACCENT));
+            }
+        }
+        Some(Gesture::Shape { room, from, tile }) => {
+            let Some(map) = &editor.map else { return };
+            let grid = map.rooms[*room].tiles(editor.tile_layer);
+            let color = if *tile == EMPTY_TILE { ERASING } else { Color32::WHITE };
+            for cell in tools::shape_cells(editor, *room, *from) {
+                let rect = editor.camera.rect_to_screen(grid.cell_rect(cell));
+                painter.rect_filled(rect, 0.0, color.linear_multiply(0.35));
+            }
+        }
+        Some(_) => {}
+        None => draw_next_action(editor, painter),
+    }
+}
+
+fn draw_area(editor: &CelesteMapEditor, painter: &Painter, from: Pos2) {
+    let Some(p) = editor.pointer else { return };
+    let rect = editor.camera.rect_to_screen(Rect::from_two_pos(from, p));
+    painter.rect_filled(rect, 0.0, SELECTION.linear_multiply(0.1));
+    painter.rect_stroke(rect, 0.0, Stroke::new(1.0, SELECTION));
+}
+
+fn draw_next_action(editor: &CelesteMapEditor, painter: &Painter) {
+    if editor.tool.paints_tiles() {
+        let Some((room, (x, y))) = editor.hovered_cell() else { return };
+        let size = match editor.tool {
+            Tool::Brush | Tool::Line => editor.brush_size,
+            _ => 1,
+        };
+        let cells = tools::brush_cells((x as i32, y as i32), size);
+        let rect = cells
+            .map(|(x, y)| {
+                let corner = room.fg.cell_rect((0, 0)).min;
+                let min = corner + Vec2::new(x as f32, y as f32) * TILE_PX;
+                Rect::from_min_size(min, Vec2::splat(TILE_PX))
+            })
+            .fold(Rect::NOTHING, Rect::union);
+        painter.rect_stroke(editor.camera.rect_to_screen(rect), 0.0, Stroke::new(1.0, TEXT));
+        return;
+    }
+    if editor.tool == Tool::Place {
+        draw_ghost(editor, painter);
+    }
+}
+
+/// The object about to be placed, where it would land.
+fn draw_ghost(editor: &CelesteMapEditor, painter: &Painter) {
+    let Some((placing, p)) = editor.placing.as_ref().zip(editor.pointer) else { return };
+    let Some(room) = editor.map.as_ref().and_then(|m| Some(&m.rooms[m.room_at(p)?])) else { return };
+    let step = if editor.pixel_precision { 1.0 } else { TILE_PX };
+    let at = tools::placement_position(p - room.bounds.min, placing.shape, step);
+    let offset = room.bounds.min.to_vec2() + at;
+
+    let images = editor
+        .assets
+        .as_ref()
+        .map(|assets| editor.catalog.draw(placing.layer, &placing.item, assets))
+        .unwrap_or_default();
+    if images.is_empty() {
+        let size = |key: &str| placing.item[key].as_f64().unwrap_or(8.0) as f32;
+        let rect = Rect::from_min_size(offset.to_pos2(), Vec2::new(size("width"), size("height")));
+        painter.rect_stroke(editor.camera.rect_to_screen(rect), 0.0, Stroke::new(1.0, SELECTION));
+        return;
+    }
+    let mut batch = Batch::new(editor.camera, Rect::EVERYTHING);
+    for image in &images {
+        let faded = image.tint.linear_multiply(0.7);
+        batch.image(&image.translated(offset).tinted(faded));
+    }
+    batch.paint(painter);
+}

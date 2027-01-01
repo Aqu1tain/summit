@@ -1,0 +1,321 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use eframe::egui::Vec2;
+use serde_json::{json, Value};
+
+use crate::data::assets::CelesteAssets;
+use crate::data::celeste_atlas::Image;
+use crate::map::items::Layer;
+use crate::map::room::{decal_image, Painter};
+use crate::plugins::{Kind, PluginRoom};
+
+const VOCABULARY: &str = include_str!("../../assets/vocabulary.txt");
+
+/// Everything that can be placed in a room.
+#[derive(Default)]
+pub struct Catalog {
+    pub entries: Vec<Entry>,
+    previews: RefCell<HashMap<usize, Rc<Vec<Image>>>>,
+    preview_room: Option<PluginRoom>,
+}
+
+pub struct Entry {
+    pub id: String,
+    pub name: String,
+    pub layer: Layer,
+    pub mods: Vec<String>,
+    pub description: String,
+    pub shape: Shape,
+    pub item: Value,
+    words: String,
+    aliases: Vec<String>,
+}
+
+/// How an object is drawn with the mouse.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Shape {
+    Point,
+    Rectangle,
+    Line,
+}
+
+impl Catalog {
+    pub fn load(assets: &CelesteAssets) -> Self {
+        let vocabulary = parse_vocabulary(VOCABULARY);
+        let mut entries = Vec::new();
+        for layer in [Layer::Entities, Layer::Triggers] {
+            entries.extend(placeables(assets, layer, &vocabulary));
+        }
+        entries.sort_by(|a, b| (!a.mods.is_empty(), &a.name).cmp(&(!b.mods.is_empty(), &b.name)));
+        for layer in [Layer::FgDecals, Layer::BgDecals] {
+            entries.extend(assets.atlas.decals().into_iter().map(|path| decal(path, layer)));
+        }
+
+        let preview_level = json!({
+            "__name": "level", "name": "preview", "x": 0, "y": 0, "width": 320, "height": 184,
+        });
+        let preview_room = assets.plugins.as_ref().and_then(|p| p.room(&preview_level));
+        Self { entries, previews: RefCell::default(), preview_room }
+    }
+
+    /// Entries of the layer matching the query, best first. Everything when it is empty.
+    pub fn search(&self, layer: Layer, query: &str) -> Vec<usize> {
+        let query = simplify(query);
+        let in_layer = self.entries.iter().enumerate().filter(|(_, e)| e.layer == layer);
+        if query.is_empty() {
+            return in_layer.map(|(i, _)| i).collect();
+        }
+        let mut found: Vec<(u32, usize)> =
+            in_layer.filter_map(|(i, entry)| Some((entry.score(&query)?, i))).collect();
+        found.sort_by_key(|&(score, i)| (std::cmp::Reverse(score), i));
+        found.into_iter().map(|(_, i)| i).collect()
+    }
+
+    pub fn find(&self, id: &str, layer: Layer) -> Option<&Entry> {
+        self.entries.iter().find(|entry| entry.layer == layer && entry.id == id)
+    }
+
+    /// Name to show for an object already in a map.
+    pub fn name_of(&self, layer: Layer, item: &Value) -> String {
+        let name = item["__name"].as_str().unwrap_or_default();
+        if layer.kind().is_none() {
+            return item["texture"].as_str().unwrap_or("Decal").to_string();
+        }
+        let entry = self.entries.iter().find(|e| e.layer == layer && e.item["__name"] == name);
+        entry.map_or_else(|| name.to_string(), |entry| entry.name.clone())
+    }
+
+    pub fn known_preview(&self, index: usize) -> Option<Rc<Vec<Image>>> {
+        self.previews.borrow().get(&index).cloned()
+    }
+
+    pub fn preview(&self, index: usize, assets: &CelesteAssets) -> Rc<Vec<Image>> {
+        if let Some(images) = self.known_preview(index) {
+            return images;
+        }
+        let entry = &self.entries[index];
+        let images = Rc::new(self.draw(entry.layer, &entry.item, assets));
+        self.previews.borrow_mut().insert(index, images.clone());
+        images
+    }
+
+    /// Draws an object that is not in a room yet, relative to the room it would be in.
+    pub fn draw(&self, layer: Layer, item: &Value, assets: &CelesteAssets) -> Vec<Image> {
+        if layer.kind().is_none() {
+            return decal_image(item, Default::default(), &assets.atlas).into_iter().collect();
+        }
+        let Some((plugins, room)) = assets.plugins.as_ref().zip(self.preview_room.as_ref()) else {
+            return Vec::new();
+        };
+        if layer == Layer::Triggers {
+            return Vec::new();
+        }
+        let painter = Painter { assets, origin: Vec2::ZERO };
+        let mut sprites = Vec::new();
+        for drawn in plugins.draw_one(room, item) {
+            painter.paint(drawn, &mut sprites, &mut Vec::new());
+        }
+        sprites.sort_by(|a, b| b.0.total_cmp(&a.0));
+        sprites.into_iter().map(|(_, image)| image).collect()
+    }
+}
+
+fn placeables(
+    assets: &CelesteAssets,
+    layer: Layer,
+    vocabulary: &HashMap<String, Arc<Vec<String>>>,
+) -> Vec<Entry> {
+    let Some((plugins, kind)) = assets.plugins.as_ref().zip(layer.kind()) else {
+        return Vec::new();
+    };
+    let to_entry = |placement: crate::plugins::Placement| {
+        let name = placement.item["__name"].as_str().unwrap_or_default().to_string();
+        let words = format!("{} {name} {}", placement.name, placement.mods.join(" "));
+        Entry {
+            words: simplify(&words),
+            aliases: vocabulary.get(&name).map(|a| a.to_vec()).unwrap_or_default(),
+            id: placement.id,
+            name: placement.name,
+            layer,
+            mods: placement.mods,
+            description: placement.description,
+            shape: match (kind, placement.shape.as_str()) {
+                (Kind::Trigger, _) | (_, "rectangle") => Shape::Rectangle,
+                (_, "line") => Shape::Line,
+                _ => Shape::Point,
+            },
+            item: placement.item,
+        }
+    };
+    plugins.placements(kind).into_iter().map(to_entry).collect()
+}
+
+fn decal(path: String, layer: Layer) -> Entry {
+    Entry {
+        words: simplify(&path),
+        aliases: Vec::new(),
+        id: path.clone(),
+        name: path.clone(),
+        layer,
+        mods: Vec::new(),
+        description: String::new(),
+        shape: Shape::Point,
+        item: json!({
+            "__name": "decal", "texture": format!("{path}.png"), "x": 0, "y": 0,
+            "scaleX": 1, "scaleY": 1,
+        }),
+    }
+}
+
+impl Entry {
+    fn score(&self, query: &str) -> Option<u32> {
+        let name = simplify(&self.name);
+        if name == query {
+            return Some(1000);
+        }
+        if name.starts_with(query) {
+            return Some(800);
+        }
+        if let Some(alias) = self.aliases.iter().filter(|a| a.contains(query)).map(String::len).min() {
+            return Some(700 - alias.min(100) as u32);
+        }
+        let words: Vec<&str> = query.split(' ').collect();
+        let haystack = format!("{} {}", self.words, self.aliases.join(" "));
+        if words.iter().all(|word| haystack.contains(word)) {
+            let in_name = words.iter().filter(|word| name.contains(**word)).count() as u32;
+            return Some(400 + in_name * 50);
+        }
+        let close = |word: &&str| {
+            word.len() > 3 && haystack.split(' ').any(|other| is_one_typo_away(word, other))
+        };
+        words.iter().all(|word| haystack.contains(word) || close(word)).then_some(200)
+    }
+}
+
+fn parse_vocabulary(text: &str) -> HashMap<String, Arc<Vec<String>>> {
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| {
+            let (name, aliases) = line.split_once(':')?;
+            Some((name.to_string(), Arc::new(aliases.split(',').map(simplify).collect())))
+        })
+        .collect()
+}
+
+/// Lowercase words without accents nor punctuation, `camelCase` split.
+fn simplify(text: &str) -> String {
+    let mut simple = String::with_capacity(text.len());
+    let mut previous_is_lower = false;
+    for c in text.chars() {
+        if c.is_uppercase() && previous_is_lower {
+            simple.push(' ');
+        }
+        previous_is_lower = c.is_lowercase();
+        match c.to_lowercase().next().unwrap_or(c) {
+            'à' | 'â' | 'ä' => simple.push('a'),
+            'é' | 'è' | 'ê' | 'ë' => simple.push('e'),
+            'î' | 'ï' => simple.push('i'),
+            'ô' | 'ö' => simple.push('o'),
+            'ù' | 'û' | 'ü' => simple.push('u'),
+            'ç' => simple.push('c'),
+            c if c.is_alphanumeric() => simple.push(c),
+            _ => simple.push(' '),
+        }
+    }
+    simple.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn is_one_typo_away(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    if long.len() - short.len() > 1 {
+        return false;
+    }
+    let same_start = short.iter().zip(long.iter()).take_while(|(x, y)| x == y).count();
+    if short.len() < long.len() {
+        return short[same_start..] == long[same_start + 1..];
+    }
+    let (rest_a, rest_b) = (&short[same_start..], &long[same_start..]);
+    let swapped = rest_a.len() >= 2
+        && rest_a[0] == rest_b[1]
+        && rest_a[1] == rest_b[0]
+        && rest_a[2..] == rest_b[2..];
+    rest_a.is_empty() || rest_a[1..] == rest_b[1..] || swapped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn catalog() -> Catalog {
+        let vocabulary = parse_vocabulary(VOCABULARY);
+        let entry = |name: &str, label: &str, layer: Layer| Entry {
+            id: name.into(),
+            name: label.into(),
+            layer,
+            mods: Vec::new(),
+            description: String::new(),
+            shape: Shape::Point,
+            item: json!({ "__name": name }),
+            words: simplify(&format!("{label} {name}")),
+            aliases: vocabulary.get(name).map(|a| a.to_vec()).unwrap_or_default(),
+        };
+        Catalog {
+            entries: vec![
+                entry("spinner", "Crystal Spinner (Blue)", Layer::Entities),
+                entry("jumpThru", "Jump Through (Wood)", Layer::Entities),
+                entry("refill", "Refill", Layer::Entities),
+                entry("zipMover", "Zip Mover", Layer::Entities),
+                entry("moveBlock", "Move Block", Layer::Entities),
+                entry("swapBlock", "Swap Block", Layer::Entities),
+                entry("dreamBlock", "Dream Block", Layer::Entities),
+                entry("windTrigger", "Wind", Layer::Triggers),
+            ],
+            ..Default::default()
+        }
+    }
+
+    fn names(layer: Layer, query: &str) -> Vec<String> {
+        let catalog = catalog();
+        catalog.search(layer, query).iter().map(|&i| catalog.entries[i].id.clone()).collect()
+    }
+
+    #[test]
+    fn finds_entities_by_what_players_call_them() {
+        assert_eq!(names(Layer::Entities, "spike ball")[0], "spinner");
+        assert_eq!(names(Layer::Entities, "wood platform")[0], "jumpThru");
+        assert_eq!(names(Layer::Entities, "green diamond")[0], "refill");
+        assert_eq!(names(Layer::Entities, "dash through")[0], "dreamBlock");
+        assert_eq!(names(Layer::Entities, "boule à pics")[0], "spinner");
+        assert_eq!(names(Layer::Triggers, "vent"), ["windTrigger"]);
+    }
+
+    #[test]
+    fn one_description_can_match_several_entities() {
+        let mut found = names(Layer::Entities, "moving block");
+        found.sort();
+        assert_eq!(found, ["moveBlock", "swapBlock", "zipMover"]);
+    }
+
+    #[test]
+    fn typos_and_case_are_forgiven() {
+        assert_eq!(names(Layer::Entities, "REFILL"), ["refill"]);
+        assert_eq!(names(Layer::Entities, "cristal spiner")[0], "spinner");
+        assert!(names(Layer::Entities, "qwerty").is_empty());
+    }
+
+    #[test]
+    fn an_empty_query_lists_the_layer() {
+        assert_eq!(names(Layer::Entities, " ").len(), 7);
+    }
+
+    #[test]
+    fn typos_are_one_edit_at_most() {
+        assert!(is_one_typo_away("spinner", "spiner"));
+        assert!(is_one_typo_away("blcok", "block"));
+        assert!(!is_one_typo_away("spring", "string1"));
+    }
+}

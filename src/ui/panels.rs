@@ -4,6 +4,7 @@ use eframe::egui::{
 
 use crate::app::{Action, CelesteMapEditor};
 use crate::ui::dialogs::{pick_celeste_dir, pick_map, save_map, save_map_as};
+use crate::ui::tools::{self, Tool};
 use crate::ui::theme::{bar_frame, ACCENT, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 
 const ZOOM_STEP: f32 = 1.2;
@@ -18,11 +19,21 @@ pub fn menu_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 menu_open = true;
                 file_menu(editor, ui);
             });
+            if editor.map.is_some() {
+                ui.menu_button("Edit", |ui| {
+                    menu_open = true;
+                    edit_menu(editor, ui);
+                });
+            }
             ui.menu_button("View", |ui| {
                 menu_open = true;
                 view_menu(editor, ui);
             });
             editor.block_canvas(menu_open, ctx);
+            if editor.map.is_some() {
+                ui.add_space(16.0);
+                toolbar(editor, ui);
+            }
             open_map_title(editor, ui);
         });
     });
@@ -63,6 +74,54 @@ fn file_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         ui.close_menu();
         editor.request(Action::Quit);
     }
+}
+
+fn toolbar(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    ui.spacing_mut().item_spacing.x = 4.0;
+    ui.spacing_mut().button_padding.x = 10.0;
+    for tool in Tool::ALL {
+        let button = ui.selectable_label(editor.tool == tool, tool.label());
+        if button.on_hover_text(format!("{:?}", tool.key())).clicked() {
+            editor.cancel_gesture();
+            editor.tool = tool;
+        }
+    }
+}
+
+fn edit_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(history) = editor.map.as_ref().map(|map| &map.history) else { return };
+    let named = |verb: &str, label: Option<&str>| match label {
+        Some(label) => (format!("{verb} {}", label.to_lowercase()), true),
+        None => (verb.to_string(), false),
+    };
+    let (undo, can_undo) = named("Undo", history.undo_label());
+    let (redo, can_redo) = named("Redo", history.redo_label());
+    if ui.add_enabled(can_undo, egui::Button::new(undo)).clicked() {
+        editor.undo();
+    }
+    if ui.add_enabled(can_redo, egui::Button::new(redo)).clicked() {
+        editor.redo();
+    }
+    ui.separator();
+    let has_selection = !editor.selection.is_empty();
+    if ui.add_enabled(has_selection, egui::Button::new("Copy")).clicked() {
+        tools::copy(editor, ui.ctx());
+        ui.close_menu();
+    }
+    if ui.add_enabled(has_selection, egui::Button::new("Duplicate")).clicked() {
+        tools::duplicate(editor);
+        ui.close_menu();
+    }
+    if ui.add_enabled(has_selection, egui::Button::new("Delete")).clicked() {
+        tools::delete_selection(editor);
+        ui.close_menu();
+    }
+    if ui.button("Select all").clicked() {
+        tools::select_all(editor);
+        ui.close_menu();
+    }
+    ui.separator();
+    ui.checkbox(&mut editor.pixel_precision, "Move by pixels");
 }
 
 fn view_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
@@ -138,6 +197,7 @@ pub fn room_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         .inner;
 
     if let Some(room) = chosen {
+        editor.selection.clear();
         editor.current_room = room;
         editor.focus_requested = true;
     }
@@ -179,6 +239,7 @@ pub fn status_bar(editor: &CelesteMapEditor, ctx: &egui::Context) {
                 ui.label(figure(room.name.clone()));
                 ui.label(figure(format!("{x}, {y}")).color(TEXT_MUTED));
             }
+            ui.label(RichText::new(editor.tool.hint()).color(TEXT_MUTED));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(figure(format!("{:.0}%", editor.camera.zoom() * 100.0)));
             });

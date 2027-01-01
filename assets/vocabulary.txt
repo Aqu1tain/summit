@@ -1,0 +1,89 @@
+# How players call things, one line per entity name: the words they may search for.
+spinner: spike ball, spiky ball, crystal spinner, thorns, crystals, pics, boule a pics, cristaux
+trackSpinner: moving spinner, blade, moving spike ball, star, scie
+rotateSpinner: rotating spinner, orbit, turning blade, star, tourne
+spikesUp: spikes, floor spikes, pics
+spikesDown: spikes, ceiling spikes, pics
+spikesLeft: spikes, wall spikes, pics
+spikesRight: spikes, wall spikes, pics
+triggerSpikesUp: hidden spikes, red tentacles, dust spikes
+jumpThru: wood platform, wooden platform, one way platform, platform you can jump through, semi solid, plateforme bois, traversable
+refill: green diamond, dash refill, dash crystal, green crystal, recharge, diamant vert
+dreamBlock: dash through, space block, starry block, dream dash, bloc de reve
+booster: bubble, green bubble, red bubble, bulle
+zipMover: moving block, traffic light, zip, block with gears, bloc mobile
+moveBlock: moving block, arrow block, steerable block, bloc fleche
+swapBlock: moving block, swap, block that moves when you dash, green block
+fallingBlock: falling platform, block that falls, trap, bloc qui tombe
+crumbleBlock: crumbling platform, disappearing platform, breaking floor, plateforme friable
+dashBlock: breakable wall, secret wall, destructible block, wall you dash into, mur cassable
+spring: bouncer, trampoline, jump pad, ressort
+wallSpringLeft: bouncer, wall spring, ressort mur
+wallSpringRight: bouncer, wall spring, ressort mur
+cloud: bouncy cloud, pink cloud, nuage
+bigSpinner: bumper, pinball, round bouncer
+fireBall: lava ball, fire, boule de feu
+strawberry: berry, collectible, fraise
+goldenBerry: golden strawberry, no death, fraise doree
+memorialTextController: silver berry
+cassetteBlock: music block, rhythm block, blue and pink blocks, bloc rythme
+cassette: tape, b side unlock
+blackGem: crystal heart, heart, blue heart, coeur
+player: spawn, respawn point, start, madeline, depart, apparition
+checkpoint: save point, respawn
+touchSwitch: button, switch, star switch, coin, interrupteur
+switchGate: door, gate opened by switches, porte
+dashSwitchH: button, dash button, pressure plate, bouton
+dashSwitchV: button, dash button, pressure plate, bouton
+key: cle
+lockBlock: locked door, key door, porte fermee
+templeGate: door, mirror temple door, gate, porte
+seeker: monster, enemy, ennemi
+eyebomb: puffer, pufferfish, exploding fish, poisson
+puffer: pufferfish, exploding fish, fish, poisson
+glider: jellyfish, parachute, meduse
+theoCrystal: theo, carry, crystal you hold, porter
+infiniteStar: feather, fly, golden feather, plume
+water: swim, pool, eau
+bounceBlock: core block, hot and cold block, ice block, lava block
+coreModeToggle: hot cold switch, ice fire switch
+risingLava: lava, rising lava, lave
+sandwichLava: lava from both sides, lave
+iceBlock: ice, glace
+fireBarrier: lava wall, fire wall
+lightning: electricity, purple lightning, eclairs
+lightningBlock: breaker box, power box
+flutterBird: bird, oiseau
+bonfire: campfire, fire, feu de camp
+birdForsakenCityGem: bird, dash code
+floatingDebris: rocks, asteroids
+starJumpBlock: star block
+crushBlock: kevin, angry block, block that charges, dash block that moves
+introCrusher: crusher, falling bridge
+wire: cable, lines
+lamp: light, lumiere
+torch: light, fire, torche
+hahaha: laugh, granny
+npc: character, theo, granny, personnage
+cliffside_flag: flag, drapeau
+summitcheckpoint: flag, number
+wallBooster: conveyor, ice wall, sliding wall, wall that carries you
+floatySpaceBlock: floating block, moon block, bloc flottant
+seekerBarrier: seeker wall
+finalBoss: badeline boss, laser
+badelineBoost: badeline orb, purple launcher
+darkChaser: badeline chaser, shadow, follows you
+triggerWind: wind
+windTrigger: wind, snow wind, blow, vent
+cameraTargetTrigger: move camera, camera, cadrage
+cameraOffsetTrigger: move camera, camera, cadrage
+musicTrigger: change music, song, musique
+lightFadeTrigger: darkness, light, lumiere
+bloomFadeTrigger: glow, bloom
+changeRespawnTrigger: respawn, checkpoint, spawn point
+eventTrigger: cutscene, end level, finish, fin
+goldenBerryCollectTrigger: collect golden
+minitextboxTrigger: text, message, dialogue, texte
+altMusicTrigger: music, musique
+noRefillTrigger: no dash refill
+killbox: death zone, bottomless, mort

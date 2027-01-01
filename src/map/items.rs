@@ -128,10 +128,7 @@ pub fn translate(level: &mut Value, parts: &[Part], offset: Vec2) {
                 }
             }
             None => {
-                shift(item, offset);
-                if item["__children"].is_array() {
-                    children_mut(item).iter_mut().for_each(|node| shift(node, offset));
-                }
+                shift_with_nodes(item, offset);
             }
         }
     }
@@ -141,6 +138,13 @@ pub fn shift(element: &mut Value, offset: Vec2) {
     for (key, delta) in [("x", offset.x), ("y", offset.y)] {
         let value = number(element, key).unwrap_or(0.0) + delta;
         element[key] = tidy_number(value);
+    }
+}
+
+pub fn shift_with_nodes(item: &mut Value, offset: Vec2) {
+    shift(item, offset);
+    if let Some(nodes) = item["__children"].as_array_mut() {
+        nodes.iter_mut().for_each(|node| shift(node, offset));
     }
 }
 

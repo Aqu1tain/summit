@@ -1,6 +1,9 @@
 pub mod canvas;
 pub mod dialogs;
+pub mod form;
+pub mod library;
 pub mod paint;
 pub mod panels;
 pub mod start;
 pub mod theme;
+pub mod tools;
