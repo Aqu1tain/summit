@@ -199,7 +199,7 @@ impl CelesteMapEditor {
         };
         let Some(map) = self.map.as_ref().filter(|map| !map.rooms.is_empty()) else { return };
         let (room, position) = match from {
-            PlayFrom::Beginning => (self.first_room(), None),
+            PlayFrom::Beginning => (map.first_room(), None),
             PlayFrom::Room => (self.current_room, None),
             PlayFrom::Cursor => {
                 let cursor = self.pointer.and_then(|p| Some((p, map.room_at(p)?)));
@@ -220,16 +220,6 @@ impl CelesteMapEditor {
             }
             Err(e) => drop(self.report("Test not started", Err(e))),
         }
-    }
-
-    /// Room with the first checkpoint of the map, or the first by name.
-    fn first_room(&self) -> usize {
-        let Some(map) = &self.map else { return 0 };
-        let start = map.document().levels.iter().position(|level| {
-            let entities = children(child(level, "entities"));
-            entities.iter().any(|entity| entity["__name"] == "player" && entity["start"] == true)
-        });
-        start.or_else(|| map.rooms_by_name().first().copied()).unwrap_or_default()
     }
 
     fn follow_test(&mut self, ctx: &egui::Context) {
@@ -402,7 +392,7 @@ impl CelesteMapEditor {
         if self.read_only() {
             self.toggle_reference();
         }
-        let room = map.rooms_by_name().first().copied().unwrap_or_default();
+        let room = map.first_room();
         self.reference = Some(Reference { map, room, camera: Camera::default(), shown: false });
         self.toggle_reference();
         self.focus_requested = true;

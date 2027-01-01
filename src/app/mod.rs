@@ -305,7 +305,7 @@ impl CelesteMapEditor {
     }
 
     pub fn show_map(&mut self, map: MapFile) {
-        self.current_room = map.rooms_by_name().first().copied().unwrap_or_default();
+        self.current_room = map.first_room();
         self.map = Some(map);
         self.reference = None;
         self.style = None;

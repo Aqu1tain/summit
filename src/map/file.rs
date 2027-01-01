@@ -8,7 +8,7 @@ use eframe::egui::Pos2;
 use serde_json::Value;
 
 use crate::data::assets::CelesteAssets;
-use crate::map::document::{Document, History};
+use crate::map::document::{child, Document, History};
 use crate::map::items::{set_tiles, TileLayer};
 use crate::map::room::Room;
 
@@ -61,6 +61,15 @@ impl MapFile {
         let mut order: Vec<usize> = (0..self.rooms.len()).collect();
         order.sort_by_cached_key(|&i| sort_key(&self.rooms[i].name));
         order
+    }
+
+    /// Where the game starts: the room named in the settings, or the one at the origin.
+    pub fn first_room(&self) -> usize {
+        let meta = child(&self.document.root, "meta");
+        let mode = meta.and_then(|meta| child(meta, "mode"));
+        let chosen = mode.and_then(|mode| mode["StartLevel"].as_str());
+        let named = chosen.and_then(|name| self.rooms.iter().position(|room| room.name == name));
+        named.or_else(|| self.room_at(Pos2::ZERO)).unwrap_or_default()
     }
 
     pub fn save(&mut self) -> io::Result<()> {
@@ -219,6 +228,7 @@ pub fn write_map(data: &Value, path: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::data::tile_xml::EMPTY_TILE;
+    use crate::map::document::child_or_insert;
     use serde_json::json;
 
     fn map_on_disk(name: &str) -> PathBuf {
@@ -237,6 +247,23 @@ mod tests {
         });
         write_map(&map, &path).unwrap();
         path
+    }
+
+    #[test]
+    fn maps_start_at_the_origin_or_where_their_settings_say() {
+        let path = map_on_disk("start");
+        let mut map = MapFile::open(&path, None).unwrap();
+        map.edit("Move", None, |document| {
+            document.level_mut(0).unwrap()["x"] = json!(-320);
+            document.level_mut(1).unwrap()["x"] = json!(0);
+        });
+        assert_eq!(map.first_room(), 1);
+        map.edit("Settings", None, |document| {
+            let meta = child_or_insert(document.root_mut(), "meta");
+            child_or_insert(meta, "mode")["StartLevel"] = json!("a");
+        });
+        assert_eq!(map.first_room(), 0);
+        std::fs::remove_file(path).unwrap();
     }
 
     fn paint(map: &mut MapFile, room: usize, cell: (usize, usize), tile: char) {
