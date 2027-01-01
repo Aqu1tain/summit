@@ -235,6 +235,7 @@ impl CelesteMapEditor {
         }
         if test.is_over() {
             self.finish_test();
+            bring_to_front();
             return;
         }
         ctx.request_repaint_after(Duration::from_millis(100));
@@ -575,5 +576,14 @@ impl CelesteMapEditor {
             }
         });
         self.commit();
+    }
+}
+
+/// Shows the editor again once the game is left. Only macOS apps can ask for it here.
+fn bring_to_front() {
+    let program = std::env::current_exe().unwrap_or_default();
+    let app = program.ancestors().find(|path| path.extension().is_some_and(|e| e == "app"));
+    if let Some(app) = app {
+        let _ = std::process::Command::new("open").arg(app).status();
     }
 }

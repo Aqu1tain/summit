@@ -26,6 +26,8 @@ const EVEREST_FILE: &str = "Celeste.Mod.mm.dll";
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(90);
 const SAMPLING: Duration = Duration::from_millis(100);
 const MISSES_BEFORE_END: usize = 30;
+/// Longer than any loading screen between two rooms or tries.
+const AWAY_BEFORE_END: usize = 25;
 
 /// Where to start playing.
 #[derive(Debug, Clone)]
@@ -183,12 +185,12 @@ impl Follower {
         Ok(())
     }
 
-    /// Notes where the player is until the game or the test ends.
+    /// Notes where the player is until they leave the map, or the game or the test ends.
     fn follow(&self) {
         let started = Instant::now();
         let mut log = self.log.clone().map(LogReader::at_end);
-        let mut misses = 0;
-        while !self.is_stopped() && misses < MISSES_BEFORE_END {
+        let (mut misses, mut away, mut entered) = (0, 0, false);
+        while !self.is_stopped() && misses < MISSES_BEFORE_END && away < AWAY_BEFORE_END {
             thread::sleep(SAMPLING);
             for line in log.as_mut().map(LogReader::new_errors).unwrap_or_default() {
                 let _ = self.events.send(Event::GameError(line));
@@ -199,8 +201,10 @@ impl Follower {
             };
             misses = 0;
             let Some(session) = session.filter(|session| session.area == self.area) else {
+                away += usize::from(entered);
                 continue;
             };
+            (away, entered) = (0, true);
             let sample = Sample {
                 time: started.elapsed().as_secs_f32(),
                 room: session.room,
