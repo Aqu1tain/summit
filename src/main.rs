@@ -6,6 +6,7 @@ fn main() {
     eframe::run_native(
         "Summit",
         eframe::NativeOptions {
+            drag_and_drop_support: true,
             initial_window_size: Some(vec2(1280.0, 800.0)),
             ..Default::default()
         },

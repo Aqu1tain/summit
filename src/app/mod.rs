@@ -3,12 +3,14 @@ pub mod catalog;
 pub mod clipboard;
 mod edit;
 pub mod groups;
+pub mod recent;
 pub mod favorites;
 pub mod selection;
 pub mod workspace;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use eframe::egui::{self, Pos2, Rect};
 use log::warn;
@@ -18,6 +20,7 @@ use crate::app::camera::Camera;
 use crate::app::catalog::{Catalog, Shape};
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
+use crate::app::recent::Recent;
 use crate::app::selection::Selection;
 use crate::config::keybindings::{InputBinding, KeyBindings};
 use crate::app::workspace::{Checks, Dialog, Playing, Reference, Safety};
@@ -28,6 +31,7 @@ use crate::map::items::{Layer, TileLayer};
 use crate::map::prefabs::Prefab;
 use crate::map::room::Room;
 use crate::map::styles::Side;
+use crate::ui::picture::Picture;
 use crate::ui::tools::{self, Gesture, Tool};
 #[cfg(target_os = "macos")]
 use crate::ui::system_menus::{self, SystemMenus};
@@ -128,6 +132,10 @@ pub struct CelesteMapEditor {
     pub prefabs: BTreeMap<String, Prefab>,
     pub style: Option<(Side, usize)>,
     pub error: Option<String>,
+    /// A word on what just worked, shown for a moment.
+    pub notice: Option<(String, Instant)>,
+    pub recent: Recent,
+    pub picture: Option<Picture>,
     pub pending: Option<Action>,
     quitting: bool,
     #[cfg(target_os = "macos")]
@@ -174,6 +182,9 @@ impl Default for CelesteMapEditor {
             prefabs: BTreeMap::new(),
             style: None,
             error: None,
+            notice: None,
+            recent: Recent::default(),
+            picture: None,
             pending: None,
             quitting: false,
             #[cfg(target_os = "macos")]
@@ -187,7 +198,6 @@ impl CelesteMapEditor {
         theme::apply(&cc.egui_ctx);
         let mut editor = Self {
             key_bindings: KeyBindings::load(),
-            favorites: Favorites::load(),
             ..Self::default()
         };
         editor.use_assets(CelesteAssets::load_installed(&cc.egui_ctx));
@@ -270,6 +280,10 @@ impl CelesteMapEditor {
     fn saved(&mut self, result: std::io::Result<()>) -> bool {
         if result.is_ok() {
             self.safety.forget_unsaved();
+            if let Some(map) = &self.map {
+                self.recent.add(&map.path);
+            }
+            self.tell("Saved");
         }
         self.report("Map not saved", result)
     }
@@ -327,10 +341,19 @@ impl CelesteMapEditor {
         }
     }
 
+    /// Opens a map dropped on the window.
+    fn open_dropped(&mut self, ctx: &egui::Context) {
+        let dropped = ctx.input().raw.dropped_files.first().and_then(|file| file.path.clone());
+        if let Some(path) = dropped.filter(|path| path.extension().is_some_and(|e| e == "bin")) {
+            self.request(Action::Open(path));
+        }
+    }
+
     fn open(&mut self, path: &Path) {
         let opened = read_map(path).map(|data| {
             let tilesets = self.assets.as_mut().map_or(Ok(()), |a| a.use_tilesets_of(&data));
             self.show_map(MapFile::opened(path, data, self.assets.as_ref()));
+            self.recent.add(path);
             tilesets
         });
         match opened {
@@ -350,6 +373,10 @@ impl CelesteMapEditor {
         self.gesture = None;
         self.focus_requested = true;
         self.reveal_requested = true;
+    }
+
+    pub fn tell(&mut self, notice: &str) {
+        self.notice = Some((notice.to_string(), Instant::now()));
     }
 
     pub fn report(&mut self, failure: &str, result: std::io::Result<()>) -> bool {
@@ -390,10 +417,12 @@ impl CelesteMapEditor {
 
     pub fn show(&mut self, ctx: &egui::Context) {
         self.handle_shortcuts(ctx);
+        self.open_dropped(ctx);
         self.keep_up(ctx);
         panels::menu_bar(self, ctx);
         panels::error_bar(self, ctx);
         panels::status_bar(self, ctx);
+        panels::notice(self, ctx);
         panels::problem_list(self, ctx);
         panels::room_list(self, ctx);
         toolbar::show(self, ctx);

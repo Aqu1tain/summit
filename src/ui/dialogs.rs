@@ -8,6 +8,7 @@ use crate::map::backups::{age, now};
 use crate::map::document::child_or_insert;
 use crate::plugins::Field;
 use crate::ui::theme::{primary_button, window_frame, TEXT_MUTED};
+use crate::ui::picture::Picture;
 use crate::ui::{form, palette};
 
 fn map_picker() -> rfd::FileDialog {
@@ -87,6 +88,19 @@ pub fn pick_recording(editor: &mut CelesteMapEditor) {
     let picker = rfd::FileDialog::new().add_filter("Summit test", &["json"]);
     if let Some(path) = picker.pick_file() {
         editor.import_recording(&path);
+    }
+}
+
+/// Saves the selected rooms, or the whole map, as a picture.
+pub fn save_picture(editor: &mut CelesteMapEditor, whole_map: bool) {
+    let Some(map) = &editor.map else { return };
+    let (rooms, name) = match (whole_map, editor.current_room()) {
+        (false, Some(room)) => (editor.selected_rooms(), format!("{} {}", map.name(), room.name)),
+        _ => ((0..map.rooms.len()).collect(), map.name()),
+    };
+    let picker = rfd::FileDialog::new().add_filter("Picture", &["png"]);
+    if let Some(path) = picker.set_file_name(format!("{name}.png")).save_file() {
+        editor.picture = Some(Picture::new(path, rooms));
     }
 }
 

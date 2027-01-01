@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use eframe::egui::{
     self, vec2, Align, Align2, FontId, Layout, Rect, Response, RichText, Sense, TextStyle, Ui,
 };
@@ -11,6 +13,7 @@ use crate::ui::theme::{
     bar_frame, counted, primary_button, ACCENT, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY,
 };
 
+const NOTICE_TIME: Duration = Duration::from_millis(2200);
 const ROOM_ROW_HEIGHT: f32 = 28.0;
 const ROOM_ROW_PADDING: f32 = 16.0;
 
@@ -210,6 +213,23 @@ pub fn problem_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     if let Some(problem) = fixed {
         editor.fix_problem(&problem);
     }
+}
+
+/// What just worked, for a moment, without anything to dismiss.
+pub fn notice(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
+    let Some((text, since)) = &editor.notice else { return };
+    let left = NOTICE_TIME.saturating_sub(since.elapsed());
+    if left.is_zero() {
+        editor.notice = None;
+        return;
+    }
+    ctx.request_repaint_after(left);
+    let place = egui::Area::new("notice").order(egui::Order::Foreground).interactable(false);
+    place.anchor(Align2::CENTER_BOTTOM, vec2(0.0, -56.0)).show(ctx, |ui| {
+        egui::Frame::popup(&ctx.style()).fill(RAISED).show(ui, |ui| {
+            ui.label(RichText::new(text).color(TEXT));
+        });
+    });
 }
 
 pub fn error_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {

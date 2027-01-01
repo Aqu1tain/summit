@@ -38,6 +38,10 @@ impl Batch {
         push_quad(self.mesh(image.texture_id), image, corners);
     }
 
+    pub fn into_meshes(self) -> Vec<Mesh> {
+        self.meshes
+    }
+
     pub fn paint(self, painter: &Painter) {
         painter.extend(self.meshes.into_iter().map(Shape::mesh).collect());
     }

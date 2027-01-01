@@ -4,23 +4,27 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use eframe::egui::{PaintCallback, PaintCallbackInfo, Painter, Pos2, Rect, TextureId};
+use eframe::egui::{Color32, PaintCallback, PaintCallbackInfo, Painter, Pos2, Rect, TextureId};
 use eframe::egui_glow::{self, CallbackFn};
 use eframe::glow::{self, HasContext};
 use log::warn;
 
 use crate::app::camera::Camera;
 use crate::data::celeste_atlas::Image;
+use crate::ui::paint::Batch;
+use crate::ui::picture::Pixels;
 
 const FLOATS: usize = 9;
 const ATTRIBUTES: [(&str, i32); 4] = [("a_pos", 2), ("a_uv", 2), ("a_color", 4), ("a_adds", 1)];
 
 const VERTEX: &str = r#"
     uniform vec2 u_screen;
+    uniform vec2 u_corner;
     IN vec2 a_pos; IN vec2 a_uv; IN vec4 a_color; IN float a_adds;
     OUT vec2 v_uv; OUT vec4 v_color; OUT float v_adds;
     void main() {
-        gl_Position = vec4(2.0 * a_pos.x / u_screen.x - 1.0, 1.0 - 2.0 * a_pos.y / u_screen.y, 0.0, 1.0);
+        vec2 at = 2.0 * (a_pos - u_corner) / u_screen - 1.0;
+        gl_Position = vec4(at.x, -at.y, 0.0, 1.0);
         v_uv = a_uv;
         v_color = a_color;
         v_adds = a_adds;
@@ -40,12 +44,29 @@ const FRAGMENT: &str = r#"
     }
 "#;
 
+/// Side of the pieces a picture is drawn in.
+const PIECE: usize = 2048;
+
 /// Images waiting to be drawn together, from back to front.
 #[derive(Default)]
 pub struct Blended {
     vertices: Vec<f32>,
     /// Texture of each run of vertices, and where the run ends.
     runs: Vec<(TextureId, usize)>,
+}
+
+impl From<Batch> for Blended {
+    fn from(batch: Batch) -> Self {
+        let mut blended = Self::default();
+        for mesh in batch.into_meshes() {
+            for &index in &mesh.indices {
+                let corner = mesh.vertices[index as usize];
+                blended.vertex(corner.pos, corner.uv, corner.color, false);
+            }
+            blended.runs.push((mesh.texture_id, blended.vertices.len() / FLOATS));
+        }
+        blended
+    }
 }
 
 impl Blended {
@@ -56,7 +77,7 @@ impl Blended {
             let uvs = [uv.left_top(), uv.right_top(), uv.right_bottom(), uv.left_bottom()];
             let corners = image.corners.map(|corner| camera.to_screen(corner));
             for i in [0, 1, 2, 0, 2, 3] {
-                self.vertex(corners[i], uvs[i], image, adds);
+                self.vertex(corners[i], uvs[i], image.tint, adds);
             }
             let end = self.vertices.len() / FLOATS;
             match self.runs.last_mut().filter(|(texture, _)| *texture == image.texture_id) {
@@ -66,8 +87,8 @@ impl Blended {
         }
     }
 
-    fn vertex(&mut self, at: Pos2, uv: Pos2, image: &Image, adds: bool) {
-        let color = image.tint.to_array().map(|channel| f32::from(channel) / 255.0);
+    fn vertex(&mut self, at: Pos2, uv: Pos2, tint: Color32, adds: bool) {
+        let color = tint.to_array().map(|channel| f32::from(channel) / 255.0);
         self.vertices.extend([at.x, at.y, uv.x, uv.y]);
         self.vertices.extend(color);
         self.vertices.push(f32::from(u8::from(adds)));
@@ -78,21 +99,36 @@ impl Blended {
             return;
         }
         let draw = move |info: PaintCallbackInfo, gl: &egui_glow::Painter| {
-            RENDERER.with(|renderer| {
-                let mut renderer = renderer.borrow_mut();
-                let renderer = renderer.get_or_insert_with(|| Renderer::new(gl.gl()));
-                if let Some(renderer) = renderer {
-                    renderer.draw(&self, &info, gl);
-                }
-            });
+            let size = info.screen_size_px.map(|side| side as usize);
+            let points = size.map(|side| side as f32 / info.pixels_per_point);
+            with_renderer(gl, |renderer| renderer.draw(&self, size, points, [0.0; 2], gl));
         };
         painter.add(PaintCallback { rect: area, callback: Arc::new(CallbackFn::new(draw)) });
+    }
+
+    /// Draws in memory instead of on screen, one point per pixel.
+    pub fn capture(self, painter: &Painter, size: [usize; 2], pixels: Pixels) {
+        let draw = move |_: PaintCallbackInfo, gl: &egui_glow::Painter| {
+            let drawn = with_renderer(gl, |renderer| renderer.picture(&self, size, gl));
+            if let Ok(mut pixels) = pixels.lock() {
+                *pixels = Some(drawn.unwrap_or_else(|| Err("no shader".to_string())));
+            }
+        };
+        let rect = painter.clip_rect();
+        painter.add(PaintCallback { rect, callback: Arc::new(CallbackFn::new(draw)) });
     }
 }
 
 thread_local! {
     /// Made on the first drawing, or `None` inside when the shaders do not compile.
     static RENDERER: RefCell<Option<Option<Renderer>>> = const { RefCell::new(None) };
+}
+
+fn with_renderer<R>(painter: &egui_glow::Painter, draw: impl FnOnce(&Renderer) -> R) -> Option<R> {
+    RENDERER.with(|renderer| {
+        let mut renderer = renderer.borrow_mut();
+        renderer.get_or_insert_with(|| Renderer::new(painter.gl())).as_ref().map(draw)
+    })
 }
 
 struct Renderer {
@@ -113,10 +149,62 @@ impl Renderer {
         }
     }
 
-    fn draw(&self, layer: &Blended, info: &PaintCallbackInfo, painter: &egui_glow::Painter) {
+    /// Pixels of a picture, drawn piece by piece since it can be larger than any texture.
+    fn picture(
+        &self,
+        layer: &Blended,
+        [width, height]: [usize; 2],
+        painter: &egui_glow::Painter,
+    ) -> Result<Vec<u8>, String> {
         let gl = painter.gl();
-        let [width, height] = info.screen_size_px;
-        let points = [width as f32, height as f32].map(|length| length / info.pixels_per_point);
+        let mut picture = vec![0; width * height * 4];
+        let mut piece = vec![0; PIECE * PIECE * 4];
+        unsafe {
+            let (target, texture) = (gl.create_framebuffer()?, gl.create_texture()?);
+            let (kind, side) = (glow::TEXTURE_2D, PIECE as i32);
+            gl.bind_texture(kind, Some(texture));
+            let (format, bytes) = (glow::RGBA, glow::UNSIGNED_BYTE);
+            gl.tex_image_2d(kind, 0, glow::RGBA8 as i32, side, side, 0, format, bytes, None);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target));
+            let slot = glow::COLOR_ATTACHMENT0;
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, slot, kind, Some(texture), 0);
+            gl.disable(glow::SCISSOR_TEST);
+            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+
+            for top in (0..height).step_by(PIECE) {
+                for left in (0..width).step_by(PIECE) {
+                    gl.clear_color(0.0, 0.0, 0.0, 0.0);
+                    gl.clear(glow::COLOR_BUFFER_BIT);
+                    let corner = [left as f32, top as f32];
+                    self.draw(layer, [PIECE; 2], [PIECE as f32; 2], corner, painter);
+                    let into = glow::PixelPackData::Slice(&mut piece);
+                    gl.read_pixels(0, 0, side, side, format, bytes, into);
+                    let length = PIECE.min(width - left) * 4;
+                    for y in 0..PIECE.min(height - top) {
+                        // Rows are read from the bottom.
+                        let from = (PIECE - 1 - y) * PIECE * 4;
+                        let to = ((top + y) * width + left) * 4;
+                        picture[to..to + length].copy_from_slice(&piece[from..from + length]);
+                    }
+                }
+            }
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            gl.delete_framebuffer(target);
+            gl.delete_texture(texture);
+        }
+        Ok(picture)
+    }
+
+    /// Draws on `size` pixels showing `points` of the interface from `corner`.
+    fn draw(
+        &self,
+        layer: &Blended,
+        [width, height]: [usize; 2],
+        points: [f32; 2],
+        corner: [f32; 2],
+        painter: &egui_glow::Painter,
+    ) {
+        let gl = painter.gl();
         unsafe {
             let bytes = std::slice::from_raw_parts(
                 layer.vertices.as_ptr().cast::<u8>(),
@@ -128,6 +216,8 @@ impl Renderer {
             gl.use_program(Some(self.program));
             let screen = gl.get_uniform_location(self.program, "u_screen");
             gl.uniform_2_f32(screen.as_ref(), points[0], points[1]);
+            let from = gl.get_uniform_location(self.program, "u_corner");
+            gl.uniform_2_f32(from.as_ref(), corner[0], corner[1]);
             let texture = gl.get_uniform_location(self.program, "u_texture");
             gl.uniform_1_i32(texture.as_ref(), 0);
 

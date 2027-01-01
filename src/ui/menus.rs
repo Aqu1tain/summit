@@ -2,22 +2,25 @@
 
 use eframe::egui::{self, vec2, Align2, Rounding, Sense, Stroke, TextStyle, Ui};
 
+use crate::app::recent;
 use crate::app::workspace::Dialog;
 use crate::app::{Action, CelesteMapEditor, ViewOptions};
 use crate::ui::dialogs::{
     export_mod, pick_celeste_dir, pick_map, pick_recording, pick_reference, save_map, save_map_as,
+    save_picture,
 };
 use crate::ui::theme::{HAIRLINE, HOVERED, TEXT, TEXT_MUTED};
 use crate::ui::tools;
 
 const ZOOM_STEP: f32 = 1.2;
+const RECENT: usize = 6;
 const ROW: f32 = 28.0;
 const WIDTH: f32 = 208.0;
 const EDGE: f32 = 6.0;
 const TEXT_INSET: f32 = 12.0;
 const CHECK_COLUMN: f32 = 20.0;
 
-type Run = fn(&mut CelesteMapEditor, &egui::Context);
+type Run = Box<dyn Fn(&mut CelesteMapEditor, &egui::Context)>;
 
 pub struct Item {
     pub label: String,
@@ -45,21 +48,33 @@ pub fn all(editor: &CelesteMapEditor) -> Vec<Menu> {
     menus
 }
 
-fn item(label: impl Into<String>, enabled: bool, run: Run) -> Entry {
-    Entry::Item(Item { label: label.into(), enabled, checked: None, run })
+fn item(
+    label: impl Into<String>,
+    enabled: bool,
+    run: impl Fn(&mut CelesteMapEditor, &egui::Context) + 'static,
+) -> Entry {
+    Entry::Item(Item { label: label.into(), enabled, checked: None, run: Box::new(run) })
 }
 
-fn check(label: &str, checked: bool, run: Run) -> Entry {
+fn check(
+    label: &str,
+    checked: bool,
+    run: impl Fn(&mut CelesteMapEditor, &egui::Context) + 'static,
+) -> Entry {
+    let run = Box::new(run);
     Entry::Item(Item { label: label.to_string(), enabled: true, checked: Some(checked), run })
 }
 
 fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
     let has_map = editor.map.is_some();
-    vec![
+    let current = editor.map.as_ref().map(|map| &map.path);
+    let recent = editor.recent.maps().filter(|map| Some(*map) != current).take(RECENT);
+    let mut entries = vec![
         item("New project…", true, |editor, _| {
             editor.dialog = Some(Dialog::NewProject(Default::default()));
         }),
         item("Open…", true, |editor, _| pick_map(editor)),
+        Entry::Line,
         item("Save", has_map, |editor, _| {
             save_map(editor);
         }),
@@ -67,6 +82,8 @@ fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
             save_map_as(editor);
         }),
         item("Export mod…", has_map, |editor, _| export_mod(editor)),
+        item("Picture of the room…", has_map, |editor, _| save_picture(editor, false)),
+        item("Picture of the map…", has_map, |editor, _| save_picture(editor, true)),
         Entry::Line,
         item("Map settings…", has_map, |editor, _| editor.dialog = Some(Dialog::MapSettings)),
         item("Earlier versions…", has_map, |editor, _| editor.dialog = Some(Dialog::Versions)),
@@ -75,12 +92,22 @@ fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
         item("Celeste folder…", true, pick_celeste_dir),
         Entry::Line,
         item("Quit", true, |editor, _| editor.request(Action::Quit)),
-    ]
+    ];
+    let recent = recent.map(|map| {
+        let (name, folder) = recent::labels(map);
+        let map = map.clone();
+        item(format!("{name}  ({folder})"), true, move |editor, _| {
+            editor.request(Action::Open(map.clone()));
+        })
+    });
+    let after_open = 2;
+    entries.splice(after_open..after_open, recent.collect::<Vec<_>>());
+    entries
 }
 
 fn edit(editor: &CelesteMapEditor) -> Vec<Entry> {
     let history = editor.map.as_ref().map(|map| &map.history);
-    let named = |verb: &str, label: Option<&str>, run: Run| match label {
+    let named = |verb: &str, label: Option<&str>, run: fn(&mut CelesteMapEditor, &egui::Context)| match label {
         Some(label) => item(format!("{verb} {}", label.to_lowercase()), true, run),
         None => item(verb, false, run),
     };
@@ -90,6 +117,8 @@ fn edit(editor: &CelesteMapEditor) -> Vec<Entry> {
         named("Redo", history.and_then(|h| h.redo_label()), |editor, _| editor.redo()),
         Entry::Line,
         item("Copy", selected, |editor, ctx| tools::copy(editor, ctx)),
+        item("Group", selected, |editor, _| editor.group_selection()),
+        item("Ungroup", selected, |editor, _| editor.ungroup_selection()),
         item("Duplicate", selected, |editor, _| tools::duplicate(editor)),
         item("Delete", selected, |editor, _| tools::delete_selection(editor)),
         item("Select all", true, |editor, _| tools::select_all(editor)),
@@ -152,7 +181,9 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui) -> bool {
     for menu in all(editor) {
         ui.menu_button(menu.title, |ui| {
             open = true;
-            chosen = entries(ui, menu.entries).or(chosen);
+            if let Some(run) = entries(ui, menu.entries) {
+                chosen = Some(run);
+            }
         });
     }
     if let Some(run) = chosen {

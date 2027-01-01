@@ -18,6 +18,11 @@ impl Default for Camera {
 }
 
 impl Camera {
+    /// Shows `scale` points per pixel of the map, with `corner` at the top left.
+    pub fn still(corner: Pos2, scale: f32) -> Self {
+        Self { pos: corner.to_vec2() * scale, zoom: scale / PIXEL_SCALE }
+    }
+
     pub fn zoom(&self) -> f32 {
         self.zoom
     }

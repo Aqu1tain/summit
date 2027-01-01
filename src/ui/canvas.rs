@@ -14,7 +14,7 @@ use crate::map::items::{ItemId, Layer, Part};
 use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
 use crate::map::rooms;
 use crate::map::styles::Side;
-use crate::ui::overlays;
+use crate::ui::{overlays, picture};
 use crate::ui::paint::Batch;
 use crate::ui::theme::{ACCENT, CANVAS, TEXT};
 use crate::ui::tools::{self, edges_at, Gesture, Tool};
@@ -60,6 +60,7 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
     }
     show_cursor(editor, &response);
     draw(editor, &painter, response.rect);
+    picture::advance(editor, &painter);
 }
 
 /// The cursor tells what a press would do.
@@ -264,6 +265,14 @@ impl Slide<'_> {
             batch.images([&self.apply(&self.now(image, animated), layer, index)]);
         }
     }
+}
+
+/// A room as the map has it, for a picture.
+pub fn draw_still(batch: &mut Batch, room: &Room, editor: &CelesteMapEditor) {
+    let objects = Some(room.objects(editor.assets.as_ref()));
+    let (selection, hidden) = (&editor.selection, &editor.groups.hidden);
+    let slide = Slide { selection, offset: None, time: None, hidden };
+    draw_room(batch, room, objects, &editor.view, &slide);
 }
 
 /// Layers from back to front, with the depths the game gives them.

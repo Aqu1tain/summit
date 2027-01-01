@@ -10,6 +10,7 @@ pub mod overlays;
 pub mod paint;
 pub mod palette;
 pub mod panels;
+pub mod picture;
 pub mod start;
 #[cfg(target_os = "macos")]
 pub mod system_menus;
