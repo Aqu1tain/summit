@@ -3,7 +3,9 @@ pub mod catalog;
 pub mod clipboard;
 mod edit;
 pub mod groups;
+pub mod preferences;
 pub mod recent;
+pub mod shortcuts;
 pub mod favorites;
 pub mod selection;
 pub mod workspace;
@@ -14,14 +16,17 @@ use std::time::Instant;
 
 use eframe::egui::{self, Pos2, Rect};
 use log::warn;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::app::camera::Camera;
 use crate::app::catalog::{Catalog, Shape};
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
+use crate::app::preferences::{Kept, Preferences};
 use crate::app::recent::Recent;
 use crate::app::selection::Selection;
+use crate::app::shortcuts::{Area, LastCopy};
 use crate::config::keybindings::{InputBinding, KeyBindings};
 use crate::app::workspace::{Checks, Dialog, Playing, Reference, Safety};
 use crate::data::assets::{config_dir, save_install_dir, CelesteAssets};
@@ -39,6 +44,8 @@ use crate::ui::{canvas, dialogs, library, panels, start, theme, toolbar};
 
 const ZOOM_STEP: f32 = 1.2;
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ViewOptions {
     pub all_rooms: bool,
     pub fg_tiles: bool,
@@ -110,6 +117,10 @@ pub struct CelesteMapEditor {
     pub last_pointer: Option<Pos2>,
 
     pub tool: Tool,
+    /// Tools used last, the current one first.
+    pub last_tools: [Tool; 2],
+    pub area: Option<Area>,
+    pub last_copy: Option<LastCopy>,
     pub gesture: Option<Gesture>,
     pub selection: Selection,
     pub tile_layer: TileLayer,
@@ -135,6 +146,8 @@ pub struct CelesteMapEditor {
     /// A word on what just worked, shown for a moment.
     pub notice: Option<(String, Instant)>,
     pub recent: Recent,
+    pub scroll_moves: bool,
+    kept: Kept,
     pub picture: Option<Picture>,
     pub pending: Option<Action>,
     quitting: bool,
@@ -161,6 +174,9 @@ impl Default for CelesteMapEditor {
             pointer: None,
             last_pointer: None,
             tool: Tool::default(),
+            last_tools: [Tool::default(); 2],
+            area: None,
+            last_copy: None,
             gesture: None,
             selection: Selection::default(),
             tile_layer: TileLayer::Foreground,
@@ -184,6 +200,8 @@ impl Default for CelesteMapEditor {
             error: None,
             notice: None,
             recent: Recent::default(),
+            scroll_moves: false,
+            kept: Kept::default(),
             picture: None,
             pending: None,
             quitting: false,
@@ -280,9 +298,7 @@ impl CelesteMapEditor {
     fn saved(&mut self, result: std::io::Result<()>) -> bool {
         if result.is_ok() {
             self.safety.forget_unsaved();
-            if let Some(map) = &self.map {
-                self.recent.add(&map.path);
-            }
+            self.remember_room();
             self.tell("Saved");
         }
         self.report("Map not saved", result)
@@ -335,6 +351,7 @@ impl CelesteMapEditor {
         if !recovery_offered {
             self.safety.forget_unsaved();
         }
+        self.remember_room();
         match action {
             Action::Open(path) => self.open(&path),
             Action::Quit => self.quitting = true,
@@ -353,7 +370,11 @@ impl CelesteMapEditor {
         let opened = read_map(path).map(|data| {
             let tilesets = self.assets.as_mut().map_or(Ok(()), |a| a.use_tilesets_of(&data));
             self.show_map(MapFile::opened(path, data, self.assets.as_ref()));
-            self.recent.add(path);
+            let last = self.recent.room_of(path).map(String::from);
+            let rooms = self.map.iter().flat_map(|map| &map.rooms);
+            let last = last.and_then(|last| rooms.into_iter().position(|room| room.name == last));
+            self.current_room = last.unwrap_or(self.current_room);
+            self.recent.add(path, None);
             tilesets
         });
         match opened {
@@ -366,6 +387,8 @@ impl CelesteMapEditor {
         self.current_room = map.first_room();
         self.chosen_rooms.clear();
         self.groups.leave_map();
+        self.area = None;
+        self.last_copy = None;
         self.map = Some(map);
         self.reference = None;
         self.style = None;
@@ -373,6 +396,20 @@ impl CelesteMapEditor {
         self.gesture = None;
         self.focus_requested = true;
         self.reveal_requested = true;
+    }
+
+    fn keep_preferences(&mut self) {
+        // What is only useful for a while does not come back by surprise.
+        let view = ViewOptions { player: false, tests: false, ..self.view.clone() };
+        self.kept.update(&Preferences { view, scroll_moves: self.scroll_moves });
+    }
+
+    /// Notes the room being worked on, to come back to it.
+    fn remember_room(&mut self) {
+        let room = self.current_room().map(|room| room.name.clone());
+        if let Some((map, room)) = self.map.as_ref().zip(room).filter(|_| !self.read_only()) {
+            self.recent.add(&map.path.clone(), Some(&room));
+        }
     }
 
     pub fn tell(&mut self, notice: &str) {
@@ -417,7 +454,11 @@ impl CelesteMapEditor {
 
     pub fn show(&mut self, ctx: &egui::Context) {
         self.handle_shortcuts(ctx);
+        if self.tool != self.last_tools[0] {
+            self.last_tools = [self.tool, self.last_tools[0]];
+        }
         self.open_dropped(ctx);
+        self.keep_preferences();
         self.keep_up(ctx);
         panels::menu_bar(self, ctx);
         panels::error_bar(self, ctx);

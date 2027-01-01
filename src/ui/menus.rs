@@ -159,6 +159,9 @@ fn view(editor: &CelesteMapEditor) -> Vec<Entry> {
         }),
         item("Import test…", true, |editor, _| pick_recording(editor)),
         Entry::Line,
+        check("Scrolling moves the view", editor.scroll_moves, |editor, _| {
+            editor.scroll_moves = !editor.scroll_moves;
+        }),
         item("Zoom in", true, |editor, _| zoom(editor, ZOOM_STEP)),
         item("Zoom out", true, |editor, _| zoom(editor, 1.0 / ZOOM_STEP)),
         item("Actual size", true, |editor, _| {

@@ -244,6 +244,12 @@ pub fn shift_tiles(level: &mut Value, columns: i32, rows: i32, size: (usize, usi
     }
 }
 
+/// Rows of a layer, without the air the map leaves out.
+pub fn tiles(level: &Value, layer: TileLayer) -> Vec<Vec<char>> {
+    let text = child(level, layer.element()).and_then(|element| element["innerText"].as_str());
+    parse_rows(text.unwrap_or_default())
+}
+
 fn parse_rows(text: &str) -> Vec<Vec<char>> {
     text.lines().map(|row| row.chars().collect()).collect()
 }

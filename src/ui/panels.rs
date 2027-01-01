@@ -178,12 +178,16 @@ pub fn problem_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         });
     }
     let errors = editor.playing.test.as_ref().map(|test| test.errors.clone()).unwrap_or_default();
-    let (mut shown, mut fixed) = (None, None);
+    let (mut shown, mut fixed, mut fix_all) = (None, None, false);
     egui::TopBottomPanel::bottom("problems").frame(bar_frame()).default_height(176.0).show(ctx, |ui| {
         ui.set_height(176.0);
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
             if problems.is_empty() && errors.is_empty() {
                 ui.label("No problem found");
+            }
+            if problems.iter().filter(|problem| problem.fix.is_some()).count() > 1 {
+                let fix = ui.button("Fix all");
+                fix_all = fix.on_hover_text("Nothing is removed, and one undo brings it back").clicked();
             }
             for line in &errors {
                 ui.label(RichText::new(format!("Celeste: {line}")).color(ACCENT));
@@ -207,6 +211,10 @@ pub fn problem_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
             }
         });
     });
+    if fix_all {
+        let fixed = editor.fix_all();
+        editor.tell(&format!("{} fixed", counted(fixed, "problem")));
+    }
     if let Some(problem) = shown {
         editor.show_problem(&problem);
     }

@@ -4,6 +4,7 @@ use eframe::egui::{vec2, Vec2};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::map::areas::Piece;
 use crate::map::items::{corner_of, item, shift_with_nodes, ItemId, Layer};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -13,6 +14,7 @@ pub enum Clipping {
     /// Written by earlier versions.
     Room(Value),
     Rooms(Vec<Value>),
+    Area(Piece),
 }
 
 impl Clipping {

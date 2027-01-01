@@ -1,3 +1,5 @@
+pub mod areas;
+pub mod arrange;
 pub mod backups;
 pub mod chapters;
 pub mod document;

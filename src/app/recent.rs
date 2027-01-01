@@ -3,11 +3,20 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 const KEPT: usize = 12;
+
+#[derive(Serialize, Deserialize)]
+struct Entry {
+    map: PathBuf,
+    /// Room that was being worked on.
+    room: Option<String>,
+}
 
 #[derive(Default)]
 pub struct Recent {
-    maps: Vec<PathBuf>,
+    maps: Vec<Entry>,
     file: Option<PathBuf>,
 }
 
@@ -19,12 +28,18 @@ impl Recent {
 
     /// Those that are still there.
     pub fn maps(&self) -> impl Iterator<Item = &PathBuf> {
-        self.maps.iter().filter(|map| map.is_file())
+        self.maps.iter().map(|entry| &entry.map).filter(|map| map.is_file())
     }
 
-    pub fn add(&mut self, map: &Path) {
-        self.maps.retain(|known| known != map);
-        self.maps.insert(0, map.to_path_buf());
+    pub fn room_of(&self, map: &Path) -> Option<&str> {
+        self.maps.iter().find(|entry| entry.map == map)?.room.as_deref()
+    }
+
+    /// Puts a map first, with the room to come back to when there is one.
+    pub fn add(&mut self, map: &Path, room: Option<&str>) {
+        let room = room.or_else(|| self.room_of(map)).map(String::from);
+        self.maps.retain(|entry| entry.map != map);
+        self.maps.insert(0, Entry { map: map.to_path_buf(), room });
         self.maps.truncate(KEPT);
         let Some(file) = &self.file else { return };
         let written = serde_json::to_string_pretty(&self.maps).map(|json| fs::write(file, json));
@@ -59,12 +74,13 @@ mod tests {
         };
         let (a, b) = (map("a.bin"), map("b.bin"));
         let mut recent = Recent::load(folder.join("recent.json"));
-        recent.add(&a);
-        recent.add(&b);
-        recent.add(&a);
-        recent.add(&folder.join("gone.bin"));
+        recent.add(&a, Some("b-04"));
+        recent.add(&b, None);
+        recent.add(&a, None);
+        recent.add(&folder.join("gone.bin"), None);
         let again = Recent::load(folder.join("recent.json"));
         assert_eq!(again.maps().collect::<Vec<_>>(), [&a, &b]);
+        assert_eq!((again.room_of(&a), again.room_of(&b)), (Some("b-04"), None));
         fs::remove_dir_all(folder).unwrap();
     }
 

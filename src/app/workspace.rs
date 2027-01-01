@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use crate::app::camera::Camera;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
+use crate::app::preferences::Kept;
 use crate::app::recent::Recent;
 use crate::app::clipboard::placed_at;
 use crate::app::{Action, CelesteMapEditor};
@@ -170,6 +171,9 @@ impl CelesteMapEditor {
         self.prefabs = prefabs::load_all(&folder.join("prefabs"));
         self.groups = Groups::load(folder.join("groups.json"));
         self.favorites = Favorites::load(folder.join("favorites.json"));
+        let (kept, preferences) = Kept::load(folder.join("preferences.json"));
+        (self.kept, self.view) = (kept, preferences.view);
+        self.scroll_moves = preferences.scroll_moves;
         self.recent = Recent::load(folder.join("recent.json"));
         self.playing.folder = Some(folder);
     }

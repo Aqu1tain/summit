@@ -16,7 +16,7 @@ const BUTTON: f32 = 40.0;
 const GROUP_GAP: f32 = 17.0;
 
 const GROUPS: [&[Tool]; 3] = [
-    &[Tool::Select, Tool::Place],
+    &[Tool::Select, Tool::Area, Tool::Place],
     &[Tool::Brush, Tool::Rectangle, Tool::Ellipse, Tool::Line, Tool::Fill],
     &[Tool::Rooms, Tool::Decor],
 ];
@@ -112,6 +112,20 @@ fn icon(tool: Tool) -> Icon {
             "..##.##.....",
             "..#...##....",
             "......##....",
+        ],
+        Tool::Area => [
+            "###.####.###",
+            "#..........#",
+            "#..........#",
+            "....oooo....",
+            "#...oooo...#",
+            "#...oooo...#",
+            "#...oooo...#",
+            "#...oooo...#",
+            "............",
+            "#..........#",
+            "#..........#",
+            "###.####.###",
         ],
         Tool::Place => [
             "...o.oo.o...",

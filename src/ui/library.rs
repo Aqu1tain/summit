@@ -10,6 +10,7 @@ use crate::app::favorites::SLOTS;
 use crate::app::groups;
 use crate::app::CelesteMapEditor;
 use crate::data::tile_xml::Tileset;
+use crate::map::arrange::Arrangement;
 use crate::map::items::{Layer, TileLayer};
 use crate::map::room::TILE_PX;
 use crate::plugins::Field;
@@ -40,6 +41,7 @@ pub fn side_panel(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 Tool::Place => objects(editor, ui),
                 Tool::Rooms => room_settings(editor, ui),
                 Tool::Select => selection(editor, ui),
+                Tool::Area => area_panel(editor, ui),
                 Tool::Decor => decor::panel(editor, ui),
                 _ => tilesets(editor, ui),
             }
@@ -334,6 +336,10 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
             action = Some("Update copies");
         }
     });
+    if count > 1 {
+        ui.add_space(4.0);
+        arrange_buttons(editor, ui);
+    }
     ui.add_space(8.0);
 
     if alike {
@@ -369,6 +375,50 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         Some(_) => tools::delete_selection(editor),
         None => {}
     }
+}
+
+fn area_panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(area) = editor.area else {
+        title(ui, "Area");
+        ui.add_space(4.0);
+        ui.label("Drag over a part of the room to take its tiles and objects together");
+        ui.add_space(4.0);
+        ui.label("Hide a layer in the View menu to leave it out");
+        return;
+    };
+    title(ui, &format!("Area of {} × {}", area.cells.width, area.cells.height));
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        if ui.button("Duplicate").on_hover_text("Cmd D").clicked() {
+            editor.duplicate_area();
+        }
+        if ui.button("Copy").on_hover_text("Cmd C").clicked() {
+            tools::copy(editor, ui.ctx());
+        }
+        if ui.button("Clear").on_hover_text("Delete").clicked() {
+            editor.clear_area();
+        }
+    });
+    ui.add_space(8.0);
+    ui.label("Drag inside to move it, hold Alt to leave a copy behind");
+}
+
+/// Buttons that line up what is selected, drawn as what they do.
+fn arrange_buttons(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for (arrangement, icon) in Arrangement::ALL.into_iter().zip(icons::ARRANGE) {
+            let (rect, button) = ui.allocate_exact_size(Vec2::new(33.0, 28.0), Sense::click());
+            if button.hovered() {
+                ui.painter().rect_filled(rect, 6.0, HOVERED);
+            }
+            let color = if button.hovered() { TEXT } else { TEXT_SECONDARY };
+            icons::paint_scaled(ui.painter(), icon, rect.center(), color, 1.5);
+            if button.on_hover_text(arrangement.label()).clicked() {
+                editor.arrange(arrangement);
+            }
+        }
+    });
 }
 
 fn nothing_selected(editor: &mut CelesteMapEditor, ui: &mut Ui) {

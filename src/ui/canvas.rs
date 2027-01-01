@@ -10,6 +10,7 @@ use crate::app::selection::Selection;
 use crate::app::{CelesteMapEditor, ViewOptions};
 use crate::data::celeste_atlas::{Animated, Image};
 use crate::data::tile_xml::EMPTY_TILE;
+use crate::map::areas::Cells;
 use crate::map::items::{ItemId, Layer, Part};
 use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
 use crate::map::rooms;
@@ -88,10 +89,16 @@ fn show_cursor(editor: &CelesteMapEditor, response: &Response) {
 
 fn zoom(editor: &mut CelesteMapEditor, response: &Response) {
     let Some(cursor) = response.hover_pos() else { return };
-    let (scroll, pinch) = {
+    let (scroll, pinch, held) = {
         let input = response.ctx.input();
-        (input.scroll_delta.y, input.zoom_delta())
+        (input.scroll_delta, input.zoom_delta(), input.modifiers)
     };
+    // Held keys do the other thing, so both are always at hand.
+    if scroll != Vec2::ZERO && editor.scroll_moves != (held.command || held.shift) {
+        editor.camera.pan(scroll);
+        return;
+    }
+    let scroll = scroll.y;
     let factor = pinch * (scroll / SCROLL_PER_ZOOM).exp();
     if factor != 1.0 {
         editor.camera.zoom_by(factor, cursor);
@@ -99,7 +106,13 @@ fn zoom(editor: &mut CelesteMapEditor, response: &Response) {
 }
 
 fn pan(editor: &mut CelesteMapEditor, response: &Response) -> bool {
-    let panning = tools::is_held(&editor.key_bindings.pan, response);
+    let space = response.hovered()
+        && !response.ctx.wants_keyboard_input()
+        && response.ctx.input().key_down(egui::Key::Space);
+    let panning = space || tools::is_held(&editor.key_bindings.pan, response);
+    if space {
+        response.ctx.output().cursor_icon = CursorIcon::Grabbing;
+    }
     if panning {
         editor.camera.pan(response.ctx.input().pointer.delta());
     }
@@ -166,6 +179,7 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     overlays::trajectories(editor, painter);
     overlays::live_player(editor, painter);
     draw_selection(editor, painter);
+    draw_chosen_area(editor, painter);
     draw_gesture(editor, painter);
     if editor.read_only() {
         let text = "Reference, nothing changes here. Copy what you need, Tab goes back to your map";
@@ -395,6 +409,20 @@ fn draw_selection(editor: &CelesteMapEditor, painter: &Painter) {
             draw_handles(editor, painter, part, item.rect);
         }
     }
+}
+
+fn draw_chosen_area(editor: &CelesteMapEditor, painter: &Painter) {
+    let Some(area) = editor.area.filter(|_| editor.tool == Tool::Area) else { return };
+    let Some(room) = editor.map.as_ref().and_then(|map| map.rooms.get(area.room)) else { return };
+    let Cells { x, y, width, height } = area.cells;
+    let corner = room.fg.cell_rect((0, 0)).min + Vec2::new(x as f32, y as f32) * TILE_PX;
+    let size = Vec2::new(width as f32, height as f32) * TILE_PX;
+    let rect = editor.camera.rect_to_screen(Rect::from_min_size(corner, size));
+    painter.rect_filled(rect, 0.0, SELECTION.linear_multiply(0.1));
+    painter.rect_stroke(rect, 0.0, Stroke::new(1.0, SELECTION));
+    let text = format!("{width} × {height}");
+    let below = rect.center_bottom() + Vec2::new(0.0, 6.0);
+    painter.text(below, egui::Align2::CENTER_TOP, text, FontId::monospace(12.0), TEXT);
 }
 
 fn draw_handles(editor: &CelesteMapEditor, painter: &Painter, part: Part, rect: Rect) {

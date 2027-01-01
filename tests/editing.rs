@@ -158,7 +158,7 @@ fn a_stroke_paints_without_gaps_and_is_undone_at_once() {
 #[test]
 fn tools_are_chosen_from_their_icons() {
     let mut session = Session::with_tool("icons", Tool::Select);
-    session.click(pos2(234.0, 172.0));
+    session.click(pos2(234.0, 214.0));
     assert_eq!(session.editor.tool, Tool::Brush);
 }
 
@@ -373,4 +373,108 @@ fn ellipses_leave_the_corners_empty() {
     assert_ne!(session.tile(13, 10), air);
     assert_ne!(session.tile(14, 14), air);
     assert_eq!(session.tile(17, 17), air);
+}
+
+#[test]
+fn areas_take_tiles_and_objects_along() {
+    let mut session = Session::with_tool("area", Tool::Rectangle);
+    session.drag((36.0, 36.0), (44.0, 44.0));
+    let tile = session.tile(4, 4);
+    session.editor.tool = Tool::Area;
+    session.drag((33.0, 33.0), (54.0, 54.0));
+    session.drag((36.0, 36.0), (68.0, 36.0));
+    let air = summit::data::tile_xml::EMPTY_TILE;
+    assert_eq!((session.tile(4, 4), session.tile(8, 4)), (air, tile));
+    let refill = (0..session.entity_count())
+        .map(|index| session.item(ItemId { index, ..REFILL }))
+        .find(|item| item["__name"] == "refill");
+    assert_eq!(refill.unwrap()["x"], 72);
+
+    session.press(Key::D, COMMAND);
+    assert_eq!((session.tile(8, 4), session.tile(11, 4)), (tile, tile));
+    session.press(Key::Delete, Modifiers::default());
+    assert_eq!(session.tile(11, 4), air);
+    (0..4).for_each(|_| session.undo());
+    assert!(!session.is_modified());
+}
+
+#[test]
+fn holding_shift_paints_a_trail_of_objects() {
+    let mut session = Session::with_tool("trail", Tool::Place);
+    session.editor.placing = Some(Placing {
+        name: "Crystal".into(),
+        layer: Layer::Entities,
+        shape: Shape::Point,
+        nodes: 0,
+        item: json!({ "__name": "spinner" }),
+    });
+    session.modifiers = Modifiers { shift: true, ..Default::default() };
+    session.drag((120.0, 120.0), (160.0, 120.0));
+    session.modifiers = Modifiers::default();
+    assert_eq!(session.entity_count(), 2 + 6);
+    session.undo();
+    assert_eq!(session.entity_count(), 2);
+}
+
+#[test]
+fn copies_repeat_the_last_distance() {
+    let mut session = Session::with_tool("repeat", Tool::Select);
+    session.editor.selection.set(0, vec![Part { item: REFILL, node: None }]);
+    session.press(Key::D, COMMAND);
+    for _ in 0..3 {
+        session.press(Key::ArrowRight, Modifiers::default());
+    }
+    session.press(Key::D, COMMAND);
+    let x = |index: usize| session.item(ItemId { index, ..REFILL })["x"].clone();
+    assert_eq!((x(0), x(2), x(3)), (json!(40), json!(72), json!(104)));
+}
+
+#[test]
+fn one_click_replaces_a_tile_in_the_whole_room() {
+    let mut session = Session::with_tool("replace", Tool::Rectangle);
+    session.drag((4.0, 4.0), (4.0, 4.0));
+    session.drag((100.0, 100.0), (100.0, 100.0));
+    session.editor.set_tile('9');
+    session.editor.tool = Tool::Fill;
+    session.modifiers = Modifiers { alt: true, ..Default::default() };
+    session.click(session.at(4.0, 4.0));
+    assert_eq!((session.tile(0, 0), session.tile(12, 12)), ('9', '9'));
+}
+
+#[test]
+fn arrows_with_alt_go_to_the_room_beside() {
+    let mut session = Session::start("beside");
+    session.editor.add_room(Rect::from_min_size(ORIGIN + vec2(0.0, 184.0), vec2(320.0, 184.0)));
+    session.editor.add_room(Rect::from_min_size(ORIGIN + vec2(320.0, 0.0), vec2(320.0, 184.0)));
+    session.editor.go_to_room(0);
+    let alt = Modifiers { alt: true, ..Default::default() };
+    session.press(Key::ArrowDown, alt);
+    assert_eq!(session.editor.current_room, 1);
+    session.press(Key::ArrowUp, alt);
+    session.press(Key::ArrowRight, alt);
+    assert_eq!(session.editor.current_room, 2);
+    session.press(Key::ArrowRight, alt);
+    assert_eq!(session.editor.current_room, 2);
+}
+
+#[test]
+fn undoing_shows_the_room_that_changed() {
+    let mut session = Session::with_tool("show", Tool::Select);
+    session.editor.add_room(Rect::from_min_size(ORIGIN + vec2(0.0, 184.0), vec2(320.0, 184.0)));
+    session.editor.selection.set(0, vec![Part { item: REFILL, node: None }]);
+    session.press(Key::ArrowRight, Modifiers::default());
+    session.editor.go_to_room(1);
+    session.undo();
+    assert_eq!(session.editor.current_room, 0);
+}
+
+#[test]
+fn the_last_tool_comes_back() {
+    let mut session = Session::with_tool("last-tool", Tool::Brush);
+    session.frame(vec![]);
+    session.press(Key::G, Modifiers::default());
+    session.press(Key::Q, Modifiers::default());
+    assert_eq!(session.editor.tool, Tool::Brush);
+    session.press(Key::Q, Modifiers::default());
+    assert_eq!(session.editor.tool, Tool::Fill);
 }

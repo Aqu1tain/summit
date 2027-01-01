@@ -52,20 +52,22 @@ impl CelesteMapEditor {
         if self.read_only() {
             return;
         }
-        if let Some(map) = &mut self.map {
-            map.undo(self.assets.as_ref());
-        }
+        let Some(map) = &mut self.map else { return };
+        let before = map.document().levels.clone();
+        map.undo(self.assets.as_ref());
         self.forget_missing();
+        self.show_changes(&before);
     }
 
     pub fn redo(&mut self) {
         if self.read_only() {
             return;
         }
-        if let Some(map) = &mut self.map {
-            map.redo(self.assets.as_ref());
-        }
+        let Some(map) = &mut self.map else { return };
+        let before = map.document().levels.clone();
+        map.redo(self.assets.as_ref());
         self.forget_missing();
+        self.show_changes(&before);
     }
 
     /// Drops what no longer exists from the selection.
