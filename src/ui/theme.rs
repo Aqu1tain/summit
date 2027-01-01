@@ -70,3 +70,8 @@ pub fn bar_frame() -> Frame {
 pub fn primary_button(text: &str) -> Button {
     Button::new(RichText::new(text).color(CANVAS)).fill(TEXT)
 }
+
+/// `1 test`, `2 tests`.
+pub fn counted(count: usize, noun: &str) -> String {
+    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+}

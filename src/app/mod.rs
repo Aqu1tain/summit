@@ -4,7 +4,9 @@ pub mod clipboard;
 mod edit;
 pub mod favorites;
 pub mod selection;
+pub mod workspace;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Pos2, Rect};
@@ -16,10 +18,13 @@ use crate::app::catalog::{Catalog, Shape};
 use crate::app::favorites::Favorites;
 use crate::app::selection::Selection;
 use crate::config::keybindings::{InputBinding, KeyBindings};
-use crate::data::assets::{save_install_dir, CelesteAssets};
-use crate::map::file::MapFile;
+use crate::app::workspace::{Checks, Dialog, Playing, Reference, Safety};
+use crate::data::assets::{config_dir, save_install_dir, CelesteAssets};
+use crate::map::file::{read_map, MapFile};
 use crate::map::items::{Layer, TileLayer};
+use crate::map::prefabs::Prefab;
 use crate::map::room::Room;
+use crate::map::styles::Side;
 use crate::ui::tools::{self, Gesture, Tool};
 use crate::ui::{canvas, dialogs, library, panels, start, theme};
 
@@ -35,6 +40,10 @@ pub struct ViewOptions {
     pub triggers: bool,
     pub grid: bool,
     pub labels: bool,
+    pub hitboxes: bool,
+    /// What the game would frame around the cursor, decor included.
+    pub player: bool,
+    pub tests: bool,
 }
 
 impl Default for ViewOptions {
@@ -49,6 +58,9 @@ impl Default for ViewOptions {
             triggers: true,
             grid: true,
             labels: true,
+            hitboxes: false,
+            player: false,
+            tests: false,
         }
     }
 }
@@ -99,7 +111,13 @@ pub struct CelesteMapEditor {
     pub search_focus: bool,
     pub favorites: Favorites,
 
-    pub show_key_bindings: bool,
+    pub dialog: Option<Dialog>,
+    pub reference: Option<Reference>,
+    pub playing: Playing,
+    pub checks: Checks,
+    pub safety: Safety,
+    pub prefabs: BTreeMap<String, Prefab>,
+    pub style: Option<(Side, usize)>,
     pub error: Option<String>,
     pub pending: Option<Action>,
     quitting: bool,
@@ -134,7 +152,13 @@ impl Default for CelesteMapEditor {
             search: String::new(),
             search_focus: false,
             favorites: Favorites::default(),
-            show_key_bindings: false,
+            dialog: None,
+            reference: None,
+            playing: Playing::default(),
+            checks: Checks::default(),
+            safety: Safety::default(),
+            prefabs: BTreeMap::new(),
+            style: None,
             error: None,
             pending: None,
             quitting: false,
@@ -151,11 +175,13 @@ impl CelesteMapEditor {
             ..Self::default()
         };
         editor.use_assets(CelesteAssets::load_installed(&cc.egui_ctx));
+        editor.use_folder(config_dir());
         editor
     }
 
     fn use_assets(&mut self, assets: Option<CelesteAssets>) {
         self.catalog = assets.as_ref().map(Catalog::load).unwrap_or_default();
+        self.checks = Checks::new(assets.as_ref());
         self.assets = assets;
         if let Some(map) = &mut self.map {
             map.reload_assets(self.assets.as_ref());
@@ -206,11 +232,18 @@ impl CelesteMapEditor {
 
     pub fn save(&mut self) -> bool {
         let result = self.map.as_mut().map_or(Ok(()), MapFile::save);
-        self.report("Map not saved", result)
+        self.saved(result)
     }
 
     pub fn save_as(&mut self, path: &Path) -> bool {
         let result = self.map.as_mut().map_or(Ok(()), |map| map.save_as(path));
+        self.saved(result)
+    }
+
+    fn saved(&mut self, result: std::io::Result<()>) -> bool {
+        if result.is_ok() {
+            self.safety.forget_unsaved();
+        }
         self.report("Map not saved", result)
     }
 
@@ -235,7 +268,7 @@ impl CelesteMapEditor {
     /// Keeps the press that dismisses a menu from also editing the map.
     pub fn block_canvas(&mut self, overlay_open: bool, ctx: &egui::Context) {
         let still_pressed = ctx.input().pointer.any_down();
-        let overlay_open = overlay_open || self.pending.is_some();
+        let overlay_open = overlay_open || self.pending.is_some() || self.dialog.is_some();
         self.canvas_blocked = overlay_open || (self.canvas_blocked && still_pressed);
     }
 
@@ -249,6 +282,7 @@ impl CelesteMapEditor {
     }
 
     fn run(&mut self, action: Action) {
+        self.safety.forget_unsaved();
         match action {
             Action::Open(path) => self.open(&path),
             Action::Quit => self.quitting = true,
@@ -256,13 +290,22 @@ impl CelesteMapEditor {
     }
 
     fn open(&mut self, path: &Path) {
-        let opened = MapFile::open(path, self.assets.as_ref()).map(|map| self.show_map(map));
-        self.report("Map not opened", opened);
+        let opened = read_map(path).map(|data| {
+            let tilesets = self.assets.as_mut().map_or(Ok(()), |a| a.use_tilesets_of(&data));
+            self.show_map(MapFile::opened(path, data, self.assets.as_ref()));
+            tilesets
+        });
+        match opened {
+            Ok(Err(problem)) => self.error = Some(problem),
+            opened => drop(self.report("Map not opened", opened.map(drop))),
+        }
     }
 
     pub fn show_map(&mut self, map: MapFile) {
         self.current_room = map.rooms_by_name().first().copied().unwrap_or_default();
         self.map = Some(map);
+        self.reference = None;
+        self.style = None;
         self.selection = Selection::default();
         self.gesture = None;
         self.focus_requested = true;
@@ -278,7 +321,7 @@ impl CelesteMapEditor {
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input() || self.pending.is_some() {
+        if ctx.wants_keyboard_input() || self.pending.is_some() || self.dialog.is_some() {
             return;
         }
         let pressed = |binding: &InputBinding, with_command: bool| {
@@ -307,9 +350,11 @@ impl CelesteMapEditor {
 
     pub fn show(&mut self, ctx: &egui::Context) {
         self.handle_shortcuts(ctx);
+        self.keep_up(ctx);
         panels::menu_bar(self, ctx);
         panels::error_bar(self, ctx);
         panels::status_bar(self, ctx);
+        panels::problem_list(self, ctx);
         panels::room_list(self, ctx);
         library::side_panel(self, ctx);
         egui::CentralPanel::default()
@@ -318,9 +363,7 @@ impl CelesteMapEditor {
                 Some(_) => canvas::show(self, ui),
                 None => start::show(self, ui),
             });
-        if self.show_key_bindings {
-            dialogs::key_bindings(self, ctx);
-        }
+        dialogs::show(self, ctx);
         dialogs::unsaved_changes(self, ctx);
     }
 }

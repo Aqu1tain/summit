@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 
 use crate::app::catalog::Shape;
 use crate::app::clipboard::{placed_at, Clipping};
+use crate::app::workspace::{Dialog, PlayFrom};
 use crate::app::CelesteMapEditor;
 use crate::config::keybindings::InputBinding;
 use crate::data::tile_xml::EMPTY_TILE;
@@ -23,10 +24,11 @@ pub enum Tool {
     Fill,
     Place,
     Rooms,
+    Decor,
 }
 
 impl Tool {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Select,
         Self::Brush,
         Self::Rectangle,
@@ -34,6 +36,7 @@ impl Tool {
         Self::Fill,
         Self::Place,
         Self::Rooms,
+        Self::Decor,
     ];
 
     pub fn label(self) -> &'static str {
@@ -45,6 +48,7 @@ impl Tool {
             Self::Fill => "Fill",
             Self::Place => "Place",
             Self::Rooms => "Rooms",
+            Self::Decor => "Backgrounds",
         }
     }
 
@@ -57,6 +61,7 @@ impl Tool {
             Self::Fill => Key::G,
             Self::Place => Key::P,
             Self::Rooms => Key::M,
+            Self::Decor => Key::K,
         }
     }
 
@@ -73,6 +78,7 @@ impl Tool {
             Self::Fill => "Click an area, right click empties it",
             Self::Place => "Click to place, drag to size, right click edits an object",
             Self::Rooms => "Drag a room or its edges, drag on empty space for a new one",
+            Self::Decor => "Move the mouse to see the decor as the game frames it",
         }
     }
 }
@@ -95,6 +101,9 @@ pub enum Gesture {
 }
 
 pub fn handle(editor: &mut CelesteMapEditor, response: &Response) {
+    if editor.read_only() && !matches!(editor.tool, Tool::Select | Tool::Rooms | Tool::Decor) {
+        editor.tool = Tool::Select;
+    }
     let action = held_button(editor, response);
     match (editor.gesture.is_some(), action) {
         (false, Some(erase)) => start(editor, response, erase),
@@ -157,6 +166,7 @@ fn start(editor: &mut CelesteMapEditor, response: &Response, erase: bool) {
         Tool::Place => start_place(editor, response, p),
         Tool::Rooms => start_rooms(editor, p, erase),
         Tool::Fill => fill(editor, p, erase),
+        Tool::Decor => Gesture::Ignored,
         _ => start_tiles(editor, p, erase),
     });
     update(editor, response);
@@ -576,6 +586,7 @@ pub fn handle_keys(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     for event in events {
         match event {
             egui::Event::Copy => copy(editor, ctx),
+            egui::Event::Cut if editor.read_only() => copy(editor, ctx),
             egui::Event::Cut => {
                 copy(editor, ctx);
                 delete_selection(editor);
@@ -597,6 +608,8 @@ fn resize_brush(editor: &mut CelesteMapEditor, by: i32) {
 fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
     if held.command || held.ctrl {
         match key {
+            Key::K => editor.dialog = Some(Dialog::Palette(Default::default())),
+            Key::N => editor.dialog = Some(Dialog::NewProject(Default::default())),
             Key::Z if held.shift => editor.redo(),
             Key::Z => editor.undo(),
             Key::Y => editor.redo(),
@@ -617,6 +630,11 @@ fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
         }
     }
     match key {
+        Key::F5 if held.shift => editor.play(PlayFrom::Beginning),
+        Key::F5 => editor.play(PlayFrom::Room),
+        Key::F6 => editor.play(PlayFrom::Cursor),
+        Key::Tab => editor.toggle_reference(),
+        Key::C => editor.view.player = !editor.view.player,
         Key::Escape => {
             editor.cancel_gesture();
             editor.selection.clear();

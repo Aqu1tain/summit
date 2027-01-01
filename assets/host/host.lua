@@ -1003,6 +1003,23 @@ function host.effectFields(style)
     return host.describeFields(style, information, order, ignored, names, defaults)
 end
 
+function host.known(kind)
+    local _, registry = KINDS[kind]()
+    local result = {}
+
+    for name, handler in pairs(registry) do
+        local mods = handler._loadedFromModName
+
+        if handler.associatedMods and type(handler.associatedMods) == "table" then
+            mods = handler.associatedMods
+        end
+
+        result[#result + 1] = {name = name, mods = plain(mods or {})}
+    end
+
+    return result
+end
+
 function host.counts()
     local function count(t)
         local n = 0

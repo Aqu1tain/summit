@@ -12,7 +12,8 @@ use crate::data::tile_xml::Tileset;
 use crate::map::items::{Layer, TileLayer};
 use crate::map::room::TILE_PX;
 use crate::plugins::Field;
-use crate::ui::form;
+use crate::app::workspace::Dialog;
+use crate::ui::{decor, form};
 use crate::ui::paint::paint_fitted;
 use crate::ui::theme::{bar_frame, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::tools::{self, Tool};
@@ -38,6 +39,7 @@ pub fn side_panel(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 Tool::Place => objects(editor, ui),
                 Tool::Rooms => room_settings(editor, ui),
                 Tool::Select => selection(editor, ui),
+                Tool::Decor => decor::panel(editor, ui),
                 _ => tilesets(editor, ui),
             }
         });
@@ -292,6 +294,7 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let (layer, mut item) = (first_id.layer, first.clone());
     let name = editor.catalog.name_of(layer, &item);
 
+    let prefab = editor.selected_prefab();
     title(ui, &if alike { name } else { format!("{count} objects") });
     if alike && count > 1 {
         ui.label(format!("{count} selected, changes apply to all"));
@@ -304,10 +307,17 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
             ("Rotate", "R"),
             ("Flip", "Shift H"),
             ("Delete", "Delete"),
+            ("All alike", "Selects every object of this kind in the room"),
+            ("Save prefab", "Keeps these objects to use them again"),
         ] {
             if ui.button(label).on_hover_text(hint).clicked() {
                 action = Some(label);
             }
+        }
+        if prefab.is_some() && ui.button("Update copies").on_hover_text(
+            "Changes the other copies of the prefab like this one",
+        ).clicked() {
+            action = Some("Update copies");
         }
     });
     ui.add_space(8.0);
@@ -336,6 +346,9 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         Some("Duplicate") => tools::duplicate(editor),
         Some("Rotate") => tools::transform(editor, "rotate", 1.0),
         Some("Flip") => tools::transform(editor, "flip", 0.0),
+        Some("All alike") => drop(editor.select_similar()),
+        Some("Save prefab") => editor.dialog = Some(Dialog::SavePrefab(String::new())),
+        Some("Update copies") => editor.update_prefab(),
         Some(_) => tools::delete_selection(editor),
         None => {}
     }
@@ -362,6 +375,17 @@ fn nothing_selected(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     }
     ui.add_space(12.0);
     ui.label("Click an object to change it, or drag around several");
+    if editor.prefabs.is_empty() {
+        return;
+    }
+    ui.add_space(16.0);
+    title(ui, "Prefabs");
+    let names: Vec<String> = editor.prefabs.keys().cloned().collect();
+    for name in names {
+        if ui.button(&name).on_hover_text("Adds a copy in the middle of the view").clicked() {
+            editor.place_prefab(&name);
+        }
+    }
 }
 
 fn room_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {

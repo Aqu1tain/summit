@@ -4,8 +4,7 @@ use eframe::egui::{vec2, Vec2};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::map::document::number;
-use crate::map::items::{item, shift_with_nodes, ItemId, Layer};
+use crate::map::items::{corner_of, item, shift_with_nodes, ItemId, Layer};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -33,9 +32,7 @@ impl Clipping {
 
 /// Moves copied objects so that their top left corner is at `target`, in room pixels.
 pub fn placed_at(objects: Vec<(String, Value)>, target: Vec2, grid: f32) -> Vec<(Layer, Value)> {
-    let corner = objects.iter().fold(vec2(f32::MAX, f32::MAX), |corner, (_, item)| {
-        corner.min(vec2(number(item, "x").unwrap_or(0.0), number(item, "y").unwrap_or(0.0)))
-    });
+    let corner = corner_of(objects.iter().map(|(_, item)| item));
     let snap = |v: f32| (v / grid).round() * grid;
     let offset = vec2(snap(target.x - corner.x), snap(target.y - corner.y));
     objects

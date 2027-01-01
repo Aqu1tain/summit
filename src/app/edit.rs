@@ -14,6 +14,9 @@ use crate::ui::tools::{transformed_decal, Tool};
 
 impl CelesteMapEditor {
     pub fn edit<R>(&mut self, label: &str, change: impl FnOnce(&mut Document) -> R) -> Option<R> {
+        if self.read_only() {
+            return None;
+        }
         let map = self.map.as_mut()?;
         Some(map.edit(label, self.assets.as_ref(), change))
     }
@@ -45,6 +48,9 @@ impl CelesteMapEditor {
     }
 
     pub fn undo(&mut self) {
+        if self.read_only() {
+            return;
+        }
         if let Some(map) = &mut self.map {
             map.undo(self.assets.as_ref());
         }
@@ -52,6 +58,9 @@ impl CelesteMapEditor {
     }
 
     pub fn redo(&mut self) {
+        if self.read_only() {
+            return;
+        }
         if let Some(map) = &mut self.map {
             map.redo(self.assets.as_ref());
         }

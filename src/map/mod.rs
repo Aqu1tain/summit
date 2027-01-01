@@ -1,6 +1,11 @@
+pub mod backups;
 pub mod chapters;
 pub mod document;
 pub mod file;
 pub mod items;
+pub mod physics;
+pub mod prefabs;
+pub mod problems;
 pub mod room;
 pub mod rooms;
+pub mod styles;

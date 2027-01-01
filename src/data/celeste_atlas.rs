@@ -8,9 +8,12 @@ use std::rc::Rc;
 use byteorder::{LittleEndian, ReadBytesExt};
 use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, TextureHandle, TextureId, Vec2};
 
+use log::warn;
+
 use crate::data::mods::Mods;
 
 const DECALS: &str = "decals/";
+const BACKGROUNDS: &str = "bgs/";
 const MOD_SPRITES: &str = "Graphics/Atlases/Gameplay/";
 const PAGE_SIZE: usize = 2048;
 const WHITE: &str = "@Internal@/1x1-tinting-pixel";
@@ -122,6 +125,7 @@ struct Store {
     sprites: Vec<Sprite>,
     ids: HashMap<String, Option<usize>>,
     decals: Vec<String>,
+    backgrounds: Vec<String>,
     textures: Vec<TextureHandle>,
     page: Option<Page>,
 }
@@ -144,7 +148,10 @@ impl Atlas {
         atlas.add(WHITE, ColorImage::new([1, 1], Color32::WHITE), None);
         atlas.add(MISSING, ColorImage::new([8, 8], Color32::from_rgb(200, 60, 120)), None);
         atlas.load_game_sprites(name, atlas_dir)?;
-        atlas.list_mod_decals();
+        if let Err(e) = atlas.load_loose_sprites("Misc", atlas_dir) {
+            warn!("Some backgrounds are missing: {e}");
+        }
+        atlas.list_mod_images();
         Ok(atlas)
     }
 
@@ -163,6 +170,7 @@ impl Atlas {
                 let path = read_string(&mut meta)?.replace('\\', "/");
                 let sprite = read_sprite(&mut meta, texture.id(), atlas_size)?;
                 store.decals.extend(decal_name(&path));
+                store.backgrounds.extend(path.starts_with(BACKGROUNDS).then(|| path.clone()));
                 store.ids.insert(path, Some(store.sprites.len()));
                 store.sprites.push(sprite);
             }
@@ -171,15 +179,45 @@ impl Atlas {
         Ok(())
     }
 
-    fn list_mod_decals(&self) {
+    /// Atlases whose images are files of their own, used by a few backgrounds.
+    fn load_loose_sprites(&self, name: &str, atlas_dir: &Path) -> io::Result<()> {
+        let mut meta = BufReader::new(File::open(atlas_dir.join(format!("{name}.meta")))?);
+        skip_meta_header(&mut meta)?;
+        for _ in 0..meta.read_i16::<LittleEndian>()? {
+            let folder = atlas_dir.join(read_string(&mut meta)?);
+            for _ in 0..meta.read_i16::<LittleEndian>()? {
+                let path = read_string(&mut meta)?.replace('\\', "/");
+                let (_position, _size) = (read_pair(&mut meta)?, read_pair(&mut meta)?);
+                let trim = -read_pair(&mut meta)?;
+                let frame = read_pair(&mut meta)?;
+                let Ok(image) = load_data_file(&folder.join(format!("{path}.data"))) else {
+                    continue;
+                };
+                let id = self.add(&path, image, Some(frame));
+                let store = &mut *self.store.borrow_mut();
+                store.sprites[id].trim = trim;
+                store.backgrounds.push(path);
+            }
+        }
+        Ok(())
+    }
+
+    fn list_mod_images(&self) {
         let folder = format!("{MOD_SPRITES}{DECALS}");
         let store = &mut *self.store.borrow_mut();
         for file in self.mods.iter().flat_map(|m| m.files_under(&folder)) {
             let path = file.strip_prefix(MOD_SPRITES).and_then(|f| f.strip_suffix(".png"));
             store.decals.extend(path.and_then(decal_name));
         }
-        store.decals.sort();
-        store.decals.dedup();
+        let folder = format!("{MOD_SPRITES}{BACKGROUNDS}");
+        for file in self.mods.iter().flat_map(|m| m.files_under(&folder)) {
+            let path = file.strip_prefix(MOD_SPRITES).and_then(|f| f.strip_suffix(".png"));
+            store.backgrounds.extend(path.map(String::from));
+        }
+        for names in [&mut store.decals, &mut store.backgrounds] {
+            names.sort();
+            names.dedup();
+        }
     }
 
     pub fn sprite(&self, path: &str) -> Option<Sprite> {
@@ -214,6 +252,10 @@ impl Atlas {
     /// Decal paths without the `decals/` prefix, one per animation.
     pub fn decals(&self) -> Vec<String> {
         self.store.borrow().decals.clone()
+    }
+
+    pub fn backgrounds(&self) -> Vec<String> {
+        self.store.borrow().backgrounds.clone()
     }
 
     fn add(&self, path: &str, image: ColorImage, frame: Option<Vec2>) -> usize {
@@ -291,19 +333,20 @@ fn skip_meta_header(meta: &mut impl Read) -> io::Result<()> {
 }
 
 fn read_sprite(meta: &mut impl Read, texture_id: TextureId, atlas_size: Vec2) -> io::Result<Sprite> {
-    let mut read_pair = || -> io::Result<Vec2> {
-        let x = meta.read_i16::<LittleEndian>()?;
-        let y = meta.read_i16::<LittleEndian>()?;
-        Ok(egui::vec2(x as f32, y as f32))
-    };
     Ok(Sprite {
         texture_id,
         atlas_size,
-        atlas_pos: read_pair()?.to_pos2(),
-        size: read_pair()?,
-        trim: -read_pair()?,
-        frame_size: read_pair()?,
+        atlas_pos: read_pair(meta)?.to_pos2(),
+        size: read_pair(meta)?,
+        trim: -read_pair(meta)?,
+        frame_size: read_pair(meta)?,
     })
+}
+
+fn read_pair(meta: &mut impl Read) -> io::Result<Vec2> {
+    let x = meta.read_i16::<LittleEndian>()?;
+    let y = meta.read_i16::<LittleEndian>()?;
+    Ok(egui::vec2(x as f32, y as f32))
 }
 
 fn read_string(reader: &mut impl Read) -> io::Result<String> {

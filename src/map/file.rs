@@ -22,10 +22,15 @@ pub struct MapFile {
 
 impl MapFile {
     pub fn open(path: &Path, assets: Option<&CelesteAssets>) -> io::Result<Self> {
-        let document = Document::new(read_map(path)?);
+        Ok(Self::opened(path, read_map(path)?, assets))
+    }
+
+    /// A map just read from `path`, with nothing to save.
+    pub fn opened(path: &Path, data: Value, assets: Option<&CelesteAssets>) -> Self {
+        let document = Document::new(data);
         let mut map = Self::new(path, document.clone(), assets);
         map.saved = Some(document);
-        Ok(map)
+        map
     }
 
     /// A map that is not on disk yet.

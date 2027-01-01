@@ -1,0 +1,186 @@
+//! Drawings over the map that help judge how it plays.
+
+use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
+
+use crate::app::CelesteMapEditor;
+use crate::map::document::{child, children, number};
+use crate::map::items::{position, Layer};
+use crate::map::physics::{self, Hitbox};
+use crate::map::room::Room;
+use crate::map::styles::{self, Side};
+use crate::ui::paint::Batch;
+use crate::ui::theme::{counted, RAISED, TEXT};
+
+const HITBOX: Color32 = Color32::from_rgb(255, 92, 92);
+const PATHS: [(f32, Color32); 3] = [
+    (-1.0, Color32::from_rgb(110, 190, 255)),
+    (0.0, Color32::from_rgb(250, 220, 110)),
+    (1.0, Color32::from_rgb(140, 225, 150)),
+];
+const DEATH: Color32 = Color32::from_rgb(255, 70, 60);
+const TRAIL: Color32 = Color32::from_rgb(120, 200, 255);
+const PAUSE: Color32 = Color32::from_rgb(250, 200, 80);
+const PLAYER: Color32 = Color32::from_rgb(226, 88, 76);
+const OUTSIDE: Color32 = Color32::from_rgba_premultiplied(6, 6, 7, 190);
+
+pub fn hitboxes(editor: &CelesteMapEditor, painter: &Painter, room: &Room) {
+    for entity in children(child(&room.level, Layer::Entities.element())) {
+        let name = entity["__name"].as_str().unwrap_or_default();
+        let size = |key| number(entity, key).unwrap_or(8.0);
+        let origin = room.bounds.min + position(entity);
+        for hitbox in physics::hitboxes(name, size("width"), size("height")) {
+            let stroke = Stroke::new(1.0, HITBOX);
+            match hitbox {
+                Hitbox::Circle { center, radius } => {
+                    let center = editor.camera.to_screen(origin + center);
+                    painter.circle_stroke(center, radius * editor.camera.scale(), stroke);
+                }
+                Hitbox::Box { min, size } => {
+                    let rect = Rect::from_min_size(origin + min, size);
+                    painter.rect_stroke(editor.camera.rect_to_screen(rect), 0.0, stroke);
+                }
+            }
+        }
+    }
+}
+
+/// Where the selected spring or spawn can lead, holding left, nothing or right.
+pub fn trajectories(editor: &CelesteMapEditor, painter: &Painter) {
+    let Some(room) = editor.map.as_ref().and_then(|m| m.rooms.get(editor.selection.room)) else {
+        return;
+    };
+    for (_, item) in editor.selected_items() {
+        let name = item["__name"].as_str().unwrap_or_default();
+        let Some(launch) = physics::launch_of(name) else { continue };
+        let start = room.bounds.min + position(item);
+        for (direction, color) in PATHS {
+            let mut previous = start;
+            for point in physics::path(launch, direction, 1.6) {
+                let point = start + point;
+                let hits = room.fg.cell_at(point - Vec2::new(0.0, 1.0)).is_some_and(|cell| {
+                    room.fg.get(cell) != crate::data::tile_xml::EMPTY_TILE
+                });
+                if hits {
+                    break;
+                }
+                let segment = [editor.camera.to_screen(previous), editor.camera.to_screen(point)];
+                painter.line_segment(segment, Stroke::new(1.5, color));
+                previous = point;
+            }
+        }
+    }
+}
+
+/// Deaths, paths and hesitations of every recorded test.
+pub fn tests(editor: &CelesteMapEditor, painter: &Painter, room: &Room) {
+    for recording in &editor.playing.recordings {
+        let reports = recording.report();
+        let Some(report) = reports.get(&room.name) else { continue };
+        let at = |p: &[f32; 2]| editor.camera.to_screen(room.bounds.min + Vec2::new(p[0], p[1]));
+        for path in &report.paths {
+            for pair in path.windows(2) {
+                let stroke = Stroke::new(1.0, TRAIL.linear_multiply(0.45));
+                painter.line_segment([at(&pair[0]), at(&pair[1])], stroke);
+            }
+        }
+        for pause in &report.pauses {
+            painter.circle_stroke(at(pause), 8.0, Stroke::new(1.5, PAUSE));
+        }
+        for death in &report.deaths {
+            let radius = (12.0 * editor.camera.scale()).max(6.0);
+            painter.circle_filled(at(death), radius, DEATH.linear_multiply(0.14));
+            painter.circle_filled(at(death), 2.5, DEATH);
+        }
+    }
+}
+
+/// Where the player is right now in the test going on.
+pub fn live_player(editor: &CelesteMapEditor, painter: &Painter) {
+    let Some(sample) = editor.playing.test.as_ref().and_then(|test| test.player()) else { return };
+    let Some(map) = &editor.map else { return };
+    let Some(room) = map.rooms.iter().find(|room| room.name == sample.room) else { return };
+    let feet = editor.camera.to_screen(room.bounds.min + Vec2::new(sample.x, sample.y));
+    painter.circle_filled(feet, 5.0, PLAYER);
+    painter.circle_stroke(feet, 9.0, Stroke::new(1.5, PLAYER));
+}
+
+/// The frame of the game's camera around the cursor.
+pub fn player_frame(editor: &CelesteMapEditor) -> Option<(Rect, &Room)> {
+    let map = editor.map.as_ref()?;
+    let point = editor.pointer.or(editor.last_pointer);
+    let room = point
+        .and_then(|p| map.room_at(p))
+        .and_then(|room| map.rooms.get(room))
+        .or_else(|| editor.current_room())?;
+    let point = point.filter(|p| room.contains(*p)).unwrap_or_else(|| room.bounds.center());
+    Some((styles::view_around(point.to_vec2(), room.bounds), room))
+}
+
+pub fn decor(editor: &CelesteMapEditor, painter: &Painter, side: Side, time: f32) {
+    let Some((frame, room)) = player_frame(editor) else { return };
+    let Some((map, assets)) = editor.map.as_ref().zip(editor.assets.as_ref()) else { return };
+    let painter = painter.with_clip_rect(
+        editor.camera.rect_to_screen(frame).intersect(painter.clip_rect()),
+    );
+    let mut batch = Batch::new(editor.camera, frame);
+    for style in styles::list(map.document(), side) {
+        if styles::shows_in(style, &room.name) {
+            batch.images(&styles::images(style, frame, time, &assets.atlas));
+        }
+    }
+    batch.paint(&painter);
+}
+
+/// Dims everything the player would not see.
+pub fn outside_frame(editor: &CelesteMapEditor, painter: &Painter) {
+    let Some((frame, _)) = player_frame(editor) else { return };
+    let all = painter.clip_rect();
+    let frame = editor.camera.rect_to_screen(frame);
+    let bands = [
+        Rect::from_min_max(all.min, Pos2::new(all.max.x, frame.min.y)),
+        Rect::from_min_max(Pos2::new(all.min.x, frame.max.y), all.max),
+        Rect::from_min_max(Pos2::new(all.min.x, frame.min.y), Pos2::new(frame.min.x, frame.max.y)),
+        Rect::from_min_max(Pos2::new(frame.max.x, frame.min.y), Pos2::new(all.max.x, frame.max.y)),
+    ];
+    for band in bands {
+        if band.is_positive() {
+            painter.rect_filled(band, 0.0, OUTSIDE);
+        }
+    }
+    painter.rect_stroke(frame, 0.0, Stroke::new(1.0, TEXT));
+}
+
+/// Time, tries and deaths in the current room, across tests.
+pub fn test_summary(editor: &CelesteMapEditor, painter: &Painter) {
+    let Some(room) = editor.current_room() else { return };
+    let reports: Vec<_> = editor
+        .playing
+        .recordings
+        .iter()
+        .filter_map(|recording| recording.report().remove(&room.name))
+        .collect();
+    let text = if reports.is_empty() {
+        format!("No test went through {}", room.name)
+    } else {
+        let deaths: usize = reports.iter().map(|report| report.deaths.len()).sum();
+        let seconds: f32 = reports.iter().map(|report| report.seconds).sum();
+        let average = seconds / reports.len() as f32;
+        let (tests, deaths) = (counted(reports.len(), "test"), counted(deaths, "death"));
+        format!("Room {}: {tests}, {average:.0} s on average, {deaths}", room.name)
+    };
+    let galley = painter.layout_no_wrap(text, FontId::proportional(14.0), TEXT);
+    let padding = Vec2::new(12.0, 8.0);
+    let size = galley.size() + padding * 2.0;
+    let corner = painter.clip_rect().center_bottom() - Vec2::new(size.x * 0.5, size.y + 16.0);
+    painter.rect_filled(Rect::from_min_size(corner, size), 8.0, RAISED);
+    painter.galley(corner + padding, galley);
+}
+
+pub fn banner(painter: &Painter, text: &str) {
+    let galley = painter.layout_no_wrap(text.to_string(), FontId::proportional(14.0), TEXT);
+    let padding = Vec2::new(12.0, 8.0);
+    let size = galley.size() + padding * 2.0;
+    let rect = Align2::CENTER_TOP.align_size_within_rect(size, painter.clip_rect().shrink(16.0));
+    painter.rect_filled(rect, 8.0, RAISED);
+    painter.galley(rect.min + padding, galley);
+}

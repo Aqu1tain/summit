@@ -132,7 +132,7 @@ pub fn load_tilesets(path: &Path) -> io::Result<Tilesets> {
     parse_tilesets(BufReader::new(File::open(path)?))
 }
 
-fn parse_tilesets(source: impl BufRead) -> io::Result<Tilesets> {
+pub fn parse_tilesets(source: impl BufRead) -> io::Result<Tilesets> {
     let mut tilesets = Tilesets::new();
     let mut copies = Vec::new();
     let mut current = EMPTY_TILE;

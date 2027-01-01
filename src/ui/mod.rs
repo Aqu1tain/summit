@@ -1,8 +1,11 @@
 pub mod canvas;
+pub mod decor;
 pub mod dialogs;
 pub mod form;
 pub mod library;
+pub mod overlays;
 pub mod paint;
+pub mod palette;
 pub mod panels;
 pub mod start;
 pub mod theme;

@@ -257,6 +257,11 @@ fn join_rows(rows: Vec<Vec<char>>) -> String {
     rows.join("\n").trim_end_matches('\n').to_string()
 }
 
+/// Top left corner of a group of objects.
+pub fn corner_of<'a>(items: impl Iterator<Item = &'a Value>) -> Vec2 {
+    items.map(position).reduce(Vec2::min).unwrap_or_default()
+}
+
 pub fn position(element: &Value) -> Vec2 {
     vec2(number(element, "x").unwrap_or(0.0), number(element, "y").unwrap_or(0.0))
 }

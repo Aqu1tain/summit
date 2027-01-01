@@ -66,7 +66,7 @@ fn color(ui: &mut Ui, value: &Value) -> Option<Value> {
     let hex = value.as_str().unwrap_or_default();
     let mut change = None;
     ui.horizontal(|ui| {
-        let mut color = parse_color(hex).unwrap_or(Color32::WHITE);
+        let mut color = parse_color(hex).unwrap_or(Color32::TRANSPARENT);
         if ui.color_edit_button_srgba(&mut color).changed() {
             change = Some(format!("{:02x}{:02x}{:02x}", color.r(), color.g(), color.b()).into());
         }

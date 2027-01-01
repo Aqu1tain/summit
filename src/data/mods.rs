@@ -112,10 +112,10 @@ impl Mod {
     }
 
     pub fn read(&self, file: &str) -> Option<Vec<u8>> {
-        let index = *self.files.get(file)?;
         match &self.source {
             Source::Folder => fs::read(self.path.join(file)).ok(),
             Source::Archive(archive) => {
+                let index = *self.files.get(file)?;
                 let mut content = Vec::new();
                 archive.borrow_mut().by_index(index).ok()?.read_to_end(&mut content).ok()?;
                 Some(content)

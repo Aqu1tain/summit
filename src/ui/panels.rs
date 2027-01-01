@@ -2,10 +2,17 @@ use eframe::egui::{
     self, vec2, Align, Align2, FontId, Layout, Rect, Response, RichText, Sense, TextStyle, Ui,
 };
 
+use crate::app::workspace::{Dialog, PlayFrom};
 use crate::app::{Action, CelesteMapEditor};
-use crate::ui::dialogs::{pick_celeste_dir, pick_map, save_map, save_map_as};
+use crate::map::problems::{Fix, Problem, Severity};
+use crate::play::Status;
+use crate::ui::dialogs::{
+    export_mod, pick_celeste_dir, pick_map, pick_recording, pick_reference, save_map, save_map_as,
+};
 use crate::ui::tools::{self, Tool};
-use crate::ui::theme::{bar_frame, ACCENT, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
+use crate::ui::theme::{
+    bar_frame, counted, primary_button, ACCENT, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY,
+};
 
 const ZOOM_STEP: f32 = 1.2;
 const ROOM_ROW_HEIGHT: f32 = 28.0;
@@ -39,19 +46,38 @@ pub fn menu_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     });
 }
 
-fn open_map_title(editor: &CelesteMapEditor, ui: &mut Ui) {
+fn open_map_title(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let Some(map) = &editor.map else { return };
+    let (name, path, modified) = (map.name(), map.path.display().to_string(), map.is_modified());
+    let status = editor.playing.test.as_ref().map(|test| test.status.clone());
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        if map.is_modified() {
+        match status {
+            None => {
+                let play = ui.add(primary_button("Play")).on_hover_text("This room, F5");
+                if play.clicked() {
+                    editor.play(PlayFrom::Room);
+                }
+            }
+            Some(status) => {
+                let label = if status == Status::Launching { "Starting Celeste…" } else { "Stop test" };
+                if ui.button(label).clicked() {
+                    editor.finish_test();
+                }
+            }
+        }
+        if modified {
             ui.label(RichText::new("Unsaved").color(TEXT_MUTED));
         }
-        ui.label(RichText::new(map.name()).color(TEXT))
-            .on_hover_text(map.path.display().to_string());
+        ui.label(RichText::new(name).color(TEXT)).on_hover_text(path);
     });
 }
 
 fn file_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let has_map = editor.map.is_some();
+    if ui.button("New project…").clicked() {
+        ui.close_menu();
+        editor.dialog = Some(Dialog::NewProject(Default::default()));
+    }
     if ui.button("Open…").clicked() {
         ui.close_menu();
         pick_map(editor);
@@ -63,6 +89,23 @@ fn file_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     if ui.add_enabled(has_map, egui::Button::new("Save as…")).clicked() {
         ui.close_menu();
         save_map_as(editor);
+    }
+    if ui.add_enabled(has_map, egui::Button::new("Export mod…")).clicked() {
+        ui.close_menu();
+        export_mod(editor);
+    }
+    ui.separator();
+    if ui.add_enabled(has_map, egui::Button::new("Map settings…")).clicked() {
+        ui.close_menu();
+        editor.dialog = Some(Dialog::MapSettings);
+    }
+    if ui.add_enabled(has_map, egui::Button::new("Earlier versions…")).clicked() {
+        ui.close_menu();
+        editor.dialog = Some(Dialog::Versions);
+    }
+    if ui.add_enabled(has_map, egui::Button::new("Reference map…")).clicked() {
+        ui.close_menu();
+        pick_reference(editor);
     }
     ui.separator();
     if ui.button("Celeste folder…").clicked() {
@@ -136,6 +179,16 @@ fn view_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     ui.checkbox(&mut view.grid, "Grid");
     ui.checkbox(&mut view.labels, "Room names");
     ui.separator();
+    ui.checkbox(&mut view.player, "Player view");
+    ui.checkbox(&mut view.hitboxes, "Hitboxes");
+    if ui.checkbox(&mut view.tests, "Test results").changed() {
+        editor.load_recordings();
+    }
+    if ui.button("Import test…").clicked() {
+        ui.close_menu();
+        pick_recording(editor);
+    }
+    ui.separator();
 
     let center = editor.canvas_rect.center();
     if ui.button("Zoom in").clicked() {
@@ -153,7 +206,7 @@ fn view_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     ui.separator();
     if ui.button("Key bindings…").clicked() {
         ui.close_menu();
-        editor.show_key_bindings = true;
+        editor.dialog = Some(Dialog::KeyBindings);
     }
 }
 
@@ -228,7 +281,7 @@ fn room_row(ui: &mut Ui, name: &str, current: bool) -> Response {
     row
 }
 
-pub fn status_bar(editor: &CelesteMapEditor, ctx: &egui::Context) {
+pub fn status_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     if editor.map.is_none() {
         return;
     }
@@ -239,12 +292,72 @@ pub fn status_bar(editor: &CelesteMapEditor, ctx: &egui::Context) {
                 ui.label(figure(room.name.clone()));
                 ui.label(figure(format!("{x}, {y}")).color(TEXT_MUTED));
             }
+            let problems = &editor.checks.problems;
+            if !problems.is_empty() {
+                let label = counted(problems.len(), "problem");
+                if ui.selectable_label(editor.checks.open, label).clicked() {
+                    editor.checks.open = !editor.checks.open;
+                }
+            }
             ui.label(RichText::new(editor.tool.hint()).color(TEXT_MUTED));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(figure(format!("{:.0}%", editor.camera.zoom() * 100.0)));
             });
         });
     });
+}
+
+/// What would go wrong in the game, and how to fix it.
+pub fn problem_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
+    if !editor.checks.open || editor.map.is_none() {
+        return;
+    }
+    let mut problems = editor.checks.problems.clone();
+    for (name, version) in editor.missing_dependencies() {
+        problems.insert(0, Problem {
+            message: format!("The mod uses {name} without depending on it"),
+            severity: Severity::Error,
+            room: None,
+            item: None,
+            fix: Some(Fix::AddDependency { name, version }),
+        });
+    }
+    let errors = editor.playing.test.as_ref().map(|test| test.errors.clone()).unwrap_or_default();
+    let (mut shown, mut fixed) = (None, None);
+    egui::TopBottomPanel::bottom("problems").frame(bar_frame()).default_height(176.0).show(ctx, |ui| {
+        ui.set_height(176.0);
+        egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+            if problems.is_empty() && errors.is_empty() {
+                ui.label("No problem found");
+            }
+            for line in &errors {
+                ui.label(RichText::new(format!("Celeste: {line}")).color(ACCENT));
+            }
+            for problem in &problems {
+                ui.horizontal(|ui| {
+                    let color = match problem.severity {
+                        Severity::Error => TEXT,
+                        Severity::Warning => TEXT_SECONDARY,
+                    };
+                    let text = RichText::new(&problem.message).color(color);
+                    if ui.selectable_label(false, text).clicked() {
+                        shown = Some(problem.clone());
+                    }
+                    if let Some(fix) = &problem.fix {
+                        if ui.button(fix.label()).clicked() {
+                            fixed = Some(problem.clone());
+                        }
+                    }
+                });
+            }
+        });
+    });
+    if let Some(problem) = shown {
+        editor.show_problem(&problem);
+    }
+    if let Some(problem) = fixed {
+        editor.fix_problem(&problem);
+    }
 }
 
 pub fn error_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {

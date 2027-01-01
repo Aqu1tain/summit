@@ -135,6 +135,13 @@ impl Plugins {
         self.warnings.borrow().iter().map(|(text, count)| (text.clone(), *count)).collect()
     }
 
+    /// Every object that has a plugin, with the mods it comes from.
+    pub fn known(&self, kind: Kind) -> Vec<(String, Vec<String>)> {
+        let list: Option<Vec<Table>> = self.call("known", kind.key());
+        let parse = |entry: Table| Some((entry.get("name").ok()?, entry.get("mods").ok()?));
+        list.unwrap_or_default().into_iter().filter_map(parse).collect()
+    }
+
     pub fn counts(&self) -> (usize, usize, usize) {
         self.call("counts", ()).unwrap_or_default()
     }

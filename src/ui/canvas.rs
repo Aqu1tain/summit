@@ -10,6 +10,8 @@ use crate::data::tile_xml::EMPTY_TILE;
 use crate::map::items::Part;
 use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
 use crate::map::rooms;
+use crate::map::styles::Side;
+use crate::ui::overlays;
 use crate::ui::paint::Batch;
 use crate::ui::theme::{ACCENT, CANVAS, TEXT};
 use crate::ui::tools::{self, edges_at, Gesture, Tool};
@@ -115,7 +117,12 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     for (_, room) in &rooms {
         painter.rect_filled(camera.rect_to_screen(room.bounds), 0.0, ROOM_FILL);
     }
-    if editor.view.grid {
+    let player_view = editor.view.player || editor.tool == Tool::Decor;
+    let time = painter.ctx().input().time as f32;
+    if player_view {
+        overlays::decor(editor, painter, Side::Background, time);
+        painter.ctx().request_repaint();
+    } else if editor.view.grid {
         draw_grid(painter, camera, viewport);
     }
 
@@ -131,11 +138,30 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     }
     batch.paint(painter);
 
+    if player_view {
+        overlays::decor(editor, painter, Side::Foreground, time);
+        overlays::outside_frame(editor, painter);
+    }
     for (i, room) in &rooms {
         draw_overlay(editor, painter, room, *i == editor.current_room);
+        if editor.view.hitboxes {
+            overlays::hitboxes(editor, painter, room);
+        }
+        if editor.view.tests {
+            overlays::tests(editor, painter, room);
+        }
     }
+    if editor.view.tests {
+        overlays::test_summary(editor, painter);
+    }
+    overlays::trajectories(editor, painter);
+    overlays::live_player(editor, painter);
     draw_selection(editor, painter);
     draw_gesture(editor, painter);
+    if editor.read_only() {
+        let text = "Reference, nothing changes here. Copy what you need, Tab goes back to your map";
+        overlays::banner(painter, text);
+    }
 }
 
 fn draw_grid(painter: &Painter, camera: &Camera, viewport: Rect) {
@@ -162,7 +188,7 @@ fn draw_grid(painter: &Painter, camera: &Camera, viewport: Rect) {
 fn draw_overlay(editor: &CelesteMapEditor, painter: &Painter, room: &Room, current: bool) {
     let rect = editor.camera.rect_to_screen(room.bounds);
 
-    if let Some(objects) = room.known_objects().filter(|_| editor.view.triggers) {
+    if let Some(objects) = room.known_objects().filter(|_| editor.view.triggers && !editor.view.player) {
         draw_triggers(editor, painter, objects);
     }
     let stroke = match current {

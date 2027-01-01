@@ -2,6 +2,7 @@ use eframe::egui::{
     self, vec2, Align2, Button, Rect, Sense, TextStyle, Ui, Vec2,
 };
 
+use crate::app::workspace::Dialog;
 use crate::app::{Action, CelesteMapEditor};
 use crate::map::chapters::Chapter;
 use crate::ui::dialogs::{pick_celeste_dir, pick_map};
@@ -40,9 +41,14 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui) {
 fn map_list(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     ui.label("Celeste map editor");
     ui.add_space(8.0);
-    if ui.add(primary_button("Open map…")).clicked() {
-        pick_map(editor);
-    }
+    ui.horizontal(|ui| {
+        if ui.add(primary_button("New project…")).clicked() {
+            editor.dialog = Some(Dialog::NewProject(Default::default()));
+        }
+        if ui.button("Open map…").clicked() {
+            pick_map(editor);
+        }
+    });
     ui.add_space(20.0);
 
     let chapters = editor.assets.iter().flat_map(|assets| &assets.chapters);

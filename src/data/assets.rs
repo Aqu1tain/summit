@@ -5,11 +5,13 @@ use std::rc::Rc;
 
 use eframe::egui;
 use log::warn;
+use serde_json::Value;
 
 use crate::data::celeste_atlas::Atlas;
 use crate::data::mods::Mods;
-use crate::data::tile_xml::{load_tilesets, Tilesets};
+use crate::data::tile_xml::{load_tilesets, parse_tilesets, Tilesets};
 use crate::map::chapters::{list_chapters, Chapter};
+use crate::map::document::child;
 use crate::plugins::{Plugins, TilesetNames};
 
 const CONTENT_LOCATIONS: [&str; 6] = [
@@ -30,6 +32,7 @@ pub struct CelesteAssets {
     pub fg_tilesets: Tilesets,
     pub bg_tilesets: Tilesets,
     pub chapters: Vec<Chapter>,
+    game_tilesets: [Tilesets; 2],
 }
 
 impl CelesteAssets {
@@ -55,6 +58,7 @@ impl CelesteAssets {
             atlas,
             mods,
             plugins,
+            game_tilesets: [fg_tilesets.clone(), bg_tilesets.clone()],
             fg_tilesets,
             bg_tilesets,
             chapters: list_chapters(&content_dir.join("Maps")),
@@ -71,6 +75,30 @@ impl CelesteAssets {
         Self::load(&install_dir, ctx)
             .map_err(|e| warn!("Failed to load Celeste assets: {e}"))
             .ok()
+    }
+
+    /// Switches to the tilesets a map asks for, or back to those of the game.
+    pub fn use_tilesets_of(&mut self, map: &Value) -> Result<(), String> {
+        let meta = child(map, "meta");
+        let mut problem = Ok(());
+        let mut load = |key: &str, default: &Tilesets| {
+            let path = meta.and_then(|meta| meta[key].as_str()).filter(|path| !path.is_empty());
+            let Some(path) = path.map(|path| path.replace('\\', "/")) else {
+                return default.clone();
+            };
+            let Some(xml) = self.mods.read(&path) else {
+                problem = Err(format!("{path} was not found in the installed mods"));
+                return default.clone();
+            };
+            parse_tilesets(xml.as_slice()).unwrap_or_else(|e| {
+                problem = Err(format!("{path} is not valid: {e}"));
+                default.clone()
+            })
+        };
+        let fg = load("ForegroundTiles", &self.game_tilesets[0]);
+        let bg = load("BackgroundTiles", &self.game_tilesets[1]);
+        (self.fg_tilesets, self.bg_tilesets) = (fg, bg);
+        problem
     }
 
     pub fn maps_dir(&self) -> PathBuf {
