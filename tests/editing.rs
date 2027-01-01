@@ -57,7 +57,7 @@ impl Session {
     }
 
     fn is_modified(&self) -> bool {
-        self.editor.map.as_ref().unwrap().modified
+        self.editor.map.as_ref().unwrap().is_modified()
     }
 }
 

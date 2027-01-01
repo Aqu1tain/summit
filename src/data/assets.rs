@@ -1,13 +1,16 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use eframe::egui;
 use log::warn;
 
 use crate::data::celeste_atlas::Atlas;
+use crate::data::mods::Mods;
 use crate::data::tile_xml::{load_tilesets, Tilesets};
 use crate::map::chapters::{list_chapters, Chapter};
+use crate::plugins::{Plugins, TilesetNames};
 
 const CONTENT_LOCATIONS: [&str; 6] = [
     "",
@@ -21,7 +24,9 @@ const GAMEPLAY_META: &str = "Graphics/Atlases/Gameplay.meta";
 
 pub struct CelesteAssets {
     pub content_dir: PathBuf,
-    pub atlas: Atlas,
+    pub atlas: Rc<Atlas>,
+    pub mods: Rc<Mods>,
+    pub plugins: Option<Plugins>,
     pub fg_tilesets: Tilesets,
     pub bg_tilesets: Tilesets,
     pub chapters: Vec<Chapter>,
@@ -36,11 +41,22 @@ impl CelesteAssets {
             )
         })?;
         let graphics = content_dir.join("Graphics");
+        let mods = Rc::new(Mods::load(&mods_dir(&content_dir)));
+        let atlas = Atlas::load("Gameplay", &graphics.join("Atlases"), mods.clone(), ctx)?;
+        let atlas = Rc::new(atlas);
+        let fg_tilesets = load_tilesets(&graphics.join("ForegroundTiles.xml"))?;
+        let bg_tilesets = load_tilesets(&graphics.join("BackgroundTiles.xml"))?;
+        let names = [tileset_names(&fg_tilesets), tileset_names(&bg_tilesets)];
+        let plugins = Plugins::load(mods.clone(), atlas.clone(), names)
+            .map_err(|e| warn!("Plugins are off: {e}"))
+            .ok();
 
         Ok(Self {
-            atlas: Atlas::load("Gameplay", &graphics.join("Atlases"), ctx)?,
-            fg_tilesets: load_tilesets(&graphics.join("ForegroundTiles.xml"))?,
-            bg_tilesets: load_tilesets(&graphics.join("BackgroundTiles.xml"))?,
+            atlas,
+            mods,
+            plugins,
+            fg_tilesets,
+            bg_tilesets,
             chapters: list_chapters(&content_dir.join("Maps")),
             content_dir,
         })
@@ -59,6 +75,10 @@ impl CelesteAssets {
 
     pub fn maps_dir(&self) -> PathBuf {
         self.content_dir.join("Maps")
+    }
+
+    pub fn mods_dir(&self) -> PathBuf {
+        mods_dir(&self.content_dir)
     }
 }
 
@@ -87,6 +107,20 @@ fn default_install_dirs() -> Vec<PathBuf> {
         home.join(".local/share/Steam/steamapps/common/Celeste"),
         PathBuf::from("C:/Program Files (x86)/Steam/steamapps/common/Celeste"),
     ]
+}
+
+/// On macOS the game and its mod loader do not always live in the same folder.
+fn mods_dir(content_dir: &Path) -> PathBuf {
+    let game_dir = content_dir.parent().unwrap_or(content_dir);
+    ["Mods", "../Resources/Mods", "../MacOS/Mods"]
+        .iter()
+        .map(|location| game_dir.join(location))
+        .find(|dir| dir.is_dir())
+        .unwrap_or_else(|| game_dir.join("Mods"))
+}
+
+fn tileset_names(tilesets: &Tilesets) -> TilesetNames {
+    tilesets.values().map(|tileset| (tileset.name(), tileset.id)).collect()
 }
 
 fn find_content_dir(install_dir: &Path) -> Option<PathBuf> {

@@ -1,39 +1,61 @@
-use std::cmp::Reverse;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, Read};
 use std::path::Path;
+use std::rc::Rc;
 
 use byteorder::{LittleEndian, ReadBytesExt};
 use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, TextureHandle, TextureId, Vec2};
 
-const DIRECTIONS: [&str; 4] = ["up", "down", "left", "right"];
+use crate::data::mods::Mods;
 
-/// A textured rect in map pixels, ready to draw.
+const DECALS: &str = "decals/";
+const MOD_SPRITES: &str = "Graphics/Atlases/Gameplay/";
+const PAGE_SIZE: usize = 2048;
+const WHITE: &str = "@Internal@/1x1-tinting-pixel";
+const MISSING: &str = "@Internal@/missing_image";
+
+/// A textured quad in map pixels, ready to draw. Corners run clockwise from the top left.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Image {
     pub texture_id: TextureId,
     pub uv: Rect,
-    pub rect: Rect,
+    pub corners: [Pos2; 4],
+    pub tint: Color32,
+}
+
+impl Image {
+    pub fn bounds(&self) -> Rect {
+        Rect::from_points(&self.corners)
+    }
+
+    pub fn tinted(mut self, tint: Color32) -> Self {
+        self.tint = tint;
+        self
+    }
+
+    pub fn translated(mut self, offset: Vec2) -> Self {
+        for corner in &mut self.corners {
+            *corner += offset;
+        }
+        self
+    }
 }
 
 /// A trimmed sprite: `size` is what the atlas stores, `frame_size` the original image,
 /// and `trim` how much was cut from its top left corner.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct Sprite {
     texture_id: TextureId,
-    size: Vec2,
+    pub size: Vec2,
     pub frame_size: Vec2,
-    trim: Vec2,
+    pub trim: Vec2,
     atlas_pos: Pos2,
     atlas_size: Vec2,
 }
 
 impl Sprite {
-    pub fn size(&self) -> Vec2 {
-        self.size
-    }
-
     fn region_uv(&self, region: Rect) -> Rect {
         let to_uv = |p: Pos2| {
             let texel = self.atlas_pos + p.to_vec2();
@@ -42,108 +64,223 @@ impl Sprite {
         Rect::from_min_max(to_uv(region.min), to_uv(region.max))
     }
 
-    pub fn image(&self, anchor: Pos2, justify: Vec2, scale: Vec2) -> Image {
-        Image {
-            texture_id: self.texture_id,
-            uv: self.region_uv(Rect::from_min_size(Pos2::ZERO, self.size)),
-            rect: self.placed(anchor, justify, scale),
-        }
+    fn whole(&self) -> Rect {
+        Rect::from_min_size(Pos2::ZERO, self.size)
+    }
+
+    /// The sprite with the center of its frame at `anchor`. A negative scale mirrors it.
+    pub fn centered_image(&self, anchor: Pos2, scale: Vec2, rotation: f32) -> Image {
+        self.transformed(self.whole(), anchor, self.frame_size * 0.5 - self.trim, scale, rotation)
     }
 
     pub fn region_image(&self, region: Rect, rect: Rect) -> Image {
-        Image { texture_id: self.texture_id, uv: self.region_uv(region), rect }
+        Image {
+            texture_id: self.texture_id,
+            uv: self.region_uv(region),
+            corners: [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom()],
+            tint: Color32::WHITE,
+        }
     }
 
-    /// Map rect of the sprite when `anchor` sits at `justify` (0..1) of its frame.
-    /// A negative scale yields an inverted rect, which mirrors the sprite.
-    fn placed(&self, anchor: Pos2, justify: Vec2, scale: Vec2) -> Rect {
-        let min = anchor + (self.trim - justify * self.frame_size) * scale;
-        Rect::from_min_max(min, min + self.size * scale)
+    pub fn fitted(&self, rect: Rect) -> Image {
+        self.region_image(self.whole(), rect)
+    }
+
+    /// Draws a region scaled then rotated around `origin`, which lands on `position`.
+    pub fn transformed(
+        &self,
+        region: Rect,
+        position: Pos2,
+        origin: Vec2,
+        scale: Vec2,
+        rotation: f32,
+    ) -> Image {
+        let (sin, cos) = rotation.sin_cos();
+        let place = |x: f32, y: f32| {
+            let p = (egui::vec2(x, y) - origin) * scale;
+            position + egui::vec2(p.x * cos - p.y * sin, p.x * sin + p.y * cos)
+        };
+        let Vec2 { x: width, y: height } = region.size();
+        Image {
+            texture_id: self.texture_id,
+            uv: self.region_uv(region),
+            corners: [place(0.0, 0.0), place(width, 0.0), place(width, height), place(0.0, height)],
+            tint: Color32::WHITE,
+        }
     }
 }
 
+/// Sprites of the game, completed on demand with those of installed mods.
 pub struct Atlas {
-    sprites: HashMap<String, Sprite>,
-    paths_by_segment: HashMap<String, Vec<String>>,
-    _textures: Vec<TextureHandle>,
+    ctx: egui::Context,
+    mods: Rc<Mods>,
+    store: RefCell<Store>,
+}
+
+#[derive(Default)]
+struct Store {
+    sprites: Vec<Sprite>,
+    ids: HashMap<String, Option<usize>>,
+    decals: Vec<String>,
+    textures: Vec<TextureHandle>,
+    page: Option<Page>,
+}
+
+/// Small mod sprites share pages, filled shelf by shelf.
+struct Page {
+    texture: TextureHandle,
+    cursor: [usize; 2],
+    shelf_height: usize,
 }
 
 impl Atlas {
-    pub fn load(name: &str, atlas_dir: &Path, ctx: &egui::Context) -> io::Result<Self> {
+    pub fn load(
+        name: &str,
+        atlas_dir: &Path,
+        mods: Rc<Mods>,
+        ctx: &egui::Context,
+    ) -> io::Result<Self> {
+        let atlas = Self { ctx: ctx.clone(), mods, store: RefCell::default() };
+        atlas.add(WHITE, ColorImage::new([1, 1], Color32::WHITE), None);
+        atlas.add(MISSING, ColorImage::new([8, 8], Color32::from_rgb(200, 60, 120)), None);
+        atlas.load_game_sprites(name, atlas_dir)?;
+        atlas.list_mod_decals();
+        Ok(atlas)
+    }
+
+    fn load_game_sprites(&self, name: &str, atlas_dir: &Path) -> io::Result<()> {
         let mut meta = BufReader::new(File::open(atlas_dir.join(format!("{name}.meta")))?);
         skip_meta_header(&mut meta)?;
 
-        let mut sprites = HashMap::new();
-        let mut textures = Vec::new();
+        let store = &mut *self.store.borrow_mut();
         for _ in 0..meta.read_i16::<LittleEndian>()? {
             let data_file = read_string(&mut meta)?;
             let image = load_data_file(&atlas_dir.join(format!("{data_file}.data")))?;
             let atlas_size = egui::vec2(image.size[0] as f32, image.size[1] as f32);
-            let texture = ctx.load_texture(&data_file, image, egui::TextureFilter::Nearest);
+            let texture = self.ctx.load_texture(&data_file, image, egui::TextureFilter::Nearest);
 
             for _ in 0..meta.read_i16::<LittleEndian>()? {
                 let path = read_string(&mut meta)?.replace('\\', "/");
-                sprites.insert(path, read_sprite(&mut meta, texture.id(), atlas_size)?);
+                let sprite = read_sprite(&mut meta, texture.id(), atlas_size)?;
+                store.decals.extend(decal_name(&path));
+                store.ids.insert(path, Some(store.sprites.len()));
+                store.sprites.push(sprite);
             }
-            textures.push(texture);
+            store.textures.push(texture);
         }
-
-        Ok(Self {
-            paths_by_segment: index_by_segment(sprites.keys()),
-            sprites,
-            _textures: textures,
-        })
+        Ok(())
     }
 
-    pub fn sprite(&self, path: &str) -> Option<&Sprite> {
-        self.sprites.get(path)
+    fn list_mod_decals(&self) {
+        let folder = format!("{MOD_SPRITES}{DECALS}");
+        let store = &mut *self.store.borrow_mut();
+        for file in self.mods.iter().flat_map(|m| m.files_under(&folder)) {
+            let path = file.strip_prefix(MOD_SPRITES).and_then(|f| f.strip_suffix(".png"));
+            store.decals.extend(path.and_then(decal_name));
+        }
+        store.decals.sort();
+        store.decals.dedup();
     }
 
-    /// Best guess at the sprite of an entity, from its name alone.
-    pub fn entity_sprite(&self, entity_name: &str) -> Option<&Sprite> {
-        self.sprite(find_entity_path(&self.paths_by_segment, entity_name)?)
-    }
-}
-
-fn find_entity_path<'a>(
-    paths_by_segment: &'a HashMap<String, Vec<String>>,
-    entity_name: &str,
-) -> Option<&'a str> {
-    let name = entity_name.to_lowercase();
-    if let Some(paths) = paths_by_segment.get(&name) {
-        return paths.first().map(String::as_str);
+    pub fn sprite(&self, path: &str) -> Option<Sprite> {
+        Some(self.sprite_by_id(self.sprite_id(path)?))
     }
 
-    let (base, direction) = DIRECTIONS
-        .iter()
-        .find_map(|d| Some((name.strip_suffix(d)?, *d)))?;
-    let paths = paths_by_segment.get(base)?;
-    paths
-        .iter()
-        .find(|path| path.to_lowercase().contains(&format!("_{direction}")))
-        .or(paths.first())
-        .map(String::as_str)
-}
+    pub fn sprite_by_id(&self, id: usize) -> Sprite {
+        self.store.borrow().sprites[id]
+    }
 
-fn index_by_segment<'a>(paths: impl Iterator<Item = &'a String>) -> HashMap<String, Vec<String>> {
-    let mut index: HashMap<String, Vec<String>> = HashMap::new();
-    for path in paths {
-        for segment in path.to_lowercase().split('/') {
-            index.entry(segment.to_string()).or_default().push(path.clone());
+    pub fn white(&self) -> Sprite {
+        self.sprite_by_id(0)
+    }
+
+    pub fn sprite_id(&self, path: &str) -> Option<usize> {
+        if let Some(id) = self.store.borrow().ids.get(path) {
+            return *id;
+        }
+        let image = self
+            .mods
+            .read(&format!("{MOD_SPRITES}{path}.png"))
+            .and_then(|png| decode_png(&png));
+        match image {
+            Some(image) => Some(self.add(path, image, None)),
+            None => {
+                self.store.borrow_mut().ids.insert(path.to_string(), None);
+                None
+            }
         }
     }
-    for paths in index.values_mut() {
-        paths.sort_by_cached_key(|path| (Reverse(frame_rank(path)), path.len(), path.clone()));
+
+    /// Decal paths without the `decals/` prefix, one per animation.
+    pub fn decals(&self) -> Vec<String> {
+        self.store.borrow().decals.clone()
     }
-    index
+
+    fn add(&self, path: &str, image: ColorImage, frame: Option<Vec2>) -> usize {
+        let size = egui::vec2(image.size[0] as f32, image.size[1] as f32);
+        let store = &mut *self.store.borrow_mut();
+        let (texture_id, atlas_pos, atlas_size) = self.upload(store, path, image);
+        store.sprites.push(Sprite {
+            texture_id,
+            size,
+            frame_size: frame.unwrap_or(size),
+            trim: Vec2::ZERO,
+            atlas_pos,
+            atlas_size,
+        });
+        let id = store.sprites.len() - 1;
+        store.ids.insert(path.to_string(), Some(id));
+        id
+    }
+
+    fn upload(&self, store: &mut Store, name: &str, image: ColorImage) -> (TextureId, Pos2, Vec2) {
+        let filter = egui::TextureFilter::Nearest;
+        let [width, height] = image.size;
+        if width > PAGE_SIZE / 2 || height > PAGE_SIZE / 2 {
+            let texture = self.ctx.load_texture(name, image, filter);
+            let id = texture.id();
+            store.textures.push(texture);
+            return (id, Pos2::ZERO, egui::vec2(width as f32, height as f32));
+        }
+
+        let fits = store.page.as_mut().is_some_and(|page| page.make_room(width, height));
+        if !fits {
+            let blank = ColorImage::new([PAGE_SIZE; 2], Color32::TRANSPARENT);
+            let texture = self.ctx.load_texture("mod sprites", blank, filter);
+            store.textures.push(texture.clone());
+            store.page = Some(Page { texture, cursor: [0, 0], shelf_height: height + 1 });
+        }
+        let page = store.page.as_mut().unwrap();
+        let [x, y] = page.cursor;
+        page.texture.set_partial([x, y], image, filter);
+        page.cursor[0] += width + 1;
+        (page.texture.id(), egui::pos2(x as f32, y as f32), Vec2::splat(PAGE_SIZE as f32))
+    }
 }
 
-fn frame_rank(path: &str) -> u8 {
-    let path = path.to_lowercase();
-    if path.ends_with("idle00") || path.ends_with("normal00") {
-        return 2;
+impl Page {
+    fn make_room(&mut self, width: usize, height: usize) -> bool {
+        if self.cursor[0] + width > PAGE_SIZE {
+            self.cursor = [0, self.cursor[1] + self.shelf_height];
+            self.shelf_height = 0;
+        }
+        self.shelf_height = self.shelf_height.max(height + 1);
+        self.cursor[1] + self.shelf_height <= PAGE_SIZE
     }
-    path.ends_with("00") as u8
+}
+
+/// Animated decals are numbered, only their first frame is worth listing.
+fn decal_name(path: &str) -> Option<String> {
+    let name = path.strip_prefix(DECALS)?;
+    let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let is_first_frame = name[name.len() - digits..].bytes().all(|b| b == b'0');
+    (digits < 2 || is_first_frame).then(|| name.to_string())
+}
+
+fn decode_png(png: &[u8]) -> Option<ColorImage> {
+    let image = image::load_from_memory(png).ok()?.to_rgba8();
+    let size = [image.width() as usize, image.height() as usize];
+    Some(ColorImage::from_rgba_unmultiplied(size, image.as_raw()))
 }
 
 fn skip_meta_header(meta: &mut impl Read) -> io::Result<()> {
@@ -239,14 +376,21 @@ mod tests {
 
     #[test]
     fn placement_restores_trimmed_frame() {
-        let rect = sprite().placed(pos2(8.0, 8.0), vec2(0.5, 0.5), vec2(1.0, 1.0));
-        assert_eq!(rect, Rect::from_min_size(pos2(2.0, 4.0), vec2(10.0, 6.0)));
+        let image = sprite().centered_image(pos2(8.0, 8.0), vec2(1.0, 1.0), 0.0);
+        assert_eq!(image.bounds(), Rect::from_min_size(pos2(2.0, 4.0), vec2(10.0, 6.0)));
     }
 
     #[test]
     fn negative_scale_mirrors_around_anchor() {
-        let rect = sprite().placed(pos2(8.0, 8.0), vec2(0.5, 0.5), vec2(-1.0, 1.0));
-        assert_eq!((rect.min.x, rect.max.x), (14.0, 4.0));
+        let image = sprite().centered_image(pos2(8.0, 8.0), vec2(-1.0, 1.0), 0.0);
+        assert_eq!((image.corners[0].x, image.corners[1].x), (14.0, 4.0));
+    }
+
+    #[test]
+    fn rotation_turns_around_anchor() {
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let bounds = sprite().centered_image(pos2(8.0, 8.0), vec2(1.0, 1.0), quarter).bounds();
+        assert!((bounds.min - pos2(6.0, 2.0)).length() < 0.001);
     }
 
     #[test]
@@ -255,21 +399,23 @@ mod tests {
         assert_eq!(uv.min, pos2(0.54, 0.5));
     }
 
-    fn index(paths: &[&str]) -> HashMap<String, Vec<String>> {
-        let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
-        index_by_segment(paths.iter())
+    #[test]
+    fn decals_are_listed_once_per_animation() {
+        assert_eq!(decal_name("decals/a/flag00"), Some("a/flag00".into()));
+        assert_eq!(decal_name("decals/a/flag01"), None);
+        assert_eq!(decal_name("decals/a/rock_2"), Some("a/rock_2".into()));
+        assert_eq!(decal_name("objects/door00"), None);
     }
 
     #[test]
-    fn entity_lookup_prefers_idle_frames() {
-        let index = index(&["objects/spring/white", "objects/spring/00", "objects/spring/idle00"]);
-        assert_eq!(find_entity_path(&index, "Spring"), Some("objects/spring/idle00"));
-    }
-
-    #[test]
-    fn entity_lookup_honours_direction() {
-        let index = index(&["danger/spikes/default_down00", "danger/spikes/default_up00"]);
-        assert_eq!(find_entity_path(&index, "spikesUp"), Some("danger/spikes/default_up00"));
-        assert_eq!(find_entity_path(&index, "unknown"), None);
+    fn mod_sprites_fill_pages_shelf_by_shelf() {
+        let ctx = egui::Context::default();
+        let blank = ColorImage::new([1, 1], Color32::WHITE);
+        let texture = ctx.load_texture("t", blank, egui::TextureFilter::Nearest);
+        let mut page = Page { texture, cursor: [PAGE_SIZE - 4, 0], shelf_height: 20 };
+        assert!(page.make_room(16, 8));
+        assert_eq!(page.cursor, [0, 20]);
+        page.cursor = [0, PAGE_SIZE - 4];
+        assert!(!page.make_room(16, 8));
     }
 }

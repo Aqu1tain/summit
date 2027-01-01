@@ -17,8 +17,11 @@ const ZOOM_STEP: f32 = 1.2;
 pub struct ViewOptions {
     pub all_rooms: bool,
     pub fg_tiles: bool,
+    pub bg_tiles: bool,
     pub fg_decals: bool,
+    pub bg_decals: bool,
     pub entities: bool,
+    pub triggers: bool,
     pub grid: bool,
     pub labels: bool,
 }
@@ -28,8 +31,11 @@ impl Default for ViewOptions {
         Self {
             all_rooms: true,
             fg_tiles: true,
+            bg_tiles: true,
             fg_decals: true,
+            bg_decals: true,
             entities: true,
+            triggers: true,
             grid: true,
             labels: true,
         }
@@ -167,7 +173,7 @@ impl CelesteMapEditor {
     }
 
     fn has_unsaved_changes(&self) -> bool {
-        self.map.as_ref().is_some_and(|map| map.modified)
+        self.map.as_ref().is_some_and(|map| map.is_modified())
     }
 
     fn run(&mut self, action: Action) {

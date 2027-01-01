@@ -1,35 +1,54 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use cairn::{decode_map, encode_map, DecodedElement};
 use eframe::egui::Pos2;
 use serde_json::Value;
 
 use crate::data::assets::CelesteAssets;
-use crate::data::tile_xml::EMPTY_TILE;
-use crate::map::room::{child_mut, levels, Room};
+use crate::map::document::{Document, History};
+use crate::map::items::{set_tiles, TileLayer};
+use crate::map::room::Room;
 
 pub struct MapFile {
     pub path: PathBuf,
     pub rooms: Vec<Room>,
-    pub modified: bool,
-    data: Value,
+    pub history: History,
+    document: Document,
+    saved: Option<Document>,
 }
 
 impl MapFile {
     pub fn open(path: &Path, assets: Option<&CelesteAssets>) -> io::Result<Self> {
-        let data = serde_json::to_value(decode_map(path)?)?;
-        Ok(Self {
+        let document = Document::new(read_map(path)?);
+        let mut map = Self::new(path, document.clone(), assets);
+        map.saved = Some(document);
+        Ok(map)
+    }
+
+    /// A map that is not on disk yet.
+    pub fn new(path: &Path, document: Document, assets: Option<&CelesteAssets>) -> Self {
+        Self {
             path: path.to_path_buf(),
-            rooms: parse_rooms(&data, assets),
-            modified: false,
-            data,
-        })
+            rooms: document.levels.iter().map(|l| Room::parse(l.clone(), assets)).collect(),
+            history: History::default(),
+            document,
+            saved: None,
+        }
     }
 
     pub fn name(&self) -> String {
         self.path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+    }
+
+    pub fn is_modified(&self) -> bool {
+        !self.saved.as_ref().is_some_and(|saved| saved.is_same(&self.document))
+    }
+
+    pub fn document(&self) -> &Document {
+        &self.document
     }
 
     /// Room indices sorted by name, numbers compared as numbers.
@@ -40,45 +59,122 @@ impl MapFile {
     }
 
     pub fn save(&mut self) -> io::Result<()> {
-        write_map(&self.data, &self.path)?;
-        self.modified = false;
+        write_map(&self.document.to_value(), &self.path)?;
+        self.saved = Some(self.document.clone());
         Ok(())
     }
 
     pub fn save_as(&mut self, path: &Path) -> io::Result<()> {
-        write_map(&self.data, path)?;
+        write_map(&self.document.to_value(), path)?;
         self.path = path.to_path_buf();
-        self.modified = false;
+        self.saved = Some(self.document.clone());
         Ok(())
     }
 
+    /// Writes a copy without touching the file nor what counts as saved.
+    pub fn write_copy(&self, path: &Path) -> io::Result<()> {
+        write_map(&self.document.to_value(), path)
+    }
+
     pub fn reload_assets(&mut self, assets: Option<&CelesteAssets>) {
-        self.rooms = parse_rooms(&self.data, assets);
+        self.rooms = self.document.levels.iter().map(|l| Room::parse(l.clone(), assets)).collect();
     }
 
     pub fn room_at(&self, p: Pos2) -> Option<usize> {
         self.rooms.iter().position(|room| room.contains(p))
     }
 
-    pub fn set_tile(&mut self, room: usize, p: Pos2, tile: char, assets: Option<&CelesteAssets>) {
-        let Some(grid) = self.rooms.get_mut(room).map(|r| &mut r.fg) else { return };
-        let Some(cell) = grid.cell_at(p).filter(|cell| grid.get(*cell) != tile) else { return };
-        let Some(solids) = child_mut(&mut self.data, "levels")
-            .and_then(|levels| levels["__children"].get_mut(room))
-            .and_then(|level| child_mut(level, "solids"))
-        else {
-            return;
-        };
-
-        let text = solids["innerText"].as_str().unwrap_or_default();
-        solids["innerText"] = replace_tile(text, cell, tile).into();
-        grid.set(cell, tile, assets.map(|a| &a.fg_tilesets), assets.map(|a| &a.atlas));
-        self.modified = true;
+    /// Applies a change as one undoable step, or as part of the step being recorded.
+    pub fn edit<R>(
+        &mut self,
+        label: &str,
+        assets: Option<&CelesteAssets>,
+        change: impl FnOnce(&mut Document) -> R,
+    ) -> R {
+        let alone = !self.history.is_open();
+        self.history.begin(label, &self.document);
+        let result = change(&mut self.document);
+        if alone {
+            self.history.commit(&self.document);
+        }
+        self.refresh(assets);
+        result
     }
-}
 
-fn parse_rooms(data: &Value, assets: Option<&CelesteAssets>) -> Vec<Room> {
-    levels(data).iter().map(|level| Room::parse(level, assets)).collect()
+    pub fn begin(&mut self, label: &str) {
+        self.history.begin(label, &self.document);
+    }
+
+    pub fn commit(&mut self, assets: Option<&CelesteAssets>) -> bool {
+        let changed = self.history.commit(&self.document);
+        self.refresh(assets);
+        changed
+    }
+
+    pub fn cancel(&mut self, assets: Option<&CelesteAssets>) {
+        if let Some(document) = self.history.cancel() {
+            self.replace(document, assets);
+        }
+    }
+
+    pub fn undo(&mut self, assets: Option<&CelesteAssets>) {
+        if let Some(document) = self.history.undo(&self.document) {
+            self.replace(document, assets);
+        }
+    }
+
+    pub fn redo(&mut self, assets: Option<&CelesteAssets>) {
+        if let Some(document) = self.history.redo(&self.document) {
+            self.replace(document, assets);
+        }
+    }
+
+    pub fn replace(&mut self, document: Document, assets: Option<&CelesteAssets>) {
+        self.document = document;
+        self.refresh(assets);
+    }
+
+    /// Paints cells while a stroke is going on. Objects are only looked at again at its end.
+    pub fn paint_tiles(
+        &mut self,
+        room: usize,
+        layer: TileLayer,
+        cells: &[(usize, usize)],
+        tile: char,
+        assets: Option<&CelesteAssets>,
+    ) {
+        let Some(grid) = self.rooms.get(room).map(|r| r.tiles(layer)) else { return };
+        let changes: Vec<_> =
+            cells.iter().filter(|cell| grid.get(**cell) != tile).map(|cell| (*cell, tile)).collect();
+        if changes.is_empty() {
+            return;
+        }
+        let Some(level) = self.document.level_mut(room) else { return };
+        set_tiles(level, layer, changes);
+        let level = self.document.levels[room].clone();
+        let old = self.rooms.remove(room);
+        self.rooms.insert(room, old.with_new_tiles(level, assets));
+    }
+
+    /// Rebuilds the rooms whose content changed, and only those.
+    fn refresh(&mut self, assets: Option<&CelesteAssets>) {
+        let mut old: Vec<Option<Room>> = std::mem::take(&mut self.rooms).into_iter().map(Some).collect();
+        let mut reuse = |index: usize, level: &Arc<Value>| {
+            let same = |room: &Option<Room>| room.as_ref().is_some_and(|r| Arc::ptr_eq(&r.level, level));
+            let at = match old.get(index).is_some_and(same) {
+                true => index,
+                false => old.iter().position(same)?,
+            };
+            old[at].take()
+        };
+        self.rooms = self
+            .document
+            .levels
+            .iter()
+            .enumerate()
+            .map(|(i, level)| reuse(i, level).unwrap_or_else(|| Room::parse(level.clone(), assets)))
+            .collect();
+    }
 }
 
 fn sort_key(name: &str) -> String {
@@ -98,8 +194,12 @@ fn sort_key(name: &str) -> String {
     key
 }
 
+pub fn read_map(path: &Path) -> io::Result<Value> {
+    Ok(serde_json::to_value(decode_map(path)?)?)
+}
+
 /// Encodes next to the target and reads it back first, so a failed save never damages the map.
-fn write_map(data: &Value, path: &Path) -> io::Result<()> {
+pub fn write_map(data: &Value, path: &Path) -> io::Result<()> {
     let map: DecodedElement = serde_json::from_value(data.clone())?;
     let draft = path.with_extension("bin.tmp");
     encode_map(&map, &draft)
@@ -110,22 +210,10 @@ fn write_map(data: &Value, path: &Path) -> io::Result<()> {
         })
 }
 
-fn replace_tile(text: &str, (x, y): (usize, usize), tile: char) -> String {
-    let mut rows: Vec<Vec<char>> = text.lines().map(|row| row.chars().collect()).collect();
-    if rows.len() <= y {
-        rows.resize(y + 1, Vec::new());
-    }
-    if rows[y].len() <= x {
-        rows[y].resize(x + 1, EMPTY_TILE);
-    }
-    rows[y][x] = tile;
-    rows.iter().map(|row| row.iter().collect::<String>()).collect::<Vec<_>>().join("\n")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::pos2;
+    use crate::data::tile_xml::EMPTY_TILE;
     use serde_json::json;
 
     fn map_on_disk(name: &str) -> PathBuf {
@@ -146,14 +234,20 @@ mod tests {
         path
     }
 
+    fn paint(map: &mut MapFile, room: usize, cell: (usize, usize), tile: char) {
+        map.begin("Paint");
+        map.paint_tiles(room, TileLayer::Foreground, &[cell], tile, None);
+        map.commit(None);
+    }
+
     #[test]
     fn edits_survive_a_save_in_the_binary_format() {
         let path = map_on_disk("edit");
         let mut map = MapFile::open(&path, None).unwrap();
-        map.set_tile(1, pos2(320.0 + 17.0, 9.0), '9', None);
-        assert!(map.modified);
+        paint(&mut map, 1, (2, 1), '9');
+        assert!(map.is_modified());
         map.save().unwrap();
-        assert!(!map.modified);
+        assert!(!map.is_modified());
 
         let saved = MapFile::open(&path, None).unwrap();
         assert_eq!(saved.rooms[1].fg.get((2, 1)), '9');
@@ -187,9 +281,22 @@ mod tests {
     fn placing_the_same_tile_is_not_a_change() {
         let path = map_on_disk("same");
         let mut map = MapFile::open(&path, None).unwrap();
-        map.set_tile(0, pos2(0.0, 0.0), EMPTY_TILE, None);
-        map.set_tile(0, pos2(-1.0, 0.0), '9', None);
-        assert!(!map.modified);
+        paint(&mut map, 0, (0, 0), EMPTY_TILE);
+        assert!(!map.is_modified());
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn undoing_back_to_the_saved_version_leaves_nothing_to_save() {
+        let path = map_on_disk("undo");
+        let mut map = MapFile::open(&path, None).unwrap();
+        paint(&mut map, 0, (3, 3), '9');
+        map.undo(None);
+        assert_eq!(map.rooms[0].fg.get((3, 3)), EMPTY_TILE);
+        assert!(!map.is_modified());
+        map.redo(None);
+        assert_eq!(map.rooms[0].fg.get((3, 3)), '9');
+        assert!(map.is_modified());
         fs::remove_file(path).unwrap();
     }
 
@@ -198,12 +305,5 @@ mod tests {
         let mut names = ["b-00", "10", "2", "a-01b", "a-01", "1"];
         names.sort_by_cached_key(|name| sort_key(name));
         assert_eq!(names, ["1", "2", "10", "a-01", "a-01b", "b-00"]);
-    }
-
-    #[test]
-    fn replacing_a_tile_extends_trimmed_text() {
-        assert_eq!(replace_tile("11\n1", (2, 2), '9'), "11\n1\n009");
-        assert_eq!(replace_tile("", (1, 0), '9'), "09");
-        assert_eq!(replace_tile("é1", (1, 0), '0'), "é0");
     }
 }

@@ -31,7 +31,7 @@ pub fn menu_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
 fn open_map_title(editor: &CelesteMapEditor, ui: &mut Ui) {
     let Some(map) = &editor.map else { return };
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        if map.modified {
+        if map.is_modified() {
             ui.label(RichText::new("Unsaved").color(TEXT_MUTED));
         }
         ui.label(RichText::new(map.name()).color(TEXT))
@@ -69,8 +69,11 @@ fn view_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let view = &mut editor.view;
     ui.checkbox(&mut view.all_rooms, "All rooms");
     ui.checkbox(&mut view.fg_tiles, "Foreground tiles");
+    ui.checkbox(&mut view.bg_tiles, "Background tiles");
     ui.checkbox(&mut view.fg_decals, "Foreground decals");
+    ui.checkbox(&mut view.bg_decals, "Background decals");
     ui.checkbox(&mut view.entities, "Entities");
+    ui.checkbox(&mut view.triggers, "Triggers");
     ui.checkbox(&mut view.grid, "Grid");
     ui.checkbox(&mut view.labels, "Room names");
     ui.separator();

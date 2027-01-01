@@ -1,14 +1,19 @@
+use std::cell::OnceCell;
 use std::ops::Range;
+use std::sync::Arc;
 
-use eframe::egui::{pos2, vec2, Pos2, Rect, Vec2};
+use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, Vec2};
 use serde_json::Value;
 
 use crate::data::assets::CelesteAssets;
-use crate::data::celeste_atlas::{Atlas, Image, Sprite};
+use crate::data::celeste_atlas::{Atlas, Image};
 use crate::data::tile_xml::{autotile, Tilesets, EMPTY_TILE};
+use crate::map::document::{child, children, number};
+use crate::map::items::{position, ItemId, Layer, Part, TileLayer};
+use crate::plugins::{Drawn, Kind, PluginRoom, Plugins, Shape};
 
 pub const TILE_PX: f32 = 8.0;
-const MARKER_SIZE: f32 = 8.0;
+const CIRCLE_SEGMENTS: usize = 24;
 
 pub struct Room {
     pub name: String,
@@ -17,36 +22,307 @@ pub struct Room {
     pub bg: TileGrid,
     pub fg_decals: Vec<Image>,
     pub bg_decals: Vec<Image>,
-    pub entities: Vec<Image>,
-    /// Entities drawn as plain outlines, for lack of a known sprite.
-    pub markers: Vec<Rect>,
+    pub level: Arc<Value>,
+    objects: OnceCell<Objects>,
+}
+
+/// What plugins know about a room, worked out the first time it is needed.
+#[derive(Default)]
+pub struct Objects {
+    /// From back to front.
+    pub sprites: Vec<(f32, Image)>,
+    pub labels: Vec<Label>,
+    pub triggers: Vec<Trigger>,
+    pub items: Vec<Item>,
+    pub plugin_room: Option<PluginRoom>,
+}
+
+pub struct Label {
+    pub position: Pos2,
+    pub text: String,
+    pub color: Color32,
+}
+
+pub struct Trigger {
+    pub rect: Rect,
+    pub text: String,
+    pub color: Color32,
+}
+
+/// Where an object can be grabbed.
+pub struct Item {
+    pub id: ItemId,
+    pub rect: Rect,
+    pub nodes: Vec<Rect>,
+}
+
+impl Item {
+    pub fn parts(&self) -> impl Iterator<Item = (Part, Rect)> + '_ {
+        let nodes = self.nodes.iter().enumerate();
+        std::iter::once((Part { item: self.id, node: None }, self.rect))
+            .chain(nodes.map(|(i, rect)| (Part { item: self.id, node: Some(i) }, *rect)))
+    }
 }
 
 impl Room {
-    pub fn parse(level: &Value, assets: Option<&CelesteAssets>) -> Self {
-        let atlas = assets.map(|a| &a.atlas);
-        let bounds = Rect::from_min_size(
-            position(level),
-            vec2(number(level, "width").unwrap_or(320.0), number(level, "height").unwrap_or(184.0)),
+    pub fn parse(level: Arc<Value>, assets: Option<&CelesteAssets>) -> Self {
+        let size = vec2(
+            number(&level, "width").unwrap_or(320.0),
+            number(&level, "height").unwrap_or(184.0),
         );
-        let (entities, markers) = place_entities(level, bounds.min, atlas);
+        let bounds = Rect::from_min_size(position(&level).to_pos2(), size);
 
         Self {
-            name: room_name(level).to_string(),
-            fg: TileGrid::parse(child(level, "solids"), bounds, assets.map(|a| &a.fg_tilesets), atlas),
-            bg: TileGrid::parse(child(level, "bg"), bounds, assets.map(|a| &a.bg_tilesets), atlas),
-            fg_decals: place_decals(level, "fgdecals", bounds.min, atlas),
-            bg_decals: place_decals(level, "bgdecals", bounds.min, atlas),
-            entities,
-            markers,
+            name: room_name(&level).to_string(),
+            fg: TileGrid::parse(&level, TileLayer::Foreground, bounds, assets),
+            bg: TileGrid::parse(&level, TileLayer::Background, bounds, assets),
+            fg_decals: place_decals(&level, Layer::FgDecals, bounds.min, assets),
+            bg_decals: place_decals(&level, Layer::BgDecals, bounds.min, assets),
             bounds,
+            level,
+            objects: OnceCell::new(),
         }
+    }
+
+    /// Follows a change of tiles only, without asking plugins again.
+    pub fn with_new_tiles(mut self, level: Arc<Value>, assets: Option<&CelesteAssets>) -> Self {
+        self.fg = TileGrid::parse(&level, TileLayer::Foreground, self.bounds, assets);
+        self.bg = TileGrid::parse(&level, TileLayer::Background, self.bounds, assets);
+        self.level = level;
+        self
     }
 
     pub fn contains(&self, p: Pos2) -> bool {
         let Rect { min, max } = self.bounds;
         p.x >= min.x && p.x < max.x && p.y >= min.y && p.y < max.y
     }
+
+    pub fn tiles(&self, layer: TileLayer) -> &TileGrid {
+        match layer {
+            TileLayer::Foreground => &self.fg,
+            TileLayer::Background => &self.bg,
+        }
+    }
+
+    pub fn known_objects(&self) -> Option<&Objects> {
+        self.objects.get()
+    }
+
+    pub fn objects(&self, assets: Option<&CelesteAssets>) -> &Objects {
+        self.objects.get_or_init(|| Objects::describe(self, assets))
+    }
+
+    /// Topmost part under the point, smaller ones first so that nothing stays out of reach.
+    pub fn part_at(
+        &self,
+        p: Pos2,
+        layers: &[Layer],
+        assets: Option<&CelesteAssets>,
+    ) -> Option<Part> {
+        self.objects(assets)
+            .items
+            .iter()
+            .filter(|item| layers.contains(&item.id.layer))
+            .flat_map(Item::parts)
+            .filter(|(_, rect)| rect.contains(p))
+            .min_by(|(_, a), (_, b)| a.area().total_cmp(&b.area()))
+            .map(|(part, _)| part)
+    }
+
+    pub fn parts_in(
+        &self,
+        area: Rect,
+        layers: &[Layer],
+        assets: Option<&CelesteAssets>,
+    ) -> Vec<Part> {
+        self.objects(assets)
+            .items
+            .iter()
+            .filter(|item| layers.contains(&item.id.layer))
+            .flat_map(Item::parts)
+            .filter(|(_, rect)| rect.intersects(area))
+            .map(|(part, _)| part)
+            .collect()
+    }
+
+    pub fn part_rect(&self, part: Part, assets: Option<&CelesteAssets>) -> Option<Rect> {
+        let item = self.objects(assets).items.iter().find(|item| item.id == part.item)?;
+        match part.node {
+            Some(node) => item.nodes.get(node).copied(),
+            None => Some(item.rect),
+        }
+    }
+}
+
+impl Objects {
+    fn describe(room: &Room, assets: Option<&CelesteAssets>) -> Self {
+        let mut objects = Self::default();
+        let plugins = assets.and_then(|a| a.plugins.as_ref());
+        match assets.zip(plugins) {
+            Some((assets, plugins)) => objects.ask_plugins(room, assets, plugins),
+            None => objects.guess_items(room),
+        }
+        objects.list_decals(room, Layer::FgDecals, &room.fg_decals);
+        objects.list_decals(room, Layer::BgDecals, &room.bg_decals);
+        objects
+    }
+
+    fn ask_plugins(&mut self, room: &Room, assets: &CelesteAssets, plugins: &Plugins) {
+        let Some(plugin_room) = plugins.room(&room.level) else { return };
+        let origin = room.bounds.min.to_vec2();
+
+        let painter = Painter { assets, origin };
+        for drawn in plugins.draw(&plugin_room) {
+            painter.paint(drawn, &mut self.sprites, &mut self.labels);
+        }
+        self.sprites.sort_by(|a, b| b.0.total_cmp(&a.0));
+
+        for layer in [Layer::Entities, Layer::Triggers] {
+            let Some(kind) = layer.kind() else { continue };
+            for (index, rects) in plugins.selections(&plugin_room, kind).into_iter().enumerate() {
+                let mut rects = rects.into_iter().map(|[x, y, width, height]| {
+                    Rect::from_min_size(pos2(x, y) + origin, vec2(width, height))
+                });
+                let Some(rect) = rects.next() else { continue };
+                let id = ItemId { layer, index };
+                self.items.push(Item { id, rect, nodes: rects.collect() });
+            }
+        }
+
+        let trigger_rects = self.items.iter().filter(|item| item.id.layer == Layer::Triggers);
+        self.triggers = trigger_rects
+            .zip(plugins.triggers(&plugin_room))
+            .map(|(item, (text, color))| Trigger { rect: item.rect, text, color: opaque(color) })
+            .collect();
+        self.plugin_room = Some(plugin_room);
+    }
+
+    /// Without plugins, objects are only known by their position.
+    fn guess_items(&mut self, room: &Room) {
+        let rect_of = |element: &Value| {
+            let size = vec2(
+                number(element, "width").unwrap_or(TILE_PX),
+                number(element, "height").unwrap_or(TILE_PX),
+            );
+            Rect::from_min_size(room.bounds.min + position(element), size)
+        };
+        for layer in [Layer::Entities, Layer::Triggers] {
+            let elements = children(child(&room.level, layer.element()));
+            for (index, element) in elements.iter().enumerate() {
+                let nodes = children(Some(element)).iter().map(rect_of).collect();
+                let rect = rect_of(element);
+                self.items.push(Item { id: ItemId { layer, index }, rect, nodes });
+                if layer == Layer::Triggers {
+                    let text = element["__name"].as_str().unwrap_or_default().to_string();
+                    self.triggers.push(Trigger { rect, text, color: Color32::GRAY });
+                }
+            }
+        }
+    }
+
+    fn list_decals(&mut self, room: &Room, layer: Layer, images: &[Image]) {
+        let elements = children(child(&room.level, layer.element()));
+        for (index, element) in elements.iter().enumerate() {
+            let rect = images.get(index).map(Image::bounds).unwrap_or_else(|| {
+                let center = room.bounds.min + position(element);
+                Rect::from_center_size(center, Vec2::splat(TILE_PX))
+            });
+            self.items.push(Item { id: ItemId { layer, index }, rect, nodes: Vec::new() });
+        }
+    }
+}
+
+/// Turns what a plugin drew into images placed on the map.
+pub struct Painter<'a> {
+    pub assets: &'a CelesteAssets,
+    pub origin: Vec2,
+}
+
+impl Painter<'_> {
+    pub fn paint(&self, drawn: Drawn, sprites: &mut Vec<(f32, Image)>, labels: &mut Vec<Label>) {
+        let [r, g, b, a] = drawn.color;
+        let tint = Color32::from(eframe::egui::Rgba::from_rgba_unmultiplied(r, g, b, a));
+        let tint = if [r, g, b, a] == [1.0; 4] { Color32::WHITE } else { srgb([r, g, b, a], tint) };
+        let depth = drawn.depth;
+        let point = |[x, y]: [f32; 2]| pos2(x, y) + self.origin;
+
+        match drawn.shape {
+            Shape::Sprite { id, region, position, rotation, scale, origin } => {
+                let [x, y, width, height] = region;
+                let region = Rect::from_min_size(pos2(x, y), vec2(width, height));
+                let image = self.assets.atlas.sprite_by_id(id).transformed(
+                    region,
+                    point(position),
+                    vec2(origin[0], origin[1]),
+                    vec2(scale[0], scale[1]),
+                    rotation,
+                );
+                sprites.push((depth, image.tinted(tint)));
+            }
+            Shape::Line { from, to, width } => {
+                sprites.push((depth, self.line(point(from), point(to), width).tinted(tint)));
+            }
+            Shape::Circle { center, radius, .. } => {
+                let at = |i: usize| {
+                    let angle = i as f32 / CIRCLE_SEGMENTS as f32 * std::f32::consts::TAU;
+                    point(center) + Vec2::angled(angle) * radius
+                };
+                let segments = (0..CIRCLE_SEGMENTS).map(|i| self.line(at(i), at(i + 1), 1.0));
+                sprites.extend(segments.map(|line| (depth, line.tinted(tint))));
+            }
+            Shape::Text { position, text } => {
+                labels.push(Label { position: point(position), text, color: tint });
+            }
+            Shape::Tiles { position, tiles, background } => {
+                let images = self.tiles(point(position), &tiles, background);
+                sprites.extend(images.map(|image| (depth, image.tinted(tint))));
+            }
+        }
+    }
+
+    fn line(&self, from: Pos2, to: Pos2, width: f32) -> Image {
+        let along = to - from;
+        let region = Rect::from_min_size(Pos2::ZERO, Vec2::splat(1.0));
+        let scale = vec2(along.length(), width);
+        self.assets.atlas.white().transformed(region, from, vec2(0.0, 0.5), scale, along.angle())
+    }
+
+    fn tiles(
+        &self,
+        position: Pos2,
+        tiles: &[Vec<char>],
+        background: bool,
+    ) -> impl Iterator<Item = Image> {
+        const BORDER: usize = 2;
+        let tilesets = match background {
+            true => &self.assets.bg_tilesets,
+            false => &self.assets.fg_tilesets,
+        };
+        let coords = autotile(tiles, tilesets);
+        let mut images = Vec::new();
+        for y in BORDER..tiles.len().saturating_sub(BORDER) {
+            for x in BORDER..tiles[y].len().saturating_sub(BORDER) {
+                let cell = vec2((x - BORDER) as f32, (y - BORDER) as f32) * TILE_PX;
+                let rect = Rect::from_min_size(position + cell, Vec2::splat(TILE_PX));
+                let image = tile_image(tiles[y][x], coords[y][x], rect, tilesets, &self.assets.atlas);
+                images.extend(image);
+            }
+        }
+        images.into_iter()
+    }
+}
+
+/// Plugins give colors the way the game does, without gamma.
+fn srgb([r, g, b, a]: [f32; 4], fallback: Color32) -> Color32 {
+    if !(r.is_finite() && g.is_finite() && b.is_finite() && a.is_finite()) {
+        return fallback;
+    }
+    let channel = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Color32::from_rgba_unmultiplied(channel(r), channel(g), channel(b), channel(a))
+}
+
+fn opaque([r, g, b]: [f32; 3]) -> Color32 {
+    srgb([r, g, b, 1.0], Color32::GRAY)
 }
 
 pub struct TileGrid {
@@ -57,15 +333,20 @@ pub struct TileGrid {
 
 impl TileGrid {
     fn parse(
-        layer: Option<&Value>,
+        level: &Value,
+        layer: TileLayer,
         bounds: Rect,
-        tilesets: Option<&Tilesets>,
-        atlas: Option<&Atlas>,
+        assets: Option<&CelesteAssets>,
     ) -> Self {
-        let offset = layer.map_or(Vec2::ZERO, |l| {
+        let (name, tilesets) = match layer {
+            TileLayer::Foreground => ("solids", assets.map(|a| &a.fg_tilesets)),
+            TileLayer::Background => ("bg", assets.map(|a| &a.bg_tilesets)),
+        };
+        let element = child(level, name);
+        let offset = element.map_or(Vec2::ZERO, |l| {
             vec2(number(l, "offsetX").unwrap_or(0.0), number(l, "offsetY").unwrap_or(0.0))
         });
-        let text = layer.and_then(|l| l["innerText"].as_str()).unwrap_or_default();
+        let text = element.and_then(|l| l["innerText"].as_str()).unwrap_or_default();
         let columns = (bounds.width() / TILE_PX).ceil() as usize;
         let rows = (bounds.height() / TILE_PX).ceil() as usize;
 
@@ -74,32 +355,29 @@ impl TileGrid {
             tiles: pad_tiles(text, columns, rows),
             images: Vec::new(),
         };
-        grid.retile(tilesets, atlas);
+        grid.images = grid.draw(tilesets, assets.map(|a| &*a.atlas));
         grid
-    }
-
-    pub fn set(
-        &mut self,
-        (x, y): (usize, usize),
-        tile: char,
-        tilesets: Option<&Tilesets>,
-        atlas: Option<&Atlas>,
-    ) {
-        self.tiles[y][x] = tile;
-        self.retile(tilesets, atlas);
     }
 
     pub fn get(&self, (x, y): (usize, usize)) -> char {
         self.tiles[y][x]
     }
 
+    pub fn size(&self) -> (usize, usize) {
+        (self.tiles.first().map_or(0, Vec::len), self.tiles.len())
+    }
+
     pub fn cell_at(&self, p: Pos2) -> Option<(usize, usize)> {
+        let (x, y) = self.unbounded_cell_at(p);
+        let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
+        let (columns, rows) = self.size();
+        (x < columns && y < rows).then_some((x, y))
+    }
+
+    /// The cell the point would be in if the grid went on forever.
+    pub fn unbounded_cell_at(&self, p: Pos2) -> (i32, i32) {
         let cell = (p - self.origin) / TILE_PX;
-        if cell.x < 0.0 || cell.y < 0.0 {
-            return None;
-        }
-        let (x, y) = (cell.x as usize, cell.y as usize);
-        (x < self.tiles.get(y)?.len()).then_some((x, y))
+        (cell.x.floor() as i32, cell.y.floor() as i32)
     }
 
     pub fn cell_rect(&self, (x, y): (usize, usize)) -> Rect {
@@ -119,24 +397,32 @@ impl TileGrid {
         })
     }
 
-    fn retile(&mut self, tilesets: Option<&Tilesets>, atlas: Option<&Atlas>) {
-        let image_of = |x: usize, y: usize, coord: Option<(u32, u32)>| {
-            let (column, row) = coord?;
-            let tileset = tilesets?.get(&self.tiles[y][x])?;
-            let sprite = atlas?.sprite(&tileset.sprite_path)?;
-            let corner = vec2(column as f32, row as f32) * TILE_PX;
-            let region = Rect::from_min_size(corner.to_pos2(), Vec2::splat(TILE_PX));
-            Some(sprite.region_image(region, self.cell_rect((x, y))))
+    fn draw(&self, tilesets: Option<&Tilesets>, atlas: Option<&Atlas>) -> Vec<Vec<Option<Image>>> {
+        let Some((tilesets, atlas)) = tilesets.zip(atlas) else {
+            return self.tiles.iter().map(|row| vec![None; row.len()]).collect();
         };
-        let coords = tilesets.map(|t| autotile(&self.tiles, t)).unwrap_or_default();
-        self.images = (0..self.tiles.len())
-            .map(|y| {
-                (0..self.tiles[y].len())
-                    .map(|x| image_of(x, y, *coords.get(y)?.get(x)?))
-                    .collect()
-            })
-            .collect();
+        let coords = autotile(&self.tiles, tilesets);
+        let image_of = |x: usize, y: usize| {
+            tile_image(self.tiles[y][x], coords[y][x], self.cell_rect((x, y)), tilesets, atlas)
+        };
+        (0..self.tiles.len())
+            .map(|y| (0..self.tiles[y].len()).map(|x| image_of(x, y)).collect())
+            .collect()
     }
+}
+
+fn tile_image(
+    tile: char,
+    coord: Option<(u32, u32)>,
+    rect: Rect,
+    tilesets: &Tilesets,
+    atlas: &Atlas,
+) -> Option<Image> {
+    let (column, row) = coord?;
+    let sprite = atlas.sprite(&tilesets.get(&tile)?.sprite_path)?;
+    let corner = vec2(column as f32, row as f32) * TILE_PX;
+    let region = Rect::from_min_size(corner.to_pos2(), Vec2::splat(TILE_PX));
+    Some(sprite.region_image(region, rect))
 }
 
 fn cell_range(min: f32, max: f32) -> Range<usize> {
@@ -154,115 +440,41 @@ fn pad_tiles(text: &str, columns: usize, rows: usize) -> Vec<Vec<char>> {
         .collect()
 }
 
-fn place_decals(level: &Value, layer: &str, origin: Pos2, atlas: Option<&Atlas>) -> Vec<Image> {
-    let Some(atlas) = atlas else { return Vec::new() };
-    children(child(level, layer))
+/// One image per decal, in the order of the map.
+fn place_decals(
+    level: &Value,
+    layer: Layer,
+    origin: Pos2,
+    assets: Option<&CelesteAssets>,
+) -> Vec<Image> {
+    let Some(atlas) = assets.map(|a| &a.atlas) else { return Vec::new() };
+    children(child(level, layer.element()))
         .iter()
-        .filter_map(|decal| {
-            let sprite = atlas.sprite(&decal_path(decal["texture"].as_str()?))?;
-            let scale = vec2(
-                number(decal, "scaleX").unwrap_or(1.0),
-                number(decal, "scaleY").unwrap_or(1.0),
-            );
-            Some(sprite.image(origin + position(decal).to_vec2(), Vec2::splat(0.5), scale))
-        })
+        .filter_map(|decal| decal_image(decal, origin, atlas))
         .collect()
 }
 
-fn decal_path(texture: &str) -> String {
+pub fn decal_image(decal: &Value, origin: Pos2, atlas: &Atlas) -> Option<Image> {
+    let path = decal_path(decal["texture"].as_str().unwrap_or_default());
+    let sprite = atlas.sprite(&path).or_else(|| atlas.sprite("@Internal@/missing_image"))?;
+    let scale =
+        vec2(number(decal, "scaleX").unwrap_or(1.0), number(decal, "scaleY").unwrap_or(1.0));
+    let rotation = number(decal, "rotation").unwrap_or(0.0).to_radians();
+    let image = sprite.centered_image(origin + position(decal), scale, rotation);
+    Some(image.tinted(decal["color"].as_str().and_then(parse_color).unwrap_or(Color32::WHITE)))
+}
+
+pub fn parse_color(hex: &str) -> Option<Color32> {
+    let hex = hex.trim_start_matches('#');
+    let channel = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
+    let alpha = channel(6).unwrap_or(255);
+    Some(Color32::from_rgba_unmultiplied(channel(0)?, channel(2)?, channel(4)?, alpha))
+}
+
+pub fn decal_path(texture: &str) -> String {
     let path = texture.replace('\\', "/");
     let path = path.strip_suffix(".png").unwrap_or(&path);
     format!("decals/{}", path.strip_prefix("decals/").unwrap_or(path))
-}
-
-fn place_entities(level: &Value, origin: Pos2, atlas: Option<&Atlas>) -> (Vec<Image>, Vec<Rect>) {
-    let mut images = Vec::new();
-    let mut markers = Vec::new();
-    for value in children(child(level, "entities")) {
-        let entity = Entity::parse(value, origin);
-        match atlas.and_then(|a| a.entity_sprite(entity.name)) {
-            Some(sprite) if !entity.is_block() => images.extend(entity.images(sprite)),
-            _ => markers.push(entity.marker()),
-        }
-    }
-    (images, markers)
-}
-
-struct Entity<'a> {
-    name: &'a str,
-    pos: Pos2,
-    origin: Vec2,
-    width: Option<f32>,
-    height: Option<f32>,
-}
-
-impl<'a> Entity<'a> {
-    fn parse(value: &'a Value, room_origin: Pos2) -> Self {
-        Self {
-            name: value["__name"].as_str().unwrap_or_default(),
-            pos: room_origin + position(value).to_vec2(),
-            origin: vec2(
-                number(value, "originX").unwrap_or(0.0),
-                number(value, "originY").unwrap_or(0.0),
-            ),
-            width: number(value, "width"),
-            height: number(value, "height"),
-        }
-    }
-
-    fn is_block(&self) -> bool {
-        self.width.is_some() && self.height.is_some()
-    }
-
-    fn marker(&self) -> Rect {
-        let size = vec2(self.width.unwrap_or(MARKER_SIZE), self.height.unwrap_or(MARKER_SIZE));
-        Rect::from_min_size(self.pos - self.origin, size)
-    }
-
-    /// Repeats the sprite along the stretched axis, like a row of spikes.
-    fn images(&self, sprite: &Sprite) -> Vec<Image> {
-        let scale = Vec2::splat(1.0);
-        let across = |origin: f32| if origin == 0.0 { 0.0 } else { 1.0 };
-        let start = self.pos - self.origin;
-
-        if let Some(width) = self.width {
-            return centers(width, sprite.frame_size.x)
-                .map(|x| {
-                    let anchor = pos2(start.x + x, self.pos.y);
-                    sprite.image(anchor, vec2(0.5, across(self.origin.y)), scale)
-                })
-                .collect();
-        }
-        if let Some(height) = self.height {
-            return centers(height, sprite.frame_size.y)
-                .map(|y| {
-                    let anchor = pos2(self.pos.x, start.y + y);
-                    sprite.image(anchor, vec2(across(self.origin.x), 0.5), scale)
-                })
-                .collect();
-        }
-        vec![sprite.image(self.pos, self.justify(), scale)]
-    }
-
-    /// Map files store the anchor in pixels of an unknown frame: 0 is a near edge,
-    /// a lone 8 the far edge of a tile, anything else the middle.
-    fn justify(&self) -> Vec2 {
-        let axis = |own: f32, other: f32| {
-            if own == 0.0 {
-                return 0.0;
-            }
-            if own == TILE_PX && other != TILE_PX {
-                return 1.0;
-            }
-            0.5
-        };
-        vec2(axis(self.origin.x, self.origin.y), axis(self.origin.y, self.origin.x))
-    }
-}
-
-fn centers(length: f32, step: f32) -> impl Iterator<Item = f32> {
-    let count = (length / step.max(1.0)).round().max(1.0);
-    (0..count as usize).map(move |i| (i as f32 + 0.5) * length / count)
 }
 
 /// Every room is named `lvl_…` in map files.
@@ -271,30 +483,13 @@ fn room_name(level: &Value) -> &str {
     name.strip_prefix("lvl_").unwrap_or(name)
 }
 
-pub fn levels(map: &Value) -> &[Value] {
-    children(child(map, "levels"))
-}
-
-pub fn child<'a>(element: &'a Value, name: &str) -> Option<&'a Value> {
-    children(Some(element)).iter().find(|c| c["__name"] == name)
-}
-
-pub fn child_mut<'a>(element: &'a mut Value, name: &str) -> Option<&'a mut Value> {
-    element["__children"].as_array_mut()?.iter_mut().find(|c| c["__name"] == name)
-}
-
-fn children(element: Option<&Value>) -> &[Value] {
-    element
-        .and_then(|e| e["__children"].as_array())
-        .map_or(&[], Vec::as_slice)
-}
-
-fn position(element: &Value) -> Pos2 {
-    pos2(number(element, "x").unwrap_or(0.0), number(element, "y").unwrap_or(0.0))
-}
-
-fn number(element: &Value, key: &str) -> Option<f32> {
-    element[key].as_f64().map(|n| n as f32)
+impl Kind {
+    pub fn layer(self) -> Layer {
+        match self {
+            Self::Entity => Layer::Entities,
+            Self::Trigger => Layer::Triggers,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -308,12 +503,13 @@ mod tests {
             "__children": [
                 { "__name": "solids", "innerText": "11\n\n01" },
                 { "__name": "entities", "__children": [
-                    { "__name": "refill", "x": 16, "y": 8, "originX": 4, "originY": 4 },
-                    { "__name": "dreamBlock", "x": 0, "y": 0, "width": 24, "height": 16 },
+                    { "__name": "refill", "x": 16, "y": 8 },
+                    { "__name": "zipMover", "x": 0, "y": 0, "width": 24, "height": 16,
+                      "__children": [{ "x": 24, "y": 0 }] },
                 ]},
             ],
         });
-        Room::parse(&level, None)
+        Room::parse(Arc::new(level), None)
     }
 
     #[test]
@@ -352,33 +548,31 @@ mod tests {
     }
 
     #[test]
-    fn entities_without_sprite_become_markers() {
-        let markers = room().markers;
-        assert_eq!(markers[0], Rect::from_min_size(pos2(92.0, -180.0), vec2(8.0, 8.0)));
-        assert_eq!(markers[1], Rect::from_min_size(pos2(80.0, -184.0), vec2(24.0, 16.0)));
+    fn the_smallest_object_under_the_cursor_wins() {
+        let room = room();
+        let refill = Part { item: ItemId { layer: Layer::Entities, index: 0 }, node: None };
+        assert_eq!(room.part_at(pos2(98.0, -174.0), &Layer::ALL, None), Some(refill));
+        let mover = ItemId { layer: Layer::Entities, index: 1 };
+        assert_eq!(room.part_at(pos2(82.0, -182.0), &Layer::ALL, None).unwrap().item, mover);
+        assert_eq!(room.part_at(pos2(82.0, -182.0), &[Layer::Triggers], None), None);
     }
 
     #[test]
-    fn entity_anchor_depends_on_origin() {
-        let justify = |x, y| {
-            let entity = json!({ "originX": x, "originY": y });
-            Entity::parse(&entity, Pos2::ZERO).justify()
-        };
-        assert_eq!(justify(0, 0), vec2(0.0, 0.0));
-        assert_eq!(justify(4, 8), vec2(0.5, 1.0));
-        assert_eq!(justify(8, 8), vec2(0.5, 0.5));
-        assert_eq!(justify(0, 4), vec2(0.0, 0.5));
-    }
-
-    #[test]
-    fn stretched_entities_repeat_their_sprite() {
-        assert_eq!(centers(24.0, 8.0).collect::<Vec<_>>(), [4.0, 12.0, 20.0]);
-        assert_eq!(centers(8.0, 32.0).collect::<Vec<_>>(), [4.0]);
+    fn nodes_can_be_grabbed_on_their_own() {
+        let parts = room().parts_in(Rect::from_min_size(pos2(106.0, -184.0), Vec2::splat(2.0)), &Layer::ALL, None);
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].node, Some(0));
     }
 
     #[test]
     fn decal_paths_are_normalized() {
         assert_eq!(decal_path("1-forsakencity\\sign.png"), "decals/1-forsakencity/sign");
         assert_eq!(decal_path("decals/generic/snow"), "decals/generic/snow");
+    }
+
+    #[test]
+    fn colors_are_read_from_hex() {
+        assert_eq!(parse_color("ff8000"), Some(Color32::from_rgb(255, 128, 0)));
+        assert_eq!(parse_color("nope"), None);
     }
 }

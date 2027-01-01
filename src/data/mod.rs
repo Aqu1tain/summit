@@ -1,3 +1,4 @@
 pub mod assets;
 pub mod celeste_atlas;
+pub mod mods;
 pub mod tile_xml;

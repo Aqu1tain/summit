@@ -4,7 +4,8 @@ Summit is a graphical editor for Celeste maps. It reads and writes the game's bi
 
 ## Features
 
-- Draws rooms with the game's own tiles, decals and entity sprites
+- Draws rooms with the game's own tiles, decals and sprites
+- Runs Lönn plugins, from the game and from installed mods
 - Places and removes foreground tiles, with autotiling
 - Lists every chapter and side of the installed game
 - Customizable key bindings
@@ -46,7 +47,8 @@ src/
 ├── app/       Editor state and camera
 ├── config/    Key bindings
 ├── data/      Celeste assets: atlas, tilesets, install folder
-├── map/       Map files, rooms and chapter list
+├── map/       Map files, history, rooms and their objects
+├── plugins/   Lönn plugin runtime
 └── ui/        Canvas, panels, dialogs, start screen and theme
 tests/         Editing sessions driven through the interface
 ```
@@ -55,7 +57,7 @@ tests/         Editing sessions driven through the interface
 
 - [Cairn](https://github.com/Aqu1tain/cairn) - Celeste Map Encoder/Decoder
 - [egui](https://github.com/emilk/egui) - Immediate mode GUI library for Rust
-- [Loenn](https://github.com/CelestialCartographers/Loenn) - Map editor made in Julia for the inspiration
+- [Lönn](https://github.com/CelestialCartographers/Loenn) - The reference map editor. Its entity, trigger and effect definitions are bundled in `assets/loenn`, under their MIT license
 
 ## License
 

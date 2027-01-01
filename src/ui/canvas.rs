@@ -1,21 +1,22 @@
+use std::time::{Duration, Instant};
+
 use eframe::egui::{
-    self, Color32, FontId, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke,
-    TextureId, Vec2,
+    self, Color32, FontId, Painter, Pos2, Rect, Response, Sense, Stroke, Vec2,
 };
 
 use crate::app::camera::Camera;
 use crate::app::{CelesteMapEditor, ViewOptions};
 use crate::config::keybindings::InputBinding;
-use crate::data::celeste_atlas::Image;
 use crate::data::tile_xml::EMPTY_TILE;
-use crate::map::room::{Room, TILE_PX};
+use crate::map::items::TileLayer;
+use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
+use crate::ui::paint::Batch;
 use crate::ui::theme::{ACCENT, CANVAS, TEXT};
 
 const ROOM_FILL: Color32 = Color32::from_rgb(30, 30, 33);
 const GRID: Color32 = Color32::from_rgb(38, 38, 41);
 const ROOM_OUTLINE: Color32 = Color32::from_rgb(86, 86, 92);
 const LABEL_PLATE: Color32 = Color32::from_rgb(27, 27, 30);
-const MARKER: Color32 = Color32::from_rgb(112, 112, 120);
 const FG_FALLBACK: Color32 = Color32::from_rgb(190, 188, 184);
 const BG_FALLBACK: Color32 = Color32::from_rgb(58, 57, 62);
 
@@ -24,6 +25,8 @@ const MIN_GRID_SPACING: f32 = 12.0;
 const LABEL_PADDING: Vec2 = Vec2::new(8.0, 4.0);
 const MIN_LABELLED_WIDTH: f32 = 64.0;
 const OVERFLOW_MARGIN: f32 = 64.0;
+/// Time spent per frame on rooms seen for the first time.
+const OBJECTS_BUDGET: Duration = Duration::from_millis(6);
 const SCROLL_PER_ZOOM: f32 = 400.0;
 
 pub fn show(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
@@ -81,7 +84,13 @@ fn paint(editor: &mut CelesteMapEditor, response: &Response) {
         editor.reveal_requested |= editor.current_room != room;
         editor.current_room = room;
     }
-    map.set_tile(editor.current_room, p, tile, editor.assets.as_ref());
+    let Some(cell) = map.rooms.get(editor.current_room).and_then(|room| room.fg.cell_at(p)) else {
+        return;
+    };
+    let (room, assets) = (editor.current_room, editor.assets.as_ref());
+    map.begin("Paint");
+    map.paint_tiles(room, TileLayer::Foreground, &[cell], tile, assets);
+    map.commit(assets);
 }
 
 fn is_held(binding: &InputBinding, response: &Response) -> bool {
@@ -114,11 +123,17 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
         draw_grid(painter, camera, viewport);
     }
 
+    let started = Instant::now();
     let mut batch = Batch::new(*camera, visible);
     for (_, room) in &rooms {
-        batch.room(room, &editor.view);
+        let ready = room.known_objects().is_some() || started.elapsed() < OBJECTS_BUDGET;
+        if !ready {
+            painter.ctx().request_repaint();
+        }
+        let objects = ready.then(|| room.objects(editor.assets.as_ref()));
+        draw_room(&mut batch, room, objects, &editor.view);
     }
-    painter.extend(batch.meshes.into_iter().map(Shape::mesh).collect());
+    batch.paint(painter);
 
     for (i, room) in &rooms {
         draw_overlay(editor, painter, room, *i == editor.current_room);
@@ -150,11 +165,8 @@ fn draw_grid(painter: &Painter, camera: &Camera, viewport: Rect) {
 fn draw_overlay(editor: &CelesteMapEditor, painter: &Painter, room: &Room, current: bool) {
     let rect = editor.camera.rect_to_screen(room.bounds);
 
-    if editor.view.entities {
-        for marker in &room.markers {
-            let marker = editor.camera.rect_to_screen(*marker);
-            painter.rect_stroke(marker, 0.0, Stroke::new(1.0, MARKER));
-        }
+    if let Some(objects) = room.known_objects().filter(|_| editor.view.triggers) {
+        draw_triggers(editor, painter, objects);
     }
     let stroke = match current {
         true => Stroke::new(2.0, ACCENT),
@@ -170,71 +182,73 @@ fn draw_overlay(editor: &CelesteMapEditor, painter: &Painter, room: &Room, curre
     }
 }
 
+/// Layers from back to front, with the depths the game gives them.
+fn draw_room(batch: &mut Batch, room: &Room, objects: Option<&Objects>, view: &ViewOptions) {
+    const BG_TILES: f32 = 10000.0;
+    const BG_DECALS: f32 = 9000.0;
+    const FG_TILES: f32 = -10000.0;
+    const FG_DECALS: f32 = -10500.0;
+
+    let mut sprites = objects.filter(|_| view.entities).map_or(&[][..], |o| &o.sprites);
+    let mut draw_behind = |batch: &mut Batch, depth: f32| {
+        let count = sprites.partition_point(|(d, _)| *d > depth);
+        batch.images(sprites[..count].iter().map(|(_, image)| image));
+        sprites = &sprites[count..];
+    };
+
+    draw_behind(batch, BG_TILES);
+    if view.bg_tiles {
+        draw_tiles(batch, &room.bg, BG_FALLBACK);
+    }
+    draw_behind(batch, BG_DECALS);
+    if view.bg_decals {
+        batch.images(&room.bg_decals);
+    }
+    draw_behind(batch, FG_TILES);
+    if view.fg_tiles {
+        draw_tiles(batch, &room.fg, FG_FALLBACK);
+    }
+    draw_behind(batch, FG_DECALS);
+    if view.fg_decals {
+        batch.images(&room.fg_decals);
+    }
+    draw_behind(batch, f32::NEG_INFINITY);
+}
+
+fn draw_tiles(batch: &mut Batch, grid: &TileGrid, fallback: Color32) {
+    for (rect, image) in grid.filled_cells(batch.visible()) {
+        match image {
+            Some(image) => batch.image(image),
+            None => batch.rect(rect, fallback),
+        }
+    }
+}
+
+fn draw_triggers(editor: &CelesteMapEditor, painter: &Painter, objects: &Objects) {
+    for trigger in &objects.triggers {
+        let rect = editor.camera.rect_to_screen(trigger.rect);
+        if !rect.intersects(painter.clip_rect()) {
+            continue;
+        }
+        painter.rect_filled(rect, 0.0, trigger.color.linear_multiply(0.18));
+        painter.rect_stroke(rect, 0.0, Stroke::new(1.0, trigger.color));
+        if rect.width() > MIN_LABELLED_WIDTH {
+            let galley = painter.layout(
+                trigger.text.clone(),
+                FontId::proportional(12.0),
+                TEXT,
+                rect.width() - LABEL_PADDING.x,
+            );
+            if galley.size().y < rect.height() {
+                painter.galley(rect.center() - galley.size() * 0.5, galley);
+            }
+        }
+    }
+}
+
 fn draw_hovered_cell(editor: &CelesteMapEditor, painter: &Painter) {
     let Some((room, cell)) = editor.hovered_cell() else { return };
     let rect = editor.camera.rect_to_screen(room.fg.cell_rect(cell));
     painter.rect_stroke(rect, 0.0, Stroke::new(1.0, Color32::WHITE));
 }
 
-/// Merges consecutive quads sharing a texture into one mesh, keeping their order.
-struct Batch {
-    camera: Camera,
-    visible: Rect,
-    meshes: Vec<Mesh>,
-}
-
-impl Batch {
-    fn new(camera: Camera, visible: Rect) -> Self {
-        Self { camera, visible, meshes: Vec::new() }
-    }
-
-    fn room(&mut self, room: &Room, view: &ViewOptions) {
-        self.tiles(room.bg.filled_cells(self.visible), BG_FALLBACK);
-        self.images(&room.bg_decals);
-        if view.entities {
-            self.images(&room.entities);
-        }
-        if view.fg_tiles {
-            self.tiles(room.fg.filled_cells(self.visible), FG_FALLBACK);
-        }
-        if view.fg_decals {
-            self.images(&room.fg_decals);
-        }
-    }
-
-    fn tiles<'a>(
-        &mut self,
-        cells: impl Iterator<Item = (Rect, Option<&'a Image>)>,
-        fallback: Color32,
-    ) {
-        for (rect, image) in cells {
-            match image {
-                Some(image) => self.image(image),
-                None => {
-                    let rect = self.camera.rect_to_screen(rect);
-                    self.mesh(TextureId::default()).add_colored_rect(rect, fallback);
-                }
-            }
-        }
-    }
-
-    fn images(&mut self, images: &[Image]) {
-        for image in images {
-            if Rect::from_two_pos(image.rect.min, image.rect.max).intersects(self.visible) {
-                self.image(image);
-            }
-        }
-    }
-
-    fn image(&mut self, image: &Image) {
-        let rect = self.camera.rect_to_screen(image.rect);
-        self.mesh(image.texture_id).add_rect_with_uv(rect, image.uv, Color32::WHITE);
-    }
-
-    fn mesh(&mut self, texture_id: TextureId) -> &mut Mesh {
-        if self.meshes.last().map(|m| m.texture_id) != Some(texture_id) {
-            self.meshes.push(Mesh::with_texture(texture_id));
-        }
-        self.meshes.last_mut().unwrap()
-    }
-}

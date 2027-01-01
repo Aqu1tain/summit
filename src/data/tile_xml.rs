@@ -27,6 +27,22 @@ enum Mask {
 }
 
 impl Tileset {
+    pub fn name(&self) -> String {
+        let name = self.sprite_path.rsplit('/').next().unwrap_or_default();
+        let mut words = String::new();
+        for c in name.trim_start_matches("bg").chars() {
+            if words.is_empty() {
+                words.extend(c.to_uppercase());
+                continue;
+            }
+            if c.is_uppercase() {
+                words.push(' ');
+            }
+            words.extend(c.to_lowercase());
+        }
+        words
+    }
+
     fn connects_to(&self, tile: char) -> bool {
         let ignored = || self.ignores.contains(&'*') || self.ignores.contains(&tile);
         tile == self.id || (tile != EMPTY_TILE && !ignored())
@@ -244,6 +260,13 @@ mod tests {
     fn unknown_and_empty_tiles_have_no_sprite() {
         assert_eq!(tile_at(&["0?"], 0, 0), None);
         assert_eq!(tile_at(&["0?"], 1, 0), None);
+    }
+
+    #[test]
+    fn names_are_readable() {
+        let named = |path: &str| Tileset { sprite_path: path.into(), ..Default::default() }.name();
+        assert_eq!(named("tilesets/woodStoneEdges"), "Wood stone edges");
+        assert_eq!(named("tilesets/bgBrickRuined"), "Brick ruined");
     }
 
     #[test]

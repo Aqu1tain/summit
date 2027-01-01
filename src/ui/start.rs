@@ -1,10 +1,11 @@
 use eframe::egui::{
-    self, vec2, Align2, Button, Color32, Mesh, Rect, Sense, Shape, TextStyle, Ui, Vec2,
+    self, vec2, Align2, Button, Rect, Sense, TextStyle, Ui, Vec2,
 };
 
 use crate::app::{Action, CelesteMapEditor};
 use crate::map::chapters::Chapter;
 use crate::ui::dialogs::{pick_celeste_dir, pick_map};
+use crate::ui::paint::paint_fitted;
 use crate::ui::theme::{primary_button, HAIRLINE, TEXT, TEXT_SECONDARY};
 
 const COLUMN_WIDTH: f32 = 440.0;
@@ -86,9 +87,6 @@ fn chapter_row(ui: &mut Ui, chapter: &Chapter) -> Option<Action> {
 
 fn strawberry(editor: &CelesteMapEditor, ui: &mut Ui) {
     let Some(sprite) = editor.assets.as_ref().and_then(|a| a.atlas.sprite(MARK)) else { return };
-    let (rect, _) = ui.allocate_exact_size(sprite.size() * MARK_SCALE, Sense::hover());
-    let image = sprite.region_image(Rect::from_min_size(Default::default(), sprite.size()), rect);
-    let mut mesh = Mesh::with_texture(image.texture_id);
-    mesh.add_rect_with_uv(image.rect, image.uv, Color32::WHITE);
-    ui.painter().add(Shape::mesh(mesh));
+    let (rect, _) = ui.allocate_exact_size(sprite.size * MARK_SCALE, Sense::hover());
+    paint_fitted(ui.painter(), &[sprite.fitted(rect)], rect);
 }
