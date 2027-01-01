@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::app::catalog::Shape;
 use crate::app::favorites::Favorite;
+use crate::app::groups;
 use crate::app::{CelesteMapEditor, Placing};
 use crate::map::document::{children, number, Document};
 use crate::map::items::{self, ItemId, Layer, Part};
@@ -73,8 +74,10 @@ impl CelesteMapEditor {
         self.current_room = self.current_room.min(room_count.saturating_sub(1));
         let room = self.selection.room;
         let mut parts = std::mem::take(&mut self.selection.parts);
+        let hidden = self.groups.hidden.clone();
+        self.chosen_rooms.retain(|room| *room < room_count);
         parts.retain(|part| {
-            let item = self.item(room, part.item);
+            let item = self.item(room, part.item).filter(|item| !hidden.contains(&groups::of(item)));
             item.is_some_and(|item| part.node.is_none_or(|n| n < children(Some(item)).len()))
         });
         self.selection.parts = parts;
@@ -187,9 +190,16 @@ impl CelesteMapEditor {
 
     /// Adds objects and selects them.
     pub fn add_objects(&mut self, label: &str, room: usize, objects: Vec<(Layer, Value)>) {
+        let group = self.groups.active;
+        let objects = objects.into_iter().map(|(layer, mut item)| {
+            if let Some(group) = group {
+                groups::put(&mut item, group);
+            }
+            (layer, item)
+        });
         let added = self.edit(label, |document| {
             let Some(level) = document.level_mut(room) else { return Vec::new() };
-            objects.into_iter().map(|(layer, item)| items::add(level, layer, item)).collect()
+            objects.map(|(layer, item)| items::add(level, layer, item)).collect()
         });
         let parts = added.unwrap_or_default().into_iter().map(|item| Part { item, node: None });
         self.selection.set(room, parts.collect());
@@ -259,24 +269,31 @@ impl CelesteMapEditor {
         self.show_room(added);
     }
 
-    /// A copy next to the original, to try something else without losing it.
-    pub fn duplicate_room(&mut self) {
-        let room = self.current_room;
+    /// Copies next to the originals, to try something else without losing them.
+    pub fn duplicate_rooms(&mut self) {
+        let rooms = self.selected_rooms();
         let added = self.edit("Duplicate room", |document| {
-            let mut copy = (**document.levels.get(room)?).clone();
-            items::shift(&mut copy, rooms::spot_beside(document, room)?);
-            Some(rooms::insert(document, copy))
+            let offset = rooms::spot_beside(document, &rooms)?;
+            let copies: Vec<Value> =
+                rooms.iter().filter_map(|&room| Some((**document.levels.get(room)?).clone())).collect();
+            Some(insert_moved(document, copies, offset))
         });
-        self.show_room(added.flatten());
+        self.show_rooms(added.flatten().unwrap_or_default());
     }
 
-    pub fn paste_room(&mut self, mut level: Value) {
+    /// Adds rooms with the top left corner of the lot under the cursor.
+    pub fn paste_rooms(&mut self, levels: Vec<Value>) {
         let Some(p) = self.pointer.or(self.last_pointer) else { return };
-        let bounds = rooms::bounds(&level);
-        let spot = rooms::snapped(Rect::from_min_size(p, bounds.size()));
-        items::shift(&mut level, spot.min - bounds.min);
-        let added = self.edit("Paste room", |document| rooms::insert(document, level));
-        self.show_room(added);
+        let Some(all) = levels.iter().map(rooms::bounds).reduce(Rect::union) else { return };
+        let spot = rooms::snapped(Rect::from_min_size(p, all.size()));
+        let added =
+            self.edit("Paste room", |document| insert_moved(document, levels, spot.min - all.min));
+        self.show_rooms(added.unwrap_or_default());
+    }
+
+    fn show_rooms(&mut self, rooms: Vec<usize>) {
+        self.show_room(rooms.first().copied());
+        self.chosen_rooms = rooms;
     }
 
     fn show_room(&mut self, room: Option<usize>) {
@@ -287,25 +304,93 @@ impl CelesteMapEditor {
         }
     }
 
-    pub fn delete_room(&mut self) {
-        let room = self.current_room;
+    pub fn delete_rooms(&mut self) {
+        let rooms = self.selected_rooms();
         self.edit("Delete room", |document| {
-            if room < document.levels.len() {
-                document.levels.remove(room);
+            for &room in rooms.iter().rev() {
+                if room < document.levels.len() {
+                    document.levels.remove(room);
+                }
             }
         });
+        self.chosen_rooms.clear();
         self.selection.clear();
         self.forget_missing();
     }
 
+    /// Rooms that changes apply to, in the order of the map, the current one included.
+    pub fn selected_rooms(&self) -> Vec<usize> {
+        let mut rooms = match self.chosen_rooms.contains(&self.current_room) {
+            true => self.chosen_rooms.clone(),
+            false => self.current_room().map(|_| self.current_room).into_iter().collect(),
+        };
+        rooms.sort_unstable();
+        rooms
+    }
+
+    /// Goes to a room, and only keeps the others when it was among them.
+    pub fn choose_room(&mut self, room: usize) {
+        if !self.chosen_rooms.contains(&room) {
+            self.chosen_rooms.clear();
+        }
+        self.go_to_room(room);
+    }
+
+    /// Adds the room to the selected ones, or takes it out.
+    pub fn toggle_room(&mut self, room: usize) {
+        let mut rooms = self.selected_rooms();
+        match rooms.iter().position(|chosen| *chosen == room).filter(|_| rooms.len() > 1) {
+            Some(at) => drop(rooms.remove(at)),
+            None if rooms.contains(&room) => {}
+            None => rooms.push(room),
+        }
+        self.go_to_room(rooms.last().copied().unwrap_or(room));
+        self.chosen_rooms = rooms;
+    }
+
+    pub fn select_rooms_in(&mut self, area: Rect, mut kept: Vec<usize>) {
+        let Some(map) = &self.map else { return };
+        let found = (0..map.rooms.len()).filter(|&room| map.rooms[room].bounds.intersects(area));
+        kept.extend(found.filter(|room| !kept.contains(room)).collect::<Vec<_>>());
+        if let Some(&last) = kept.last() {
+            self.go_to_room(last);
+        }
+        self.chosen_rooms = kept;
+    }
+
+    /// Moves the selected decals to the other side of the room's tiles.
+    pub fn swap_decals(&mut self) {
+        let other = |layer: Layer| match layer {
+            Layer::FgDecals => Some(Layer::BgDecals),
+            Layer::BgDecals => Some(Layer::FgDecals),
+            _ => None,
+        };
+        let parts: Vec<Part> =
+            self.selection.parts.iter().filter(|part| other(part.item.layer).is_some()).copied().collect();
+        if parts.is_empty() {
+            return;
+        }
+        let moved = self.edit_selection("Change decal side", |level, _| {
+            let taken: Vec<(Layer, Value)> = parts
+                .iter()
+                .filter_map(|part| Some((other(part.item.layer)?, items::item(level, part.item)?.clone())))
+                .collect();
+            items::remove(level, &parts);
+            taken.into_iter().map(|(layer, item)| items::add(level, layer, item)).collect::<Vec<_>>()
+        });
+        let parts = moved.unwrap_or_default().into_iter().map(|item| Part { item, node: None });
+        self.selection.parts = parts.collect();
+    }
+
     pub fn set_room_attribute(&mut self, key: &str, value: Value) {
-        let room = self.current_room;
+        let own = ["name", "x", "y", "width", "height"].contains(&key);
+        let rooms = if own { vec![self.current_room] } else { self.selected_rooms() };
         let label = format!("Change room {key}");
         if let Some(map) = &mut self.map {
             map.begin(&label);
             map.history.merge_with_previous();
         }
-        self.edit(&label, |document| {
+        self.edit(&label, |document| rooms.iter().for_each(|&room| {
             let Some(level) = document.level_mut(room) else { return };
             let mut bounds = rooms::bounds(level);
             let length = value.as_f64().unwrap_or_default() as f32;
@@ -324,9 +409,18 @@ impl CelesteMapEditor {
                     );
                     rooms::set_bounds(level, bounds);
                 }
-                _ => level[key] = value,
+                _ => level[key] = value.clone(),
             }
-        });
+        }));
         self.commit();
     }
+}
+
+/// Adds rooms moved by the same distance, and returns where they are in the map.
+fn insert_moved(document: &mut Document, levels: Vec<Value>, offset: Vec2) -> Vec<usize> {
+    let insert = |mut level: Value| {
+        items::shift(&mut level, offset);
+        rooms::insert(document, level)
+    };
+    levels.into_iter().map(insert).collect()
 }

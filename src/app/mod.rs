@@ -2,6 +2,7 @@ pub mod camera;
 pub mod catalog;
 pub mod clipboard;
 mod edit;
+pub mod groups;
 pub mod favorites;
 pub mod selection;
 pub mod workspace;
@@ -16,6 +17,7 @@ use serde_json::Value;
 use crate::app::camera::Camera;
 use crate::app::catalog::{Catalog, Shape};
 use crate::app::favorites::Favorites;
+use crate::app::groups::Groups;
 use crate::app::selection::Selection;
 use crate::config::keybindings::{InputBinding, KeyBindings};
 use crate::app::workspace::{Checks, Dialog, Playing, Reference, Safety};
@@ -87,6 +89,9 @@ pub struct Placing {
 pub struct CelesteMapEditor {
     pub map: Option<MapFile>,
     pub current_room: usize,
+    /// Rooms selected together, when there are several.
+    pub chosen_rooms: Vec<usize>,
+    pub groups: Groups,
     pub assets: Option<CelesteAssets>,
     pub catalog: Catalog,
     pub key_bindings: KeyBindings,
@@ -107,6 +112,7 @@ pub struct CelesteMapEditor {
     tiles: [char; 2],
     pub brush_size: i32,
     pub outline_only: bool,
+    pub regular_shape: bool,
     pub pixel_precision: bool,
     pub placing: Option<Placing>,
     pub library_layer: Layer,
@@ -133,6 +139,8 @@ impl Default for CelesteMapEditor {
         Self {
             map: None,
             current_room: 0,
+            chosen_rooms: Vec::new(),
+            groups: Groups::default(),
             assets: None,
             catalog: Catalog::default(),
             key_bindings: KeyBindings::default(),
@@ -151,6 +159,7 @@ impl Default for CelesteMapEditor {
             tiles: ['3', '1'],
             brush_size: 1,
             outline_only: false,
+            regular_shape: false,
             pixel_precision: false,
             placing: None,
             library_layer: Layer::Entities,
@@ -332,6 +341,8 @@ impl CelesteMapEditor {
 
     pub fn show_map(&mut self, map: MapFile) {
         self.current_room = map.first_room();
+        self.chosen_rooms.clear();
+        self.groups.leave_map();
         self.map = Some(map);
         self.reference = None;
         self.style = None;

@@ -3,6 +3,7 @@ pub mod canvas;
 pub mod decor;
 pub mod dialogs;
 pub mod form;
+pub mod icons;
 pub mod library;
 pub mod menus;
 pub mod overlays;

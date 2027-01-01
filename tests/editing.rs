@@ -136,6 +136,9 @@ impl Session {
     }
 }
 
+const COMMAND: Modifiers =
+    Modifiers { command: true, alt: false, ctrl: false, shift: false, mac_cmd: false };
+
 impl Drop for Session {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
@@ -304,4 +307,70 @@ fn nodes_are_selected_on_their_own() {
     let mut session = Session::start("nodes");
     session.click(session.at(204.0, 84.0));
     assert_eq!(session.editor.selection.parts, [Part { item: ZIP, node: Some(0) }]);
+}
+
+#[test]
+fn groups_can_be_hidden_and_selected() {
+    let mut session = Session::with_tool("groups", Tool::Select);
+    session.editor.selection.set(0, vec![Part { item: REFILL, node: None }]);
+    session.press(Key::G, COMMAND);
+    assert_eq!(session.item(REFILL)["_editorLayer"], 1);
+
+    session.editor.show_group(1, false);
+    assert!(session.editor.selection.is_empty());
+    session.click(session.at(40.0, 40.0));
+    assert!(session.editor.selection.is_empty(), "hidden objects cannot be clicked");
+
+    session.editor.select_group(1);
+    assert_eq!(session.editor.selection.parts, [Part { item: REFILL, node: None }]);
+    session.press(Key::G, Modifiers { shift: true, ..COMMAND });
+    assert!(session.item(REFILL)["_editorLayer"].is_null());
+    assert!(session.item(ZIP)["_editorLayer"].is_null());
+}
+
+#[test]
+fn new_objects_join_the_active_group() {
+    let mut session = Session::with_tool("active-group", Tool::Place);
+    session.editor.groups.active = Some(4);
+    session.editor.placing = Some(Placing {
+        name: "Spring".into(),
+        layer: Layer::Entities,
+        shape: Shape::Point,
+        nodes: 0,
+        item: json!({ "__name": "spring" }),
+    });
+    session.click(session.at(120.0, 40.0));
+    assert_eq!(session.item(ItemId { index: 2, ..REFILL })["_editorLayer"], 4);
+}
+
+#[test]
+fn several_rooms_move_and_go_together() {
+    let mut session = Session::with_tool("rooms", Tool::Rooms);
+    session.editor.add_room(Rect::from_min_size(ORIGIN + vec2(320.0, 0.0), vec2(320.0, 184.0)));
+    session.editor.toggle_room(0);
+    assert_eq!(session.editor.selected_rooms().len(), 2);
+
+    session.drag((40.0, 120.0), (40.0, 160.0));
+    let bounds = |session: &Session, room: usize| session.editor.map.as_ref().unwrap().rooms[room].bounds.min;
+    assert_eq!(bounds(&session, 0), ORIGIN + vec2(0.0, 40.0));
+    assert_eq!(bounds(&session, 1), ORIGIN + vec2(320.0, 40.0));
+
+    session.press(Key::D, COMMAND);
+    assert_eq!(session.room_count(), 4);
+    assert_eq!(bounds(&session, 3) - bounds(&session, 2), bounds(&session, 1) - bounds(&session, 0));
+    session.press(Key::Delete, Modifiers::default());
+    assert_eq!(session.room_count(), 2);
+    session.undo();
+    assert_eq!(session.room_count(), 4);
+}
+
+#[test]
+fn ellipses_leave_the_corners_empty() {
+    let mut session = Session::with_tool("ellipse", Tool::Ellipse);
+    session.drag((84.0, 84.0), (140.0, 140.0));
+    let air = summit::data::tile_xml::EMPTY_TILE;
+    assert_eq!(session.tile(10, 10), air);
+    assert_ne!(session.tile(13, 10), air);
+    assert_ne!(session.tile(14, 14), air);
+    assert_eq!(session.tile(17, 17), air);
 }

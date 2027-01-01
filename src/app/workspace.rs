@@ -9,6 +9,7 @@ use eframe::egui::{self, Rect};
 use serde_json::{json, Value};
 
 use crate::app::camera::Camera;
+use crate::app::groups::Groups;
 use crate::app::clipboard::placed_at;
 use crate::app::{Action, CelesteMapEditor};
 use crate::data::assets::CelesteAssets;
@@ -165,6 +166,7 @@ impl CelesteMapEditor {
         self.dialog = backups.unsaved().map(Dialog::Recover);
         self.safety.backups = Some(backups);
         self.prefabs = prefabs::load_all(&folder.join("prefabs"));
+        self.groups = Groups::load(folder.join("groups.json"));
         self.playing.folder = Some(folder);
     }
 

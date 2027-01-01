@@ -84,7 +84,7 @@ fn a_reference_can_be_copied_from_but_not_changed() {
     editor.open_reference(&other);
     assert!(editor.read_only());
     assert_eq!(editor.map.as_ref().unwrap().rooms.len(), 2);
-    editor.delete_room();
+    editor.delete_rooms();
     assert_eq!(editor.map.as_ref().unwrap().rooms.len(), 2, "references are left alone");
 
     editor.restore_room();
@@ -101,7 +101,7 @@ fn a_deleted_room_comes_back_from_an_earlier_version() {
     let path = folder.map("map", &two_rooms());
     let mut editor = editor_with(&path);
     editor.current_room = 1;
-    editor.delete_room();
+    editor.delete_rooms();
     assert_eq!(editor.map.as_ref().unwrap().rooms.len(), 1);
 
     editor.open_reference(&path);
@@ -120,7 +120,7 @@ fn work_lost_in_a_crash_is_offered_again() {
 
     let mut editor = editor_with(&path);
     editor.use_folder(Some(config.clone()));
-    editor.delete_room();
+    editor.delete_rooms();
     editor.keep_up(&Default::default());
     drop(editor);
 

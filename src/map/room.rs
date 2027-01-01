@@ -1,16 +1,18 @@
 use std::cell::OnceCell;
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::Arc;
 
 use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, Vec2};
 use serde_json::Value;
 
+use crate::app::groups;
 use crate::data::assets::CelesteAssets;
 use crate::data::animations::Loops;
 use crate::data::celeste_atlas::{without_number, Animated, Atlas, Image, Sprite};
 use crate::data::tile_xml::{autotile, standing_sprites, variant, Tilesets, EMPTY_TILE};
 use crate::map::document::{child, children, number};
-use crate::map::items::{position, ItemId, Layer, Part, TileLayer};
+use crate::map::items::{item, position, ItemId, Layer, Part, TileLayer};
 use crate::plugins::{Drawn, Kind, PluginRoom, Plugins, Shape};
 
 pub const TILE_PX: f32 = 8.0;
@@ -131,17 +133,23 @@ impl Room {
         self.objects.get_or_init(|| Objects::describe(self, assets))
     }
 
+    /// Whether an object is in none of the hidden groups.
+    pub fn shows(&self, id: ItemId, hidden: &BTreeSet<i64>) -> bool {
+        hidden.is_empty() || item(&self.level, id).is_none_or(|item| !hidden.contains(&groups::of(item)))
+    }
+
     /// Topmost part under the point, smaller ones first so that nothing stays out of reach.
     pub fn part_at(
         &self,
         p: Pos2,
         layers: &[Layer],
+        hidden: &BTreeSet<i64>,
         assets: Option<&CelesteAssets>,
     ) -> Option<Part> {
         self.objects(assets)
             .items
             .iter()
-            .filter(|item| layers.contains(&item.id.layer))
+            .filter(|item| layers.contains(&item.id.layer) && self.shows(item.id, hidden))
             .flat_map(Item::parts)
             .filter(|(_, rect)| rect.contains(p))
             .min_by(|(_, a), (_, b)| a.area().total_cmp(&b.area()))
@@ -152,12 +160,13 @@ impl Room {
         &self,
         area: Rect,
         layers: &[Layer],
+        hidden: &BTreeSet<i64>,
         assets: Option<&CelesteAssets>,
     ) -> Vec<Part> {
         self.objects(assets)
             .items
             .iter()
-            .filter(|item| layers.contains(&item.id.layer))
+            .filter(|item| layers.contains(&item.id.layer) && self.shows(item.id, hidden))
             .flat_map(Item::parts)
             .filter(|(_, rect)| rect.intersects(area))
             .map(|(part, _)| part)
@@ -685,15 +694,15 @@ mod tests {
     fn the_smallest_object_under_the_cursor_wins() {
         let room = room();
         let refill = Part { item: ItemId { layer: Layer::Entities, index: 0 }, node: None };
-        assert_eq!(room.part_at(pos2(98.0, -174.0), &Layer::ALL, None), Some(refill));
+        assert_eq!(room.part_at(pos2(98.0, -174.0), &Layer::ALL, &BTreeSet::new(), None), Some(refill));
         let mover = ItemId { layer: Layer::Entities, index: 1 };
-        assert_eq!(room.part_at(pos2(82.0, -182.0), &Layer::ALL, None).unwrap().item, mover);
-        assert_eq!(room.part_at(pos2(82.0, -182.0), &[Layer::Triggers], None), None);
+        assert_eq!(room.part_at(pos2(82.0, -182.0), &Layer::ALL, &BTreeSet::new(), None).unwrap().item, mover);
+        assert_eq!(room.part_at(pos2(82.0, -182.0), &[Layer::Triggers], &BTreeSet::new(), None), None);
     }
 
     #[test]
     fn nodes_can_be_grabbed_on_their_own() {
-        let parts = room().parts_in(Rect::from_min_size(pos2(106.0, -184.0), Vec2::splat(2.0)), &Layer::ALL, None);
+        let parts = room().parts_in(Rect::from_min_size(pos2(106.0, -184.0), Vec2::splat(2.0)), &Layer::ALL, &BTreeSet::new(), None);
         assert_eq!(parts.len(), 1);
         assert_eq!(parts[0].node, Some(0));
     }

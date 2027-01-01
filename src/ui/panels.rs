@@ -59,6 +59,7 @@ fn open_map_title(editor: &mut CelesteMapEditor, ui: &mut Ui) {
 pub fn room_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let Some(map) = &editor.map else { return };
     let reveal = std::mem::take(&mut editor.reveal_requested);
+    let selected = editor.selected_rooms();
     let frame = egui::Frame::none().fill(PANEL);
 
     let chosen = egui::SidePanel::left("rooms")
@@ -81,9 +82,10 @@ pub fn room_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                     let mut chosen = None;
                     for i in map.rooms_by_name() {
                         let current = i == editor.current_room;
-                        let row = room_row(ui, &map.rooms[i].name, current);
+                        let row = room_row(ui, &map.rooms[i].name, selected.contains(&i));
                         if row.clicked() {
-                            chosen = Some(i);
+                            let held = ui.input().modifiers;
+                            chosen = Some((i, held.shift || held.command));
                         }
                         if current && reveal {
                             row.scroll_to_me(None);
@@ -95,11 +97,15 @@ pub fn room_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         })
         .inner;
 
-    if let Some(room) = chosen {
-        editor.selection.clear();
-        editor.current_room = room;
-        editor.focus_requested = true;
+    let Some((room, several)) = chosen else { return };
+    if several {
+        editor.toggle_room(room);
+        return;
     }
+    editor.selection.clear();
+    editor.chosen_rooms.clear();
+    editor.current_room = room;
+    editor.focus_requested = true;
 }
 
 fn room_row(ui: &mut Ui, name: &str, current: bool) -> Response {

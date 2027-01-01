@@ -105,16 +105,23 @@ pub fn set_bounds(level: &mut Value, new: Rect) {
     }
 }
 
-/// Free space right of the room, at the same height.
-pub fn spot_beside(document: &Document, room: usize) -> Option<Vec2> {
-    let source = bounds(document.levels.get(room)?);
-    let mut spot = source.translate(Vec2::new(source.width(), 0.0));
-    while let Some(blocker) =
-        document.levels.iter().map(|l| bounds(l)).find(|b| overlap(*b, spot))
-    {
-        spot = spot.translate(Vec2::new(blocker.max.x - spot.min.x, 0.0));
+/// How far to the right rooms find free space, at the same height.
+pub fn spot_beside(document: &Document, rooms: &[usize]) -> Option<Vec2> {
+    let sources: Vec<Rect> =
+        rooms.iter().filter_map(|&room| Some(bounds(document.levels.get(room)?))).collect();
+    let all = sources.iter().copied().reduce(Rect::union)?;
+    let others: Vec<Rect> = document.levels.iter().map(|level| bounds(level)).collect();
+    let mut offset = all.width();
+    loop {
+        let blocked = sources.iter().find_map(|source| {
+            let spot = source.translate(Vec2::new(offset, 0.0));
+            others.iter().find(|other| overlap(**other, spot)).map(|other| other.max.x - spot.min.x)
+        });
+        match blocked {
+            Some(further) => offset += further,
+            None => return Some(Vec2::new(offset, 0.0)),
+        }
     }
-    Some(spot.min - source.min)
 }
 
 pub fn overlap(a: Rect, b: Rect) -> bool {
@@ -162,7 +169,7 @@ mod tests {
         let mut document = document();
         let right = Rect::from_min_size(pos2(320.0, 0.0), vec2(400.0, 184.0));
         add(&mut document, "a-02", right);
-        assert_eq!(spot_beside(&document, 0), Some(vec2(720.0, 0.0)));
+        assert_eq!(spot_beside(&document, &[0]), Some(vec2(720.0, 0.0)));
     }
 
     #[test]

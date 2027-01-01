@@ -1,23 +1,23 @@
 use eframe::egui::style::Margin;
 use eframe::egui::{
-    self, vec2, Align2, Area, Color32, FontId, Frame, Id, Mesh, Order, Painter, Pos2, Rect, Response,
-    RichText, Rounding, Sense, Shape, SidePanel, Stroke, Ui, Vec2,
+    self, vec2, Align2, Area, Color32, FontId, Frame, Id, Order, Pos2, Response, RichText, Rounding,
+    Sense, SidePanel, Stroke, Ui, Vec2,
 };
 
 use crate::app::CelesteMapEditor;
 use crate::ui::theme::{
     HAIRLINE, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY,
 };
+use crate::ui::icons::{self, Icon};
 use crate::ui::tools::Tool;
 
 const WIDTH: f32 = 52.0;
 const BUTTON: f32 = 40.0;
 const GROUP_GAP: f32 = 17.0;
-const PIXEL: f32 = 2.0;
 
 const GROUPS: [&[Tool]; 3] = [
     &[Tool::Select, Tool::Place],
-    &[Tool::Brush, Tool::Rectangle, Tool::Line, Tool::Fill],
+    &[Tool::Brush, Tool::Rectangle, Tool::Ellipse, Tool::Line, Tool::Fill],
     &[Tool::Rooms, Tool::Decor],
 ];
 
@@ -61,7 +61,7 @@ fn tool_button(ui: &mut Ui, tool: Tool, active: bool) -> Response {
         (false, false) => (Color32::TRANSPARENT, TEXT_SECONDARY),
     };
     ui.painter().rect_filled(rect, Rounding::same(8.0), fill);
-    paint_icon(ui.painter(), icon(tool), rect.center(), color);
+    icons::paint(ui.painter(), icon(tool), rect.center(), color);
     if pointed {
         describe(ui.ctx(), tool, rect.right_center() + vec2(12.0, 0.0));
     }
@@ -95,26 +95,6 @@ fn keycap(ui: &mut Ui, key: &str) {
     ui.painter().rect(rect, Rounding::same(4.0), RAISED, Stroke::new(1.0, HOVERED));
     let font = FontId::monospace(12.0);
     ui.painter().text(rect.center(), Align2::CENTER_CENTER, key, font, TEXT_SECONDARY);
-}
-
-type Icon = [&'static str; 12];
-
-/// `#` is the line of the drawing, `o` a softer tone.
-fn paint_icon(painter: &Painter, icon: Icon, center: Pos2, color: Color32) {
-    let corner = (center - Vec2::splat(icon.len() as f32 * PIXEL / 2.0)).round();
-    let mut mesh = Mesh::default();
-    for (y, row) in icon.iter().enumerate() {
-        for (x, pixel) in row.chars().enumerate() {
-            let color = match pixel {
-                '#' => color,
-                'o' => color.linear_multiply(0.45),
-                _ => continue,
-            };
-            let at = corner + vec2(x as f32, y as f32) * PIXEL;
-            mesh.add_colored_rect(Rect::from_min_size(at, Vec2::splat(PIXEL)), color);
-        }
-    }
-    painter.add(Shape::mesh(mesh));
 }
 
 fn icon(tool: Tool) -> Icon {
@@ -173,6 +153,20 @@ fn icon(tool: Tool) -> Icon {
             "#oooooooooo#",
             "#oooooooooo#",
             "############",
+            "............",
+        ],
+        Tool::Ellipse => [
+            "............",
+            "....####....",
+            "..##oooo##..",
+            ".#oooooooo#.",
+            ".#oooooooo#.",
+            "#oooooooooo#",
+            "#oooooooooo#",
+            ".#oooooooo#.",
+            ".#oooooooo#.",
+            "..##oooo##..",
+            "....####....",
             "............",
         ],
         Tool::Line => [

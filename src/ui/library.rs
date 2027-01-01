@@ -7,13 +7,14 @@ use eframe::egui::{
 use serde_json::{json, Value};
 
 use crate::app::favorites::SLOTS;
+use crate::app::groups;
 use crate::app::CelesteMapEditor;
 use crate::data::tile_xml::Tileset;
 use crate::map::items::{Layer, TileLayer};
 use crate::map::room::TILE_PX;
 use crate::plugins::Field;
 use crate::app::workspace::Dialog;
-use crate::ui::{decor, form};
+use crate::ui::{decor, form, icons};
 use crate::ui::paint::paint_fitted;
 use crate::ui::theme::{bar_frame, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::tools::{self, Tool};
@@ -294,6 +295,8 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let (layer, mut item) = (first_id.layer, first.clone());
     let name = editor.catalog.name_of(layer, &item);
 
+    let grouped = selected.iter().any(|(_, item)| groups::of(item) != 0);
+    let has_decals = selected.iter().any(|(id, _)| id.layer.kind().is_none());
     let prefab = editor.selected_prefab();
     title(ui, &if alike { name } else { format!("{count} objects") });
     if alike && count > 1 {
@@ -308,8 +311,19 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
             ("Flip", "Shift H"),
             ("Delete", "Delete"),
             ("All alike", "Selects every object of this kind in the room"),
+            ("Group", "Cmd G"),
+            ("Ungroup", "Shift Cmd G"),
+            ("Other side", "F, in front of the tiles or behind"),
             ("Save prefab", "Keeps these objects to use them again"),
         ] {
+            let fits = match label {
+                "Ungroup" => grouped,
+                "Other side" => has_decals,
+                _ => true,
+            };
+            if !fits {
+                continue;
+            }
             if ui.button(label).on_hover_text(hint).clicked() {
                 action = Some(label);
             }
@@ -347,6 +361,9 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         Some("Rotate") => tools::transform(editor, "rotate", 1.0),
         Some("Flip") => tools::transform(editor, "flip", 0.0),
         Some("All alike") => drop(editor.select_similar()),
+        Some("Group") => editor.group_selection(),
+        Some("Ungroup") => editor.ungroup_selection(),
+        Some("Other side") => editor.swap_decals(),
         Some("Save prefab") => editor.dialog = Some(Dialog::SavePrefab(String::new())),
         Some("Update copies") => editor.update_prefab(),
         Some(_) => tools::delete_selection(editor),
@@ -375,6 +392,7 @@ fn nothing_selected(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     }
     ui.add_space(12.0);
     ui.label("Click an object to change it, or drag around several");
+    group_list(editor, ui);
     if editor.prefabs.is_empty() {
         return;
     }
@@ -388,12 +406,61 @@ fn nothing_selected(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     }
 }
 
+/// Groups of the map: an eye to hide them, a name to change, and a click to select.
+fn group_list(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let groups = editor.groups_of_map();
+    if groups.is_empty() {
+        return;
+    }
+    ui.add_space(16.0);
+    title(ui, "Groups");
+    for (group, count) in groups {
+        let active = editor.groups.active == Some(group);
+        let shown = !editor.groups.hidden.contains(&group);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let (rect, eye) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+            let color = if eye.hovered() || !shown { TEXT } else { TEXT_MUTED };
+            let icon = if shown { icons::SHOWN } else { icons::HIDDEN };
+            icons::paint_scaled(ui.painter(), icon, rect.center(), color, 1.5);
+            if eye.on_hover_text(if shown { "Hide" } else { "Show" }).clicked() {
+                editor.show_group(group, !shown);
+            }
+            group_name(editor, ui, group);
+            if ui.button(count.to_string()).on_hover_text("Selects the group").clicked() {
+                editor.select_group(group);
+            }
+            let pin = ui.selectable_label(active, "Add here");
+            if pin.on_hover_text("New objects go in this group").clicked() {
+                editor.groups.active = if active { None } else { Some(group) };
+            }
+        });
+    }
+}
+
+fn group_name(editor: &mut CelesteMapEditor, ui: &mut Ui, group: i64) {
+    let id = ui.id().with(("group", group));
+    let known = editor.group_name(group);
+    let mut name = ui.data().get_temp::<String>(id).unwrap_or_else(|| known.clone());
+    let field = ui.add(TextEdit::singleline(&mut name).desired_width(112.0));
+    if field.changed() {
+        ui.data().insert_temp(id, name.clone());
+    }
+    if field.lost_focus() {
+        ui.data().remove::<String>(id);
+        if name != known {
+            editor.name_group(group, &name);
+        }
+    }
+}
+
 fn room_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let Some(room) = editor.current_room() else {
         ui.label("Drag on the canvas to draw a room");
         return;
     };
-    title(ui, &format!("Room {}", room.name));
+    let count = editor.selected_rooms().len();
+    title(ui, &if count > 1 { format!("{count} rooms") } else { format!("Room {}", room.name) });
     let level = room.level.clone();
     let mut action = None;
     ui.horizontal(|ui| {
@@ -405,7 +472,13 @@ fn room_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     });
     ui.add_space(8.0);
 
-    let fields = room_fields();
+    let mut fields = room_fields();
+    if count > 1 {
+        let own = ["name", "x", "y", "width", "height"];
+        fields.retain(|field| !own.contains(&field.key.as_str()));
+        ui.label("Changes apply to every selected room");
+        ui.add_space(4.0);
+    }
     let item = with_room_defaults(&level);
     let change = egui::ScrollArea::vertical()
         .auto_shrink([false; 2])
@@ -419,9 +492,9 @@ fn room_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         editor.set_room_attribute(&key, value);
     }
     match action {
-        Some("Duplicate") => editor.duplicate_room(),
+        Some("Duplicate") => editor.duplicate_rooms(),
         Some("Copy") => tools::copy(editor, ui.ctx()),
-        Some(_) => editor.delete_room(),
+        Some(_) => editor.delete_rooms(),
         None => {}
     }
 }

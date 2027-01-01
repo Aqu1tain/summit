@@ -135,7 +135,10 @@ fn commands(editor: &CelesteMapEditor) -> Vec<Entry> {
         });
         add("Undo", "Cmd Z", CelesteMapEditor::undo);
         add("Redo", "Shift Cmd Z", CelesteMapEditor::redo);
-        add("Duplicate room", "", CelesteMapEditor::duplicate_room);
+        add("Duplicate room", "", CelesteMapEditor::duplicate_rooms);
+        add("Group", "Cmd G", CelesteMapEditor::group_selection);
+        add("Ungroup", "Shift Cmd G", CelesteMapEditor::ungroup_selection);
+        add("Change decal side", "F", CelesteMapEditor::swap_decals);
         add("Map settings", "", |e| e.dialog = Some(Dialog::MapSettings));
         add("Earlier versions", "", |e| e.dialog = Some(Dialog::Versions));
         add("Problems", "", |e| e.checks.open = true);

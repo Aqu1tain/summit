@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
@@ -139,7 +140,7 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
         let objects = ready.then(|| room.objects(editor.assets.as_ref()));
         let sliding = moving.filter(|_| *i == editor.selection.room);
         let time = player_view.then_some(time);
-        let slide = Slide { selection: &editor.selection, offset: sliding, time };
+        let slide = Slide { selection: &editor.selection, offset: sliding, time, hidden: &editor.groups.hidden };
         draw_room(&mut batch, room, objects, &editor.view, &slide);
     }
     batch.paint(painter);
@@ -148,8 +149,9 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
         overlays::decor(editor, painter, Side::Foreground, time);
         overlays::outside_frame(editor, painter);
     }
+    let chosen = editor.selected_rooms();
     for (i, room) in &rooms {
-        draw_overlay(editor, painter, room, *i == editor.current_room);
+        draw_overlay(editor, painter, room, chosen.contains(i));
         if editor.view.hitboxes {
             overlays::hitboxes(editor, painter, room);
         }
@@ -195,7 +197,7 @@ fn draw_overlay(editor: &CelesteMapEditor, painter: &Painter, room: &Room, curre
     let rect = editor.camera.rect_to_screen(room.bounds);
 
     if let Some(objects) = room.known_objects().filter(|_| editor.view.triggers && !editor.view.player) {
-        draw_triggers(editor, painter, objects);
+        draw_triggers(editor, painter, room, objects);
     }
     let stroke = match current {
         true => Stroke::new(2.0, ACCENT),
@@ -217,6 +219,7 @@ struct Slide<'a> {
     offset: Option<Vec2>,
     /// Seconds passed, when what the game animates should move.
     time: Option<f32>,
+    hidden: &'a BTreeSet<i64>,
 }
 
 impl Slide<'_> {
@@ -226,6 +229,11 @@ impl Slide<'_> {
             Some(offset) => image.translated(offset),
             None => *image,
         }
+    }
+
+    /// Whether every object shows its usual image where the map has it.
+    fn is_plain(&self) -> bool {
+        self.offset.is_none() && self.time.is_none() && self.hidden.is_empty()
     }
 
     /// The image an object shows now, or its usual one when nothing moves.
@@ -239,15 +247,19 @@ impl Slide<'_> {
     fn decals(
         &self,
         batch: &mut Batch,
+        room: &Room,
         images: &[Image],
         moving: Option<&[Option<Animated>]>,
         layer: Layer,
     ) {
-        if self.offset.is_none() && self.time.is_none() {
+        if self.is_plain() {
             batch.images(images);
             return;
         }
         for (index, image) in images.iter().enumerate() {
+            if !room.shows(ItemId { layer, index }, self.hidden) {
+                continue;
+            }
             let animated = moving.and_then(|moving| moving.get(index)?.as_ref());
             batch.images([&self.apply(&self.now(image, animated), layer, index)]);
         }
@@ -270,10 +282,14 @@ fn draw_room(
     let mut sprites = objects.filter(|_| view.entities).map_or(&[][..], |o| &o.sprites);
     let mut draw_behind = |batch: &mut Batch, depth: f32| {
         let count = sprites.partition_point(|sprite| sprite.depth > depth);
-        match slide.offset.is_none() && slide.time.is_none() {
+        match slide.is_plain() {
             true => batch.images(sprites[..count].iter().map(|sprite| &sprite.image)),
             false => {
                 for sprite in &sprites[..count] {
+                    let id = ItemId { layer: Layer::Entities, index: sprite.entity };
+                    if !room.shows(id, slide.hidden) {
+                        continue;
+                    }
                     let image = slide.now(&sprite.image, sprite.animated.as_ref());
                     batch.images([&slide.apply(&image, Layer::Entities, sprite.entity)]);
                 }
@@ -289,7 +305,7 @@ fn draw_room(
     draw_behind(batch, BG_DECALS);
     if view.bg_decals {
         let moving = objects.map(|o| &o.moving_bg_decals[..]);
-        slide.decals(batch, &room.bg_decals, moving, Layer::BgDecals);
+        slide.decals(batch, room, &room.bg_decals, moving, Layer::BgDecals);
     }
     draw_behind(batch, FG_TILES);
     if view.fg_tiles {
@@ -298,7 +314,7 @@ fn draw_room(
     draw_behind(batch, FG_DECALS);
     if view.fg_decals {
         let moving = objects.map(|o| &o.moving_fg_decals[..]);
-        slide.decals(batch, &room.fg_decals, moving, Layer::FgDecals);
+        slide.decals(batch, room, &room.fg_decals, moving, Layer::FgDecals);
     }
     draw_behind(batch, f32::NEG_INFINITY);
 }
@@ -313,8 +329,12 @@ fn draw_tiles(batch: &mut Batch, grid: &TileGrid, fallback: Color32, time: Optio
     batch.images(grid.standing.iter().map(|standing| standing.at(time.unwrap_or_default())));
 }
 
-fn draw_triggers(editor: &CelesteMapEditor, painter: &Painter, objects: &Objects) {
-    for trigger in &objects.triggers {
+fn draw_triggers(editor: &CelesteMapEditor, painter: &Painter, room: &Room, objects: &Objects) {
+    let hidden = &editor.groups.hidden;
+    for (index, trigger) in objects.triggers.iter().enumerate() {
+        if !room.shows(ItemId { layer: Layer::Triggers, index }, hidden) {
+            continue;
+        }
         let rect = editor.camera.rect_to_screen(trigger.rect);
         if !rect.intersects(painter.clip_rect()) {
             continue;
@@ -390,7 +410,9 @@ fn draw_handles(editor: &CelesteMapEditor, painter: &Painter, part: Part, rect: 
 /// What the tool is about to do, or is doing.
 fn draw_gesture(editor: &CelesteMapEditor, painter: &Painter) {
     match &editor.gesture {
-        Some(Gesture::Lasso { from, .. }) => draw_area(editor, painter, *from),
+        Some(Gesture::Lasso { from, .. } | Gesture::LassoRooms { from, .. }) => {
+            draw_area(editor, painter, *from);
+        }
         Some(Gesture::NewRoom { from }) => {
             if let Some(p) = editor.pointer {
                 let rect = rooms::snapped(Rect::from_two_pos(*from, p));

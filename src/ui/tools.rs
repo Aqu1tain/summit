@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 
 use crate::app::catalog::Shape;
 use crate::app::clipboard::{placed_at, Clipping};
+use crate::app::groups;
 use crate::app::workspace::{Dialog, PlayFrom};
 use crate::app::CelesteMapEditor;
 use crate::config::keybindings::InputBinding;
@@ -20,6 +21,7 @@ pub enum Tool {
     Select,
     Brush,
     Rectangle,
+    Ellipse,
     Line,
     Fill,
     Place,
@@ -28,10 +30,11 @@ pub enum Tool {
 }
 
 impl Tool {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Select,
         Self::Brush,
         Self::Rectangle,
+        Self::Ellipse,
         Self::Line,
         Self::Fill,
         Self::Place,
@@ -44,6 +47,7 @@ impl Tool {
             Self::Select => "Select",
             Self::Brush => "Brush",
             Self::Rectangle => "Rectangle",
+            Self::Ellipse => "Ellipse",
             Self::Line => "Line",
             Self::Fill => "Fill",
             Self::Place => "Place",
@@ -57,6 +61,7 @@ impl Tool {
             Self::Select => Key::V,
             Self::Brush => Key::B,
             Self::Rectangle => Key::U,
+            Self::Ellipse => Key::O,
             Self::Line => Key::L,
             Self::Fill => Key::G,
             Self::Place => Key::P,
@@ -66,18 +71,22 @@ impl Tool {
     }
 
     pub fn paints_tiles(self) -> bool {
-        matches!(self, Self::Brush | Self::Rectangle | Self::Line | Self::Fill)
+        matches!(
+            self,
+            Self::Brush | Self::Rectangle | Self::Ellipse | Self::Line | Self::Fill
+        )
     }
 
     pub fn hint(self) -> &'static str {
         match self {
             Self::Select => "Drag to move, Alt to copy, Cmd for pixels, N adds a node, R rotates",
             Self::Brush => "Hold to paint, right click erases, I picks a tile, [ and ] change size",
-            Self::Rectangle => "Drag to fill, right click erases, Shift draws the outline",
+            Self::Rectangle => "Drag to fill, right click erases, Shift draws the outline, Alt makes a square",
+            Self::Ellipse => "Drag to fill, right click erases, Shift draws the outline, Alt makes a circle",
             Self::Line => "Drag to draw, right click erases",
             Self::Fill => "Click an area, right click empties it",
             Self::Place => "Click to place, drag to size, right click edits an object",
-            Self::Rooms => "Drag a room or its edges, drag on empty space for a new one",
+            Self::Rooms => "Drag a room or its edges, drag on empty space for a new one, Shift selects several",
             Self::Decor => "Move the mouse to see the decor as the game frames it",
         }
     }
@@ -97,6 +106,7 @@ pub enum Gesture {
     MoveRoom { from: Pos2, applied: Vec2 },
     ResizeRoom { from: Pos2, edges: [i8; 2], original: Rect },
     NewRoom { from: Pos2 },
+    LassoRooms { from: Pos2, kept: Vec<usize> },
     Ignored,
 }
 
@@ -164,7 +174,7 @@ fn start(editor: &mut CelesteMapEditor, response: &Response, erase: bool) {
         Tool::Select => start_select(editor, response, p, erase),
         Tool::Place if erase => start_select(editor, response, p, true),
         Tool::Place => start_place(editor, response, p),
-        Tool::Rooms => start_rooms(editor, p, erase),
+        Tool::Rooms => start_rooms(editor, p, erase, modifiers(response).shift),
         Tool::Fill => fill(editor, p, erase),
         Tool::Decor => Gesture::Ignored,
         _ => start_tiles(editor, p, erase),
@@ -227,7 +237,7 @@ fn start_select(
     let room = target_room(editor, p);
     let assets = editor.assets.as_ref();
     let part = room.zip(editor.map.as_ref()).and_then(|(room, map)| {
-        map.rooms[room].part_at(p, &layers, assets)
+        map.rooms[room].part_at(p, &layers, &editor.groups.hidden, assets)
     });
     let Some((room, part)) = room.zip(part) else {
         let kept = if held.shift { editor.selection.parts.clone() } else { Vec::new() };
@@ -299,6 +309,9 @@ fn start_place(editor: &mut CelesteMapEditor, response: &Response, p: Pos2) -> G
     let mut item = placing.item;
     item["x"] = tidy_number(at.x);
     item["y"] = tidy_number(at.y);
+    if let Some(group) = editor.groups.active {
+        groups::put(&mut item, group);
+    }
     let nodes = placing.nodes.max((placing.shape == Shape::Line) as usize);
     for i in 0..nodes {
         let x = tidy_number(at.x + (i + 1) as f32 * TILE_PX * 2.0);
@@ -322,8 +335,16 @@ pub fn placement_position(p: Vec2, shape: Shape, step: f32) -> Vec2 {
     snap(p, step)
 }
 
-fn start_rooms(editor: &mut CelesteMapEditor, p: Pos2, edit_only: bool) -> Gesture {
+fn start_rooms(editor: &mut CelesteMapEditor, p: Pos2, edit_only: bool, several: bool) -> Gesture {
     let camera = editor.camera;
+    if several {
+        let under = editor.map.as_ref().and_then(|map| map.room_at(p));
+        let Some(room) = under else {
+            return Gesture::LassoRooms { from: p, kept: editor.selected_rooms() };
+        };
+        editor.toggle_room(room);
+        return Gesture::Ignored;
+    }
     let Some(map) = &mut editor.map else { return Gesture::Ignored };
     if let Some(room) = map.rooms.get(editor.current_room).filter(|_| !edit_only) {
         let rect = camera.rect_to_screen(room.bounds);
@@ -337,7 +358,7 @@ fn start_rooms(editor: &mut CelesteMapEditor, p: Pos2, edit_only: bool) -> Gestu
         map.begin("New room");
         return Gesture::NewRoom { from: p };
     };
-    editor.go_to_room(room);
+    editor.choose_room(room);
     if edit_only {
         return Gesture::Ignored;
     }
@@ -395,8 +416,8 @@ fn update(editor: &mut CelesteMapEditor, response: &Response) {
             let wanted = snap(p - *from, step.max(TILE_PX));
             let delta = wanted - *applied;
             if delta != Vec2::ZERO {
-                let room = editor.current_room;
-                editor.edit("Move room", |doc| rooms::translate(doc, &[room], delta));
+                let moved = editor.selected_rooms();
+                editor.edit("Move room", |doc| rooms::translate(doc, &moved, delta));
                 *applied = wanted;
             }
         }
@@ -413,7 +434,11 @@ fn update(editor: &mut CelesteMapEditor, response: &Response) {
                 });
             }
         }
-        Gesture::Shape { .. } | Gesture::Lasso { .. } | Gesture::NewRoom { .. } | Gesture::Ignored => {}
+        Gesture::Shape { .. }
+        | Gesture::Lasso { .. }
+        | Gesture::LassoRooms { .. }
+        | Gesture::NewRoom { .. }
+        | Gesture::Ignored => {}
     }
     editor.gesture = Some(gesture);
 }
@@ -493,6 +518,11 @@ fn finish(editor: &mut CelesteMapEditor) {
                 select_area(editor, Rect::from_two_pos(from, p), kept);
             }
         }
+        Gesture::LassoRooms { from, kept } => {
+            if let Some(p) = pointer {
+                editor.select_rooms_in(Rect::from_two_pos(from, p), kept);
+            }
+        }
         Gesture::NewRoom { from } => {
             let drawn = pointer.map(|p| rooms::snapped(Rect::from_two_pos(from, p)));
             let bounds = drawn.filter(|r| r.width() > TILE_PX * 2.0 || r.height() > TILE_PX * 2.0);
@@ -530,7 +560,13 @@ pub fn shape_cells(editor: &CelesteMapEditor, room: usize, from: Cell) -> Vec<(u
             let brush = |cell| brush_cells(cell, editor.brush_size);
             line_cells(from, to).into_iter().flat_map(brush).collect()
         }
-        _ => rectangle_cells(from, to, editor.outline_only),
+        tool => {
+            let to = if editor.regular_shape { regular(from, to) } else { to };
+            match tool {
+                Tool::Ellipse => ellipse_cells(from, to, editor.outline_only),
+                _ => rectangle_cells(from, to, editor.outline_only),
+            }
+        }
     };
     within(cells, grid.size())
 }
@@ -547,7 +583,9 @@ fn select_area(editor: &mut CelesteMapEditor, area: Rect, mut kept: Vec<Part>) {
         true => map.room_at(center).unwrap_or(editor.current_room),
         false => editor.current_room,
     };
-    let Some(found) = map.rooms.get(room).map(|r| r.parts_in(area, &layers, assets)) else { return };
+    let Some(found) = map.rooms.get(room).map(|r| r.parts_in(area, &layers, &editor.groups.hidden, assets)) else {
+        return;
+    };
     if editor.selection.room != room {
         kept.clear();
     }
@@ -564,7 +602,7 @@ pub fn pick(editor: &mut CelesteMapEditor) {
     let Some(room) = map.room_at(p).map(|i| &map.rooms[i]) else { return };
 
     if !editor.tool.paints_tiles() {
-        if let Some(part) = room.part_at(p, &layers, editor.assets.as_ref()) {
+        if let Some(part) = room.part_at(p, &layers, &editor.groups.hidden, editor.assets.as_ref()) {
             let Some(item) = items::item(&room.level, part.item).cloned() else { return };
             editor.place_copy_of(part.item.layer, item);
             return;
@@ -615,6 +653,7 @@ pub fn handle_keys(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         }
     }
     editor.outline_only = modifiers.shift;
+    editor.regular_shape = modifiers.alt;
 }
 
 fn resize_brush(editor: &mut CelesteMapEditor, by: i32) {
@@ -629,6 +668,8 @@ fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
             Key::Z if held.shift => editor.redo(),
             Key::Z => editor.undo(),
             Key::Y => editor.redo(),
+            Key::G if held.shift => editor.ungroup_selection(),
+            Key::G => editor.group_selection(),
             Key::D => duplicate(editor),
             Key::A => select_all(editor),
             _ => {}
@@ -655,9 +696,10 @@ fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
             editor.cancel_gesture();
             editor.selection.clear();
         }
-        Key::Delete | Key::Backspace if editor.tool == Tool::Rooms => editor.delete_room(),
+        Key::Delete | Key::Backspace if editor.tool == Tool::Rooms => editor.delete_rooms(),
         Key::Delete | Key::Backspace => delete_selection(editor),
         Key::I => pick(editor),
+        Key::F => editor.swap_decals(),
         Key::N => add_node(editor),
         Key::R => transform(editor, "rotate", if held.shift { -1.0 } else { 1.0 }),
         Key::H if held.shift => transform(editor, "flip", 0.0),
@@ -686,8 +728,8 @@ pub fn other_layer(layer: TileLayer) -> TileLayer {
 
 fn nudge(editor: &mut CelesteMapEditor, direction: Vec2, held: Modifiers) {
     if editor.tool == Tool::Rooms {
-        let room = editor.current_room;
-        editor.edit("Move room", |doc| rooms::translate(doc, &[room], direction * TILE_PX));
+        let moved = editor.selected_rooms();
+        editor.edit("Move room", |doc| rooms::translate(doc, &moved, direction * TILE_PX));
         return;
     }
     let step = if held.shift != editor.pixel_precision { 1.0 } else { TILE_PX };
@@ -701,7 +743,10 @@ pub fn delete_selection(editor: &mut CelesteMapEditor) {
 
 pub fn copy(editor: &CelesteMapEditor, ctx: &egui::Context) {
     let clipping = match editor.tool {
-        Tool::Rooms => editor.current_room().map(|room| Clipping::Room((*room.level).clone())),
+        Tool::Rooms => {
+            let levels = editor.selected_rooms().into_iter().filter_map(|room| editor.level(room));
+            Some(Clipping::Rooms(levels.cloned().collect()))
+        }
         _ => editor
             .level(editor.selection.room)
             .and_then(|level| Clipping::objects(level, editor.selection.items())),
@@ -713,7 +758,8 @@ pub fn copy(editor: &CelesteMapEditor, ctx: &egui::Context) {
 
 pub fn paste(editor: &mut CelesteMapEditor, text: &str) {
     match Clipping::parse(text) {
-        Some(Clipping::Room(level)) => editor.paste_room(level),
+        Some(Clipping::Rooms(levels)) => editor.paste_rooms(levels),
+        Some(Clipping::Room(level)) => editor.paste_rooms(vec![level]),
         Some(Clipping::Objects(objects)) => {
             let Some(p) = editor.pointer.or(editor.last_pointer) else { return };
             let Some(room) = target_room(editor, p) else { return };
@@ -727,7 +773,7 @@ pub fn paste(editor: &mut CelesteMapEditor, text: &str) {
 
 pub fn duplicate(editor: &mut CelesteMapEditor) {
     if editor.tool == Tool::Rooms {
-        editor.duplicate_room();
+        editor.duplicate_rooms();
         return;
     }
     let Some(mut copies) = editor.selected_objects() else { return };
@@ -738,11 +784,18 @@ pub fn duplicate(editor: &mut CelesteMapEditor) {
 }
 
 pub fn select_all(editor: &mut CelesteMapEditor) {
+    if editor.tool == Tool::Rooms {
+        editor.chosen_rooms = (0..editor.map.as_ref().map_or(0, |map| map.rooms.len())).collect();
+        return;
+    }
     let layers = editor.selectable_layers();
     let room = editor.current_room;
     let Some(all) = editor.current_room().map(|r| {
         let items = &r.objects(editor.assets.as_ref()).items;
-        let chosen = items.iter().filter(|item| layers.contains(&item.id.layer));
+        let hidden = &editor.groups.hidden;
+        let chosen = items
+            .iter()
+            .filter(|item| layers.contains(&item.id.layer) && r.shows(item.id, hidden));
         chosen.map(|item| Part { item: item.id, node: None }).collect()
     }) else {
         return;
@@ -817,6 +870,33 @@ fn rectangle_cells(a: Cell, b: Cell, outline: bool) -> Vec<Cell> {
     (top..=bottom)
         .flat_map(|y| (left..=right).map(move |x| (x, y)))
         .filter(|&(x, y)| !outline || on_edge(x, y))
+        .collect()
+}
+
+/// The corner that makes both sides as long as the longest.
+fn regular(from: Cell, to: Cell) -> Cell {
+    let (width, height) = (to.0 - from.0, to.1 - from.1);
+    let side = width.abs().max(height.abs());
+    let toward = |length: i32| if length < 0 { -side } else { side };
+    (from.0 + toward(width), from.1 + toward(height))
+}
+
+/// Cells whose center is in the ellipse that fits between two corners.
+fn ellipse_cells(a: Cell, b: Cell, outline: bool) -> Vec<Cell> {
+    let (left, right) = (a.0.min(b.0), a.0.max(b.0));
+    let (top, bottom) = (a.1.min(b.1), a.1.max(b.1));
+    let center = ((left + right) as f32 / 2.0, (top + bottom) as f32 / 2.0);
+    let radius = ((right - left + 1) as f32 / 2.0, (bottom - top + 1) as f32 / 2.0);
+    let inside = |x: i32, y: i32| {
+        let (x, y) = ((x as f32 - center.0) / radius.0, (y as f32 - center.1) / radius.1);
+        x * x + y * y <= 1.0
+    };
+    let on_edge = |x: i32, y: i32| {
+        [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| !inside(x + dx, y + dy))
+    };
+    (top..=bottom)
+        .flat_map(|y| (left..=right).map(move |x| (x, y)))
+        .filter(|&(x, y)| inside(x, y) && (!outline || on_edge(x, y)))
         .collect()
 }
 

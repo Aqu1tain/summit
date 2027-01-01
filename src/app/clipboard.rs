@@ -10,7 +10,9 @@ use crate::map::items::{corner_of, item, shift_with_nodes, ItemId, Layer};
 #[serde(rename_all = "lowercase")]
 pub enum Clipping {
     Objects(Vec<(String, Value)>),
+    /// Written by earlier versions.
     Room(Value),
+    Rooms(Vec<Value>),
 }
 
 impl Clipping {
