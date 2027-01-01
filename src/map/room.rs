@@ -6,14 +6,22 @@ use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, Vec2};
 use serde_json::Value;
 
 use crate::data::assets::CelesteAssets;
-use crate::data::celeste_atlas::{Atlas, Image};
-use crate::data::tile_xml::{autotile, Tilesets, EMPTY_TILE};
+use crate::data::animations::Loops;
+use crate::data::celeste_atlas::{without_number, Animated, Atlas, Image, Sprite};
+use crate::data::tile_xml::{autotile, standing_sprites, variant, Tilesets, EMPTY_TILE};
 use crate::map::document::{child, children, number};
 use crate::map::items::{position, ItemId, Layer, Part, TileLayer};
 use crate::plugins::{Drawn, Kind, PluginRoom, Plugins, Shape};
 
 pub const TILE_PX: f32 = 8.0;
 const CIRCLE_SEGMENTS: usize = 24;
+const DECAL_DELAY: f32 = 1.0 / 12.0;
+
+const SCREEN: &str = "playbackBillboard";
+const SCREEN_COLOR: Color32 = Color32::from_rgb(29, 24, 56);
+/// A tenth of white, as the game adds it.
+const NOISE_COLOR: Color32 = Color32::from_rgba_premultiplied(26, 26, 26, 26);
+const NOISE_FRAMES: usize = 16;
 
 pub struct Room {
     pub name: String,
@@ -34,12 +42,16 @@ pub struct Objects {
     pub labels: Vec<Label>,
     pub triggers: Vec<Trigger>,
     pub items: Vec<Item>,
+    /// How decals move, in the order of the map, for both layers.
+    pub moving_fg_decals: Vec<Option<Animated>>,
+    pub moving_bg_decals: Vec<Option<Animated>>,
     pub plugin_room: Option<PluginRoom>,
 }
 
 pub struct PlacedSprite {
     pub depth: f32,
     pub image: Image,
+    pub animated: Option<Animated>,
     /// Entity it belongs to.
     pub entity: usize,
 }
@@ -171,6 +183,10 @@ impl Objects {
         }
         objects.list_decals(room, Layer::FgDecals, &room.fg_decals);
         objects.list_decals(room, Layer::BgDecals, &room.bg_decals);
+        if let Some(assets) = assets {
+            objects.moving_fg_decals = moving_decals(room, Layer::FgDecals, &assets.atlas);
+            objects.moving_bg_decals = moving_decals(room, Layer::BgDecals, &assets.atlas);
+        }
         objects
     }
 
@@ -180,11 +196,27 @@ impl Objects {
 
         let painter = Painter { assets, origin };
         let mut images = Vec::new();
+        let entities = children(child(&room.level, Layer::Entities.element()));
+        let is_screen = |entity: usize| entities.get(entity).is_some_and(|e| e["__name"] == SCREEN);
         for drawn in plugins.draw(&plugin_room) {
             let entity = drawn.item;
+            let fills_screen = is_screen(entity) && matches!(drawn.shape, Shape::Sprite { id: 0, .. });
+            let mut animated = painter.animation(&drawn, &assets.loops);
             painter.paint(drawn, &mut images, &mut self.labels);
-            let placed = images.drain(..);
-            self.sprites.extend(placed.map(|(depth, image)| PlacedSprite { depth, image, entity }));
+            for (depth, image) in images.drain(..) {
+                let animated = animated.take();
+                let image = if fills_screen { image.tinted(SCREEN_COLOR) } else { image };
+                self.sprites.push(PlacedSprite { depth, image, animated, entity });
+                if fills_screen {
+                    let noise = screen_noise(image.bounds(), &assets.atlas).into_iter();
+                    self.sprites.extend(noise.map(|noise| PlacedSprite {
+                        depth,
+                        image: noise.frames[0],
+                        animated: Some(noise),
+                        entity,
+                    }));
+                }
+            }
         }
         self.sprites.sort_by(|a, b| b.depth.total_cmp(&a.depth));
 
@@ -250,6 +282,36 @@ pub struct Painter<'a> {
 }
 
 impl Painter<'_> {
+    /// How a sprite moves, when it is whole and the game makes a loop of it.
+    fn animation(&self, drawn: &Drawn, loops: &Loops) -> Option<Animated> {
+        let Shape::Sprite { id, region, position, rotation, scale, origin } = &drawn.shape else {
+            return None;
+        };
+        let atlas = &self.assets.atlas;
+        let first = atlas.sprite_by_id(*id);
+        if *id == 0 || [region[2], region[3]] != [first.size.x, first.size.y] {
+            return None;
+        }
+        let name = atlas.animation_name(*id);
+        let moving = loops.get(&name)?;
+        let sprites = atlas.frames(&name);
+        let order = moving.frames.clone().unwrap_or_else(|| (0..sprites.len()).collect());
+        let [r, g, b, a] = drawn.color;
+        let anchor = pos2(position[0], position[1]) + self.origin;
+        let origin = vec2(origin[0], origin[1]) + first.trim;
+        let frames: Vec<Image> = order
+            .iter()
+            .filter_map(|&i| sprites.get(i))
+            .map(|sprite| {
+                let origin = origin - sprite.trim;
+                let scale = vec2(scale[0], scale[1]);
+                let image = sprite.transformed(sprite.whole(), anchor, origin, scale, *rotation);
+                image.tinted(srgb([r, g, b, a], Color32::WHITE))
+            })
+            .collect();
+        (frames.len() > 1).then_some(Animated { frames, delay: moving.delay, start: 0 })
+    }
+
     pub fn paint(&self, drawn: Drawn, sprites: &mut Vec<(f32, Image)>, labels: &mut Vec<Label>) {
         let [r, g, b, a] = drawn.color;
         let tint = Color32::from(eframe::egui::Rgba::from_rgba_unmultiplied(r, g, b, a));
@@ -340,6 +402,8 @@ pub struct TileGrid {
     origin: Pos2,
     tiles: Vec<Vec<char>>,
     images: Vec<Vec<Option<Image>>>,
+    /// What stands on tiles, such as grass.
+    pub standing: Vec<Animated>,
 }
 
 impl TileGrid {
@@ -365,8 +429,12 @@ impl TileGrid {
             origin: bounds.min + offset,
             tiles: pad_tiles(text, columns, rows),
             images: Vec::new(),
+            standing: Vec::new(),
         };
         grid.images = grid.draw(tilesets, assets.map(|a| &*a.atlas));
+        if let Some((tilesets, assets)) = tilesets.zip(assets) {
+            grid.standing = grid.stand(tilesets, assets);
+        }
         grid
     }
 
@@ -406,6 +474,21 @@ impl TileGrid {
                 .filter(move |&x| self.tiles[y][x] != EMPTY_TILE)
                 .map(move |x| (self.cell_rect((x, y)), self.images[y][x].as_ref()))
         })
+    }
+
+    fn stand(&self, tilesets: &Tilesets, assets: &CelesteAssets) -> Vec<Animated> {
+        let stand = |((x, y), name): ((usize, usize), &str)| {
+            let standing = assets.tile_sprites.get(name)?;
+            let at = self.cell_rect((x, y)).center() + standing.offset;
+            let image = |sprite: &Sprite| {
+                let origin = standing.origin - sprite.trim;
+                sprite.transformed(sprite.whole(), at, origin, Vec2::splat(1.0), 0.0)
+            };
+            let frames: Vec<Image> = assets.atlas.frames(&standing.path).iter().map(image).collect();
+            let start = variant(x, y);
+            (!frames.is_empty()).then_some(Animated { frames, delay: standing.delay, start })
+        };
+        standing_sprites(&self.tiles, tilesets).into_iter().filter_map(stand).collect()
     }
 
     fn draw(&self, tilesets: Option<&Tilesets>, atlas: Option<&Atlas>) -> Vec<Vec<Option<Image>>> {
@@ -465,14 +548,54 @@ fn place_decals(
         .collect()
 }
 
+fn moving_decals(room: &Room, layer: Layer, atlas: &Atlas) -> Vec<Option<Animated>> {
+    let moving = |decal: &Value| {
+        let path = decal_path(decal["texture"].as_str().unwrap_or_default());
+        let sprites = atlas.frames(without_number(&path));
+        let place = |sprite: &Sprite| place_decal(sprite, decal, room.bounds.min);
+        (sprites.len() > 1).then(|| Animated {
+            frames: sprites.iter().map(place).collect(),
+            delay: DECAL_DELAY,
+            start: 0,
+        })
+    };
+    children(child(&room.level, layer.element())).iter().map(moving).collect()
+}
+
+/// The static of a screen, in pieces small enough to be cut anywhere in the noise.
+fn screen_noise(screen: Rect, atlas: &Atlas) -> Vec<Animated> {
+    let Some(noise) = atlas.sprite("util/noise") else { return Vec::new() };
+    let piece = noise.size * 0.5;
+    let count = |length: f32, piece: f32| (length / piece).ceil() as usize;
+    let mut pieces = Vec::new();
+    for y in 0..count(screen.height(), piece.y) {
+        for x in 0..count(screen.width(), piece.x) {
+            let corner = screen.min + vec2(x as f32, y as f32) * piece;
+            let area = Rect::from_min_size(corner, piece).intersect(screen);
+            let frame = |i: usize| {
+                let cut = vec2((i * 37 % 61) as f32 / 61.0, (i * 53 % 67) as f32 / 67.0) * piece;
+                let region = Rect::from_min_size(cut.floor().to_pos2(), area.size());
+                noise.region_image(region, area).tinted(NOISE_COLOR)
+            };
+            let frames = (0..NOISE_FRAMES).map(frame).collect();
+            pieces.push(Animated { frames, delay: 0.1, start: 0 });
+        }
+    }
+    pieces
+}
+
 pub fn decal_image(decal: &Value, origin: Pos2, atlas: &Atlas) -> Option<Image> {
     let path = decal_path(decal["texture"].as_str().unwrap_or_default());
     let sprite = atlas.sprite(&path).or_else(|| atlas.sprite("@Internal@/missing_image"))?;
+    Some(place_decal(&sprite, decal, origin))
+}
+
+fn place_decal(sprite: &Sprite, decal: &Value, origin: Pos2) -> Image {
     let scale =
         vec2(number(decal, "scaleX").unwrap_or(1.0), number(decal, "scaleY").unwrap_or(1.0));
     let rotation = number(decal, "rotation").unwrap_or(0.0).to_radians();
     let image = sprite.centered_image(origin + position(decal), scale, rotation);
-    Some(image.tinted(decal["color"].as_str().and_then(parse_color).unwrap_or(Color32::WHITE)))
+    image.tinted(decal["color"].as_str().and_then(parse_color).unwrap_or(Color32::WHITE))
 }
 
 pub fn parse_color(hex: &str) -> Option<Color32> {

@@ -9,3 +9,4 @@ pub mod problems;
 pub mod room;
 pub mod rooms;
 pub mod styles;
+pub mod weather;

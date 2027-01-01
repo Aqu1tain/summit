@@ -7,7 +7,7 @@ use eframe::egui::{
 use crate::app::camera::Camera;
 use crate::app::selection::Selection;
 use crate::app::{CelesteMapEditor, ViewOptions};
-use crate::data::celeste_atlas::Image;
+use crate::data::celeste_atlas::{Animated, Image};
 use crate::data::tile_xml::EMPTY_TILE;
 use crate::map::items::{ItemId, Layer, Part};
 use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
@@ -138,7 +138,8 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
         }
         let objects = ready.then(|| room.objects(editor.assets.as_ref()));
         let sliding = moving.filter(|_| *i == editor.selection.room);
-        let slide = Slide { selection: &editor.selection, offset: sliding };
+        let time = player_view.then_some(time);
+        let slide = Slide { selection: &editor.selection, offset: sliding, time };
         draw_room(&mut batch, room, objects, &editor.view, &slide);
     }
     batch.paint(painter);
@@ -214,6 +215,8 @@ fn draw_overlay(editor: &CelesteMapEditor, painter: &Painter, room: &Room, curre
 struct Slide<'a> {
     selection: &'a Selection,
     offset: Option<Vec2>,
+    /// Seconds passed, when what the game animates should move.
+    time: Option<f32>,
 }
 
 impl Slide<'_> {
@@ -225,13 +228,28 @@ impl Slide<'_> {
         }
     }
 
-    fn decals(&self, batch: &mut Batch, images: &[Image], layer: Layer) {
-        if self.offset.is_none() {
+    /// The image an object shows now, or its usual one when nothing moves.
+    fn now(&self, image: &Image, animated: Option<&Animated>) -> Image {
+        match self.time.zip(animated) {
+            Some((time, animated)) => *animated.at(time),
+            None => *image,
+        }
+    }
+
+    fn decals(
+        &self,
+        batch: &mut Batch,
+        images: &[Image],
+        moving: Option<&[Option<Animated>]>,
+        layer: Layer,
+    ) {
+        if self.offset.is_none() && self.time.is_none() {
             batch.images(images);
             return;
         }
         for (index, image) in images.iter().enumerate() {
-            batch.images([&self.apply(image, layer, index)]);
+            let animated = moving.and_then(|moving| moving.get(index)?.as_ref());
+            batch.images([&self.apply(&self.now(image, animated), layer, index)]);
         }
     }
 }
@@ -252,11 +270,12 @@ fn draw_room(
     let mut sprites = objects.filter(|_| view.entities).map_or(&[][..], |o| &o.sprites);
     let mut draw_behind = |batch: &mut Batch, depth: f32| {
         let count = sprites.partition_point(|sprite| sprite.depth > depth);
-        match slide.offset {
-            None => batch.images(sprites[..count].iter().map(|sprite| &sprite.image)),
-            Some(_) => {
+        match slide.offset.is_none() && slide.time.is_none() {
+            true => batch.images(sprites[..count].iter().map(|sprite| &sprite.image)),
+            false => {
                 for sprite in &sprites[..count] {
-                    batch.images([&slide.apply(&sprite.image, Layer::Entities, sprite.entity)]);
+                    let image = slide.now(&sprite.image, sprite.animated.as_ref());
+                    batch.images([&slide.apply(&image, Layer::Entities, sprite.entity)]);
                 }
             }
         }
@@ -265,30 +284,33 @@ fn draw_room(
 
     draw_behind(batch, BG_TILES);
     if view.bg_tiles {
-        draw_tiles(batch, &room.bg, BG_FALLBACK);
+        draw_tiles(batch, &room.bg, BG_FALLBACK, slide.time);
     }
     draw_behind(batch, BG_DECALS);
     if view.bg_decals {
-        slide.decals(batch, &room.bg_decals, Layer::BgDecals);
+        let moving = objects.map(|o| &o.moving_bg_decals[..]);
+        slide.decals(batch, &room.bg_decals, moving, Layer::BgDecals);
     }
     draw_behind(batch, FG_TILES);
     if view.fg_tiles {
-        draw_tiles(batch, &room.fg, FG_FALLBACK);
+        draw_tiles(batch, &room.fg, FG_FALLBACK, slide.time);
     }
     draw_behind(batch, FG_DECALS);
     if view.fg_decals {
-        slide.decals(batch, &room.fg_decals, Layer::FgDecals);
+        let moving = objects.map(|o| &o.moving_fg_decals[..]);
+        slide.decals(batch, &room.fg_decals, moving, Layer::FgDecals);
     }
     draw_behind(batch, f32::NEG_INFINITY);
 }
 
-fn draw_tiles(batch: &mut Batch, grid: &TileGrid, fallback: Color32) {
+fn draw_tiles(batch: &mut Batch, grid: &TileGrid, fallback: Color32, time: Option<f32>) {
     for (rect, image) in grid.filled_cells(batch.visible()) {
         match image {
             Some(image) => batch.image(image),
             None => batch.rect(rect, fallback),
         }
     }
+    batch.images(grid.standing.iter().map(|standing| standing.at(time.unwrap_or_default())));
 }
 
 fn draw_triggers(editor: &CelesteMapEditor, painter: &Painter, objects: &Objects) {

@@ -16,7 +16,15 @@ pub struct Tileset {
     pub id: char,
     pub sprite_path: String,
     ignores: Vec<char>,
-    rules: Vec<(Mask, Vec<TileCoord>)>,
+    rules: Vec<Rule>,
+}
+
+#[derive(Debug, Clone)]
+struct Rule {
+    mask: Mask,
+    tiles: Vec<TileCoord>,
+    /// Names of what stands on these tiles, such as grass.
+    sprites: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -48,11 +56,8 @@ impl Tileset {
         tile == self.id || (tile != EMPTY_TILE && !ignored())
     }
 
-    fn tiles_for(&self, wanted: impl Fn(&Mask) -> bool) -> Option<&[TileCoord]> {
-        self.rules
-            .iter()
-            .find(|(mask, tiles)| wanted(mask) && !tiles.is_empty())
-            .map(|(_, tiles)| tiles.as_slice())
+    fn rule_for(&self, wanted: impl Fn(&Mask) -> bool) -> Option<&Rule> {
+        self.rules.iter().find(|rule| wanted(&rule.mask) && !rule.tiles.is_empty())
     }
 }
 
@@ -63,29 +68,53 @@ pub fn autotile(grid: &[Vec<char>], tilesets: &Tilesets) -> Vec<Vec<Option<TileC
         .map(|(y, row)| {
             row.iter()
                 .enumerate()
-                .map(|(x, tile)| autotile_cell(grid, x, y, tilesets.get(tile)?))
+                .map(|(x, tile)| {
+                    let rule = rule_at(grid, x, y, tilesets.get(tile)?)?;
+                    Some(rule.tiles[variant(x, y) % rule.tiles.len()])
+                })
                 .collect()
         })
         .collect()
 }
 
-fn autotile_cell(grid: &[Vec<char>], x: usize, y: usize, tileset: &Tileset) -> Option<TileCoord> {
+/// Cells with something standing on them, and its name.
+pub fn standing_sprites<'a>(
+    grid: &[Vec<char>],
+    tilesets: &'a Tilesets,
+) -> Vec<((usize, usize), &'a str)> {
+    let mut standing = Vec::new();
+    for (y, row) in grid.iter().enumerate() {
+        for (x, tile) in row.iter().enumerate() {
+            let tileset = tilesets.get(tile).filter(|t| t.rules.iter().any(|r| !r.sprites.is_empty()));
+            let Some(rule) = tileset.and_then(|tileset| rule_at(grid, x, y, tileset)) else { continue };
+            if !rule.sprites.is_empty() {
+                standing.push(((x, y), rule.sprites[variant(x, y) % rule.sprites.len()].as_str()));
+            }
+        }
+    }
+    standing
+}
+
+/// Picks among equivalent tiles, always the same way for a cell.
+pub fn variant(x: usize, y: usize) -> usize {
+    x * 31 + y * 17
+}
+
+fn rule_at<'a>(grid: &[Vec<char>], x: usize, y: usize, tileset: &'a Tileset) -> Option<&'a Rule> {
     let connected = |dx: isize, dy: isize| {
         tileset.connects_to(nearest_tile(grid, x as isize + dx, y as isize + dy))
     };
     let neighbors = [-1, 0, 1].map(|dy| [-1, 0, 1].map(|dx| connected(dx, dy)));
 
-    let tiles = if neighbors.iter().flatten().all(|&n| n) {
+    if neighbors.iter().flatten().all(|&n| n) {
         let near_edge = [(-2, 0), (2, 0), (0, -2), (0, 2)]
             .iter()
             .any(|&(dx, dy)| !connected(dx, dy));
         let wanted = if near_edge { Mask::Padding } else { Mask::Center };
-        tileset.tiles_for(|mask| *mask == wanted)
+        tileset.rule_for(|mask| *mask == wanted)
     } else {
-        tileset.tiles_for(|mask| mask.matches(&neighbors))
-    }?;
-
-    Some(tiles[(x * 31 + y * 17) % tiles.len()])
+        tileset.rule_for(|mask| mask.matches(&neighbors))
+    }
 }
 
 /// The game extends the border tiles of a room past its edges.
@@ -186,7 +215,7 @@ fn parse_tileset(element: &BytesStart) -> Option<Tileset> {
     })
 }
 
-fn parse_rule(element: &BytesStart) -> Option<(Mask, Vec<TileCoord>)> {
+fn parse_rule(element: &BytesStart) -> Option<Rule> {
     let mask = Mask::parse(&attribute(element, "mask")?)?;
     let tiles = attribute(element, "tiles")?
         .split(';')
@@ -195,7 +224,9 @@ fn parse_rule(element: &BytesStart) -> Option<(Mask, Vec<TileCoord>)> {
             Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
         })
         .collect();
-    Some((mask, tiles))
+    let sprites = attribute(element, "sprites").unwrap_or_default();
+    let names = sprites.split(',').map(str::trim).filter(|name| !name.is_empty());
+    Some(Rule { mask, tiles, sprites: names.map(String::from).collect() })
 }
 
 fn attribute(element: &BytesStart, name: &str) -> Option<String> {

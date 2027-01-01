@@ -8,6 +8,7 @@ use crate::map::items::{position, Layer};
 use crate::map::physics::{self, Hitbox};
 use crate::map::room::Room;
 use crate::map::styles::{self, Side};
+use crate::map::weather;
 use crate::ui::paint::Batch;
 use crate::ui::theme::{counted, RAISED, TEXT};
 
@@ -129,6 +130,8 @@ pub fn decor(editor: &CelesteMapEditor, painter: &Painter, side: Side, time: f32
     for style in styles::drawn(map.document(), side) {
         if styles::shows_in(&style, &room.name) {
             batch.images(&styles::images(&style, frame, time, &assets.atlas));
+            let effect = style["__name"].as_str().unwrap_or_default();
+            batch.images(&weather::images(effect, frame, time, &assets.atlas));
         }
     }
     batch.paint(&painter);

@@ -46,6 +46,27 @@ impl Image {
     }
 }
 
+/// Images shown one after the other, for as long as each lasts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Animated {
+    pub frames: Vec<Image>,
+    pub delay: f32,
+    /// Frame to start from, so that neighbors do not move together.
+    pub start: usize,
+}
+
+impl Animated {
+    pub fn at(&self, time: f32) -> &Image {
+        let passed = (time / self.delay.max(0.01)) as usize;
+        &self.frames[(self.start + passed) % self.frames.len()]
+    }
+
+    pub fn translated(mut self, offset: Vec2) -> Self {
+        self.frames.iter_mut().for_each(|frame| *frame = frame.translated(offset));
+        self
+    }
+}
+
 /// A trimmed sprite: `size` is what the atlas stores, `frame_size` the original image,
 /// and `trim` how much was cut from its top left corner.
 #[derive(Debug, Clone, Copy)]
@@ -67,7 +88,7 @@ impl Sprite {
         Rect::from_min_max(to_uv(region.min), to_uv(region.max))
     }
 
-    fn whole(&self) -> Rect {
+    pub fn whole(&self) -> Rect {
         Rect::from_min_size(Pos2::ZERO, self.size)
     }
 
@@ -123,6 +144,8 @@ pub struct Atlas {
 #[derive(Default)]
 struct Store {
     sprites: Vec<Sprite>,
+    /// Paths of the sprites, in the same order.
+    paths: Vec<String>,
     ids: HashMap<String, Option<usize>>,
     decals: Vec<String>,
     backgrounds: Vec<String>,
@@ -171,6 +194,7 @@ impl Atlas {
                 let sprite = read_sprite(&mut meta, texture.id(), atlas_size)?;
                 store.decals.extend(decal_name(&path));
                 store.backgrounds.extend(path.starts_with(BACKGROUNDS).then(|| path.clone()));
+                store.paths.push(path.clone());
                 store.ids.insert(path, Some(store.sprites.len()));
                 store.sprites.push(sprite);
             }
@@ -224,6 +248,17 @@ impl Atlas {
         Some(self.sprite_by_id(self.sprite_id(path)?))
     }
 
+    /// Images numbered after a name, in order. Numbers can have zeros in front.
+    pub fn frames(&self, name: &str) -> Vec<Sprite> {
+        let frame = |i: usize| (1..=6).find_map(|width| self.sprite(&format!("{name}{i:0width$}")));
+        (0..).map_while(frame).collect()
+    }
+
+    /// Path of a sprite without the number of its image.
+    pub fn animation_name(&self, id: usize) -> String {
+        without_number(&self.store.borrow().paths[id]).to_string()
+    }
+
     pub fn sprite_by_id(&self, id: usize) -> Sprite {
         self.store.borrow().sprites[id]
     }
@@ -262,6 +297,7 @@ impl Atlas {
         let size = egui::vec2(image.size[0] as f32, image.size[1] as f32);
         let store = &mut *self.store.borrow_mut();
         let (texture_id, atlas_pos, atlas_size) = self.upload(store, path, image);
+        store.paths.push(path.to_string());
         store.sprites.push(Sprite {
             texture_id,
             size,
@@ -309,6 +345,10 @@ impl Page {
         self.shelf_height = self.shelf_height.max(height + 1);
         self.cursor[1] + self.shelf_height <= PAGE_SIZE
     }
+}
+
+pub fn without_number(path: &str) -> &str {
+    path.trim_end_matches(|c: char| c.is_ascii_digit())
 }
 
 /// Animated decals are numbered, only their first frame is worth listing.

@@ -7,6 +7,7 @@ use eframe::egui;
 use log::warn;
 use serde_json::Value;
 
+use crate::data::animations::{self, Loops, TileSprites};
 use crate::data::celeste_atlas::Atlas;
 use crate::data::mods::Mods;
 use crate::data::tile_xml::{load_tilesets, parse_tilesets, Tilesets};
@@ -32,6 +33,8 @@ pub struct CelesteAssets {
     pub fg_tilesets: Tilesets,
     pub bg_tilesets: Tilesets,
     pub chapters: Vec<Chapter>,
+    pub loops: Loops,
+    pub tile_sprites: TileSprites,
     game_tilesets: [Tilesets; 2],
 }
 
@@ -54,7 +57,14 @@ impl CelesteAssets {
             .map_err(|e| warn!("Plugins are off: {e}"))
             .ok();
 
+        let sprites = std::iter::once(fs::read(graphics.join("Sprites.xml")).ok())
+            .chain(mods.iter().map(|m| m.read("Graphics/Sprites.xml")));
+        let sprites: Vec<Vec<u8>> = sprites.flatten().collect();
+        let tile_sprites = fs::read(graphics.join("AnimatedTiles.xml")).unwrap_or_default();
+
         Ok(Self {
+            loops: animations::loops(sprites.iter().map(Vec::as_slice)),
+            tile_sprites: animations::tile_sprites(&tile_sprites),
             atlas,
             mods,
             plugins,
@@ -98,6 +108,10 @@ impl CelesteAssets {
         let fg = load("ForegroundTiles", &self.game_tilesets[0]);
         let bg = load("BackgroundTiles", &self.game_tilesets[1]);
         (self.fg_tilesets, self.bg_tilesets) = (fg, bg);
+        let path = meta.and_then(|meta| meta["AnimatedTiles"].as_str()).filter(|path| !path.is_empty());
+        if let Some(xml) = path.and_then(|path| self.mods.read(&path.replace('\\', "/"))) {
+            self.tile_sprites.extend(animations::tile_sprites(&xml));
+        }
         problem
     }
 
