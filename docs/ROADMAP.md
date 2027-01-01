@@ -15,7 +15,7 @@ Priorities come from what mapmakers report on r/celestegame, on the issue tracke
 | P1 | Interactive inspector | Done, links between switches and gates are not drawn |
 | P1 | One key playtest | Done, checked with Celeste 1.4 and Everest on macOS. Everest does not support Celeste 1.5 yet |
 | P1 | Diagnostics and dependencies | Done |
-| P1 | Visual styleground editor | Images are previewed, effects are only listed |
+| P1 | Visual styleground editor | Images, petals and snow look and move as in the game, other effects are only listed |
 | P1 | Project manager | Done |
 | P2 | Reference mode | Done, one map at a time |
 | P2 | Prefabs | Done |
