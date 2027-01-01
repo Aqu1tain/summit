@@ -122,10 +122,13 @@ pub fn decor(editor: &CelesteMapEditor, painter: &Painter, side: Side, time: f32
     let painter = painter.with_clip_rect(
         editor.camera.rect_to_screen(frame).intersect(painter.clip_rect()),
     );
+    if side == Side::Background {
+        painter.rect_filled(painter.clip_rect(), 0.0, Color32::BLACK);
+    }
     let mut batch = Batch::new(editor.camera, frame);
-    for style in styles::list(map.document(), side) {
-        if styles::shows_in(style, &room.name) {
-            batch.images(&styles::images(style, frame, time, &assets.atlas));
+    for style in styles::drawn(map.document(), side) {
+        if styles::shows_in(&style, &room.name) {
+            batch.images(&styles::images(&style, frame, time, &assets.atlas));
         }
     }
     batch.paint(&painter);

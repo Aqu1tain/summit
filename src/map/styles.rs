@@ -1,6 +1,6 @@
 //! Stylegrounds: what is drawn behind and in front of the rooms.
 
-use eframe::egui::{vec2, Rect, Vec2};
+use eframe::egui::{vec2, Color32, Rect, Vec2};
 use serde_json::{json, Value};
 
 use crate::data::celeste_atlas::{Atlas, Image};
@@ -28,6 +28,22 @@ impl Side {
 pub fn list(document: &Document, side: Side) -> &[Value] {
     let style = child(&document.root, "Style");
     children(style.and_then(|style| child(style, side.element())))
+}
+
+/// The styles the game draws: those of a group, with the settings they share.
+pub fn drawn(document: &Document, side: Side) -> Vec<Value> {
+    let ungrouped = |style: &Value| match style["__name"] == "apply" {
+        true => children(Some(style)).iter().map(|child| inherited(style, child)).collect(),
+        false => vec![style.clone()],
+    };
+    list(document, side).iter().flat_map(ungrouped).collect()
+}
+
+fn inherited(group: &Value, style: &Value) -> Value {
+    let mut merged = group.as_object().cloned().unwrap_or_default();
+    merged.remove("__children");
+    merged.extend(style.as_object().cloned().unwrap_or_default());
+    Value::Object(merged)
 }
 
 fn list_mut(document: &mut Document, side: Side) -> &mut Vec<Value> {
@@ -137,8 +153,11 @@ pub fn images(style: &Value, view: Rect, time: f32, atlas: &Atlas) -> Vec<Image>
     let flip = |key: &str| if style[key] == true { -1.0 } else { 1.0 };
     let scale = vec2(flip("flipx"), flip("flipy"));
     let color = style["color"].as_str().and_then(parse_color);
-    let tint = color.unwrap_or(eframe::egui::Color32::WHITE);
-    let tint = tint.linear_multiply(value("alpha", 1.0).clamp(0.0, 1.0));
+    let seen_from = view.center();
+    let strength = value("alpha", 1.0)
+        * fade(style["fadex"].as_str(), seen_from.x)
+        * fade(style["fadey"].as_str(), seen_from.y);
+    let tint = faded(color.unwrap_or(Color32::WHITE), strength, style["blendmode"] == "additive");
 
     let rows = positions(start.y, size.y, view.height(), loops[1]);
     let columns = positions(start.x, size.x, view.width(), loops[0]);
@@ -146,6 +165,33 @@ pub fn images(style: &Value, view: Rect, time: f32, atlas: &Atlas) -> Vec<Image>
         .flat_map(|&y| columns.iter().map(move |&x| vec2(x, y)))
         .map(|corner| sprite.centered_image(view.min + corner + size * 0.5, scale, 0.0).tinted(tint))
         .collect()
+}
+
+/// The game mixes colors as they are stored, the editor as light: fading the
+/// stored values brings both close. Additive images are faded twice by the game.
+fn faded(color: Color32, strength: f32, additive: bool) -> Color32 {
+    let strength = strength.clamp(0.0, 1.0);
+    let scale = |channel: u8, by: f32| (f32::from(channel) * by).round() as u8;
+    let light = if additive { strength * strength } else { strength };
+    let alpha = if additive { 0 } else { scale(255, strength) };
+    let [r, g, b] = [color.r(), color.g(), color.b()].map(|channel| scale(channel, light));
+    Color32::from_rgba_premultiplied(r, g, b, alpha)
+}
+
+/// Strength at a position, from ranges such as `n200-n100,0-1:300-400,1-0`.
+fn fade(ranges: Option<&str>, at: f32) -> f32 {
+    let bounds = |text: &str| -> Option<(f32, f32)> {
+        let (from, to) = text.split_once('-')?;
+        let value = |text: &str| text.trim().replace('n', "-").parse().ok();
+        Some((value(from)?, value(to)?))
+    };
+    let strength = |range: &str| {
+        let (positions, strengths) = range.split_once(',')?;
+        let ((start, end), (from, to)) = (bounds(positions)?, bounds(strengths)?);
+        let progress = ((at - start) / (end - start).max(1.0)).clamp(0.0, 1.0);
+        Some(from + (to - from) * progress)
+    };
+    ranges.unwrap_or_default().split(':').filter_map(strength).product()
 }
 
 /// Where the camera would be to show a point, kept inside the room.
@@ -188,6 +234,40 @@ mod tests {
         let mut other = Document::empty("b");
         import(&mut other, &document);
         assert_eq!(list(&other, Side::Background).len(), 2);
+    }
+
+    #[test]
+    fn grouped_styles_share_the_settings_of_their_group() {
+        let mut document = Document::empty("a");
+        let images = json!([{ "__name": "parallax", "x": 5 }, { "__name": "parallax", "only": "b" }]);
+        let group = json!({ "__name": "apply", "only": "a", "loopx": false, "__children": images });
+        add(&mut document, Side::Background, json!({ "__name": "snowBg" }));
+        add(&mut document, Side::Background, group);
+        assert_eq!(
+            drawn(&document, Side::Background),
+            [
+                json!({ "__name": "snowBg" }),
+                json!({ "__name": "parallax", "only": "a", "loopx": false, "x": 5 }),
+                json!({ "__name": "parallax", "only": "b", "loopx": false }),
+            ]
+        );
+    }
+
+    #[test]
+    fn additive_images_only_add_a_little_light() {
+        let white = Color32::WHITE;
+        assert_eq!(faded(white, 0.5, false), Color32::from_rgba_premultiplied(128, 128, 128, 128));
+        assert_eq!(faded(white, 0.25, true), Color32::from_rgba_premultiplied(16, 16, 16, 0));
+    }
+
+    #[test]
+    fn images_fade_with_the_position() {
+        let ranges = Some("n200-n100,0-1:300-400,1-0");
+        assert_eq!(fade(None, 0.0), 1.0);
+        assert_eq!(fade(ranges, -300.0), 0.0);
+        assert_eq!(fade(ranges, -150.0), 0.5);
+        assert_eq!(fade(ranges, 0.0), 1.0);
+        assert_eq!(fade(ranges, 375.0), 0.25);
     }
 
     #[test]
