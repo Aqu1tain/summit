@@ -16,7 +16,7 @@ pub struct Document {
 impl Document {
     pub fn new(mut map: Value) -> Self {
         let levels = child_mut(&mut map, "levels")
-            .and_then(|levels| levels["__children"].as_array_mut())
+            .and_then(|levels| levels.get_mut("__children")?.as_array_mut())
             .map(std::mem::take)
             .unwrap_or_default();
         Self { root: Arc::new(map), levels: levels.into_iter().map(Arc::new).collect() }
@@ -147,7 +147,7 @@ pub fn child<'a>(element: &'a Value, name: &str) -> Option<&'a Value> {
 }
 
 pub fn child_mut<'a>(element: &'a mut Value, name: &str) -> Option<&'a mut Value> {
-    element["__children"].as_array_mut()?.iter_mut().find(|c| c["__name"] == name)
+    element.get_mut("__children")?.as_array_mut()?.iter_mut().find(|c| c["__name"] == name)
 }
 
 pub fn child_or_insert<'a>(element: &'a mut Value, name: &str) -> &'a mut Value {

@@ -143,7 +143,7 @@ pub fn shift(element: &mut Value, offset: Vec2) {
 
 pub fn shift_with_nodes(item: &mut Value, offset: Vec2) {
     shift(item, offset);
-    if let Some(nodes) = item["__children"].as_array_mut() {
+    if let Some(nodes) = item.get_mut("__children").and_then(Value::as_array_mut) {
         nodes.iter_mut().for_each(|node| shift(node, offset));
     }
 }

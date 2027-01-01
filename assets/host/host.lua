@@ -697,8 +697,12 @@ local function finish()
     return numbers, strings, grids
 end
 
+-- Milliseconds an object can take before its plugin is stopped.
+local ITEM_BUDGET = 200
+
 local function drawItem(room, item, index)
     currentItem = index
+    __budget(ITEM_BUDGET)
 
     local first = #numbers
     local ok, message = pcall(function()
@@ -748,6 +752,8 @@ function host.selection(room, kind, item)
         flat[#flat + 1] = r.height or 8
     end
 
+    __budget(ITEM_BUDGET)
+
     local ok, main, nodes = pcall(module.getSelection, room, item)
 
     add(ok and main or nil, item)
@@ -779,6 +785,8 @@ function host.triggers(room)
     local texts, colors = {}, {}
 
     for i, item in ipairs(room.triggers) do
+        __budget(ITEM_BUDGET)
+
         local ok, text, fill = pcall(host.trigger, room, item)
 
         texts[i] = ok and text or item._name

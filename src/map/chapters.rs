@@ -68,7 +68,7 @@ pub fn keep_rules(document: &mut Document, stem: &str) {
 fn mark_default_spawn(level: &mut Value) {
     let bottom = number(level, "height").unwrap_or_default();
     let Some(entities) = child_mut(level, "entities") else { return };
-    let Some(entities) = entities["__children"].as_array_mut() else { return };
+    let Some(entities) = entities.get_mut("__children").and_then(Value::as_array_mut) else { return };
     let mut spawns: Vec<&mut Value> =
         entities.iter_mut().filter(|entity| entity["__name"] == "player").collect();
     if spawns.iter().any(|spawn| spawn["isDefaultSpawn"] == true) {

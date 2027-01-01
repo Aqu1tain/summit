@@ -3,12 +3,16 @@
 mod files;
 mod syntax;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use log::{debug, warn};
-use mlua::{Function, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, Value as LuaValue, Variadic};
+use mlua::{
+    Function, HookTriggers, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, Value as LuaValue,
+    Variadic, VmState,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -23,6 +27,7 @@ pub struct Plugins {
     lua: Lua,
     host: Table,
     warnings: Rc<RefCell<BTreeMap<String, usize>>>,
+    deadline: Deadline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -94,6 +99,12 @@ pub enum Shape {
     Tiles { position: [f32; 2], tiles: Vec<Vec<char>>, background: bool },
 }
 
+type Deadline = Rc<Cell<Option<Instant>>>;
+
+const LOAD_TIME: Duration = Duration::from_secs(30);
+const CALL_TIME: Duration = Duration::from_secs(1);
+const CHECK_EVERY: u32 = 10_000;
+
 pub type TilesetNames = Vec<(String, char)>;
 
 impl Plugins {
@@ -102,16 +113,9 @@ impl Plugins {
         atlas: Rc<Atlas>,
         tilesets: [TilesetNames; 2],
     ) -> mlua::Result<Self> {
-        let libraries = StdLib::TABLE
-            | StdLib::STRING
-            | StdLib::MATH
-            | StdLib::BIT
-            | StdLib::PACKAGE
-            | StdLib::OS
-            | StdLib::DEBUG;
-        // SAFETY: `debug` is the only unsafe library here, plugins use it to find their own path.
-        let lua = unsafe { Lua::unsafe_new_with(libraries, LuaOptions::default()) };
+        let lua = interpreter();
         restrict(&lua)?;
+        let deadline = stop_when_late(&lua)?;
 
         let warnings = Rc::new(RefCell::new(BTreeMap::new()));
         let files = Rc::new(PluginFiles::new(mods.clone()));
@@ -126,8 +130,10 @@ impl Plugins {
             entry.set("path", plugin.path.to_string_lossy().into_owned())?;
             list.push(entry)?;
         }
+        deadline.set(Some(Instant::now() + LOAD_TIME));
         host.get::<Function>("load")?.call::<()>(list)?;
-        Ok(Self { lua, host, warnings })
+        deadline.set(None);
+        Ok(Self { lua, host, warnings, deadline })
     }
 
     /// Messages from plugins that failed, with how often they did.
@@ -274,7 +280,9 @@ impl Plugins {
     }
 
     fn call<R: mlua::FromLuaMulti>(&self, name: &str, args: impl mlua::IntoLuaMulti) -> Option<R> {
+        self.deadline.set(Some(Instant::now() + CALL_TIME));
         let result = self.host.get::<Function>(name).and_then(|f| f.call(args));
+        self.deadline.set(None);
         result
             .map_err(|e| {
                 let message = e.to_string();
@@ -297,6 +305,39 @@ impl Kind {
             Self::Trigger => "triggers",
         }
     }
+}
+
+/// Left without its compiler, which would run loops without ever checking the time.
+fn interpreter() -> Lua {
+    let libraries = StdLib::TABLE
+        | StdLib::STRING
+        | StdLib::MATH
+        | StdLib::BIT
+        | StdLib::PACKAGE
+        | StdLib::OS
+        | StdLib::DEBUG;
+    // SAFETY: `debug` is the only unsafe library here, plugins use it to find their own path.
+    unsafe { Lua::unsafe_new_with(libraries, LuaOptions::default()) }
+}
+
+/// Plugins are stopped past the deadline, or one that never ends would freeze the editor.
+/// The host gives each object a budget of its own with `__budget`.
+fn stop_when_late(lua: &Lua) -> mlua::Result<Deadline> {
+    let deadline = Deadline::default();
+    let checked = deadline.clone();
+    lua.set_global_hook(HookTriggers::new().every_nth_instruction(CHECK_EVERY), move |_, _| {
+        match checked.get().is_some_and(|deadline| Instant::now() > deadline) {
+            true => Err(mlua::Error::runtime("took too long and was stopped")),
+            false => Ok(VmState::Continue),
+        }
+    })?;
+    let granted = deadline.clone();
+    let budget = move |_: &Lua, milliseconds: u64| {
+        granted.set(Some(Instant::now() + Duration::from_millis(milliseconds)));
+        Ok(())
+    };
+    lua.globals().set("__budget", lua.create_function(budget)?)?;
+    Ok(deadline)
 }
 
 /// Plugins get no access to the disk, processes or native libraries.
@@ -451,6 +492,15 @@ fn string_list<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugins_that_never_end_are_stopped() {
+        let lua = interpreter();
+        stop_when_late(&lua).unwrap();
+        let endless = "__budget(20) local ok = pcall(function() while true do end end) return ok";
+        assert!(!lua.load(endless).eval::<bool>().unwrap());
+        assert_eq!(lua.load("__budget(1000) return 1 + 1").eval::<i32>().unwrap(), 2);
+    }
 
     #[test]
     fn every_bundled_source_is_valid_once_translated() {
