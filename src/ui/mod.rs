@@ -3,11 +3,14 @@ pub mod decor;
 pub mod dialogs;
 pub mod form;
 pub mod library;
+pub mod menus;
 pub mod overlays;
 pub mod paint;
 pub mod palette;
 pub mod panels;
 pub mod start;
+#[cfg(target_os = "macos")]
+pub mod system_menus;
 pub mod theme;
 pub mod toolbar;
 pub mod tools;

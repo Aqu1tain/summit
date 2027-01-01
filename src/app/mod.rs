@@ -27,6 +27,8 @@ use crate::map::prefabs::Prefab;
 use crate::map::room::Room;
 use crate::map::styles::Side;
 use crate::ui::tools::{self, Gesture, Tool};
+#[cfg(target_os = "macos")]
+use crate::ui::system_menus::{self, SystemMenus};
 use crate::ui::{canvas, dialogs, library, panels, start, theme, toolbar};
 
 const ZOOM_STEP: f32 = 1.2;
@@ -122,6 +124,8 @@ pub struct CelesteMapEditor {
     pub error: Option<String>,
     pub pending: Option<Action>,
     quitting: bool,
+    #[cfg(target_os = "macos")]
+    pub system_menus: Option<SystemMenus>,
 }
 
 impl Default for CelesteMapEditor {
@@ -163,6 +167,8 @@ impl Default for CelesteMapEditor {
             error: None,
             pending: None,
             quitting: false,
+            #[cfg(target_os = "macos")]
+            system_menus: None,
         }
     }
 }
@@ -278,6 +284,14 @@ impl CelesteMapEditor {
     }
 
     /// Keeps the press that dismisses a menu from also editing the map.
+    /// Whether the menus are in the bar of the system rather than in the window.
+    pub fn has_system_menus(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.system_menus.is_some();
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
     pub fn block_canvas(&mut self, overlay_open: bool, ctx: &egui::Context) {
         let still_pressed = ctx.input().pointer.any_down();
         let overlay_open = overlay_open || self.pending.is_some() || self.dialog.is_some();
@@ -386,6 +400,8 @@ impl CelesteMapEditor {
 
 impl eframe::App for CelesteMapEditor {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        #[cfg(target_os = "macos")]
+        system_menus::update(self, ctx);
         self.show(ctx);
         if self.quitting {
             frame.close();

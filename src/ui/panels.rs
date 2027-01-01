@@ -2,40 +2,27 @@ use eframe::egui::{
     self, vec2, Align, Align2, FontId, Layout, Rect, Response, RichText, Sense, TextStyle, Ui,
 };
 
-use crate::app::workspace::{Dialog, PlayFrom};
-use crate::app::{Action, CelesteMapEditor};
+use crate::app::workspace::PlayFrom;
+use crate::app::CelesteMapEditor;
 use crate::map::problems::{Fix, Problem, Severity};
 use crate::play::Status;
-use crate::ui::dialogs::{
-    export_mod, pick_celeste_dir, pick_map, pick_recording, pick_reference, save_map, save_map_as,
-};
-use crate::ui::tools;
+use crate::ui::menus;
 use crate::ui::theme::{
     bar_frame, counted, primary_button, ACCENT, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY,
 };
 
-const ZOOM_STEP: f32 = 1.2;
 const ROOM_ROW_HEIGHT: f32 = 28.0;
 const ROOM_ROW_PADDING: f32 = 16.0;
 
 pub fn menu_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
+    let in_window = !editor.has_system_menus();
+    if !in_window && editor.map.is_none() {
+        editor.block_canvas(false, ctx);
+        return;
+    }
     egui::TopBottomPanel::top("menu_bar").frame(bar_frame()).show(ctx, |ui| {
         egui::menu::bar(ui, |ui| {
-            let mut menu_open = false;
-            ui.menu_button("File", |ui| {
-                menu_open = true;
-                file_menu(editor, ui);
-            });
-            if editor.map.is_some() {
-                ui.menu_button("Edit", |ui| {
-                    menu_open = true;
-                    edit_menu(editor, ui);
-                });
-            }
-            ui.menu_button("View", |ui| {
-                menu_open = true;
-                view_menu(editor, ui);
-            });
+            let menu_open = in_window && menus::show(editor, ui);
             editor.block_canvas(menu_open, ctx);
             open_map_title(editor, ui);
         });
@@ -67,132 +54,6 @@ fn open_map_title(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         }
         ui.label(RichText::new(name).color(TEXT)).on_hover_text(path);
     });
-}
-
-fn file_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    let has_map = editor.map.is_some();
-    if ui.button("New project…").clicked() {
-        ui.close_menu();
-        editor.dialog = Some(Dialog::NewProject(Default::default()));
-    }
-    if ui.button("Open…").clicked() {
-        ui.close_menu();
-        pick_map(editor);
-    }
-    if ui.add_enabled(has_map, egui::Button::new("Save")).clicked() {
-        ui.close_menu();
-        save_map(editor);
-    }
-    if ui.add_enabled(has_map, egui::Button::new("Save as…")).clicked() {
-        ui.close_menu();
-        save_map_as(editor);
-    }
-    if ui.add_enabled(has_map, egui::Button::new("Export mod…")).clicked() {
-        ui.close_menu();
-        export_mod(editor);
-    }
-    ui.separator();
-    if ui.add_enabled(has_map, egui::Button::new("Map settings…")).clicked() {
-        ui.close_menu();
-        editor.dialog = Some(Dialog::MapSettings);
-    }
-    if ui.add_enabled(has_map, egui::Button::new("Earlier versions…")).clicked() {
-        ui.close_menu();
-        editor.dialog = Some(Dialog::Versions);
-    }
-    if ui.add_enabled(has_map, egui::Button::new("Reference map…")).clicked() {
-        ui.close_menu();
-        pick_reference(editor);
-    }
-    ui.separator();
-    if ui.button("Celeste folder…").clicked() {
-        ui.close_menu();
-        pick_celeste_dir(editor, ui.ctx());
-    }
-    ui.separator();
-    if ui.button("Quit").clicked() {
-        ui.close_menu();
-        editor.request(Action::Quit);
-    }
-}
-
-fn edit_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    let Some(history) = editor.map.as_ref().map(|map| &map.history) else { return };
-    let named = |verb: &str, label: Option<&str>| match label {
-        Some(label) => (format!("{verb} {}", label.to_lowercase()), true),
-        None => (verb.to_string(), false),
-    };
-    let (undo, can_undo) = named("Undo", history.undo_label());
-    let (redo, can_redo) = named("Redo", history.redo_label());
-    if ui.add_enabled(can_undo, egui::Button::new(undo)).clicked() {
-        editor.undo();
-    }
-    if ui.add_enabled(can_redo, egui::Button::new(redo)).clicked() {
-        editor.redo();
-    }
-    ui.separator();
-    let has_selection = !editor.selection.is_empty();
-    if ui.add_enabled(has_selection, egui::Button::new("Copy")).clicked() {
-        tools::copy(editor, ui.ctx());
-        ui.close_menu();
-    }
-    if ui.add_enabled(has_selection, egui::Button::new("Duplicate")).clicked() {
-        tools::duplicate(editor);
-        ui.close_menu();
-    }
-    if ui.add_enabled(has_selection, egui::Button::new("Delete")).clicked() {
-        tools::delete_selection(editor);
-        ui.close_menu();
-    }
-    if ui.button("Select all").clicked() {
-        tools::select_all(editor);
-        ui.close_menu();
-    }
-    ui.separator();
-    ui.checkbox(&mut editor.pixel_precision, "Move by pixels");
-}
-
-fn view_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    let view = &mut editor.view;
-    ui.checkbox(&mut view.all_rooms, "All rooms");
-    ui.checkbox(&mut view.fg_tiles, "Foreground tiles");
-    ui.checkbox(&mut view.bg_tiles, "Background tiles");
-    ui.checkbox(&mut view.fg_decals, "Foreground decals");
-    ui.checkbox(&mut view.bg_decals, "Background decals");
-    ui.checkbox(&mut view.entities, "Entities");
-    ui.checkbox(&mut view.triggers, "Triggers");
-    ui.checkbox(&mut view.grid, "Grid");
-    ui.checkbox(&mut view.labels, "Room names");
-    ui.separator();
-    ui.checkbox(&mut view.player, "Player view");
-    ui.checkbox(&mut view.hitboxes, "Hitboxes");
-    if ui.checkbox(&mut view.tests, "Test results").changed() {
-        editor.load_recordings();
-    }
-    if ui.button("Import test…").clicked() {
-        ui.close_menu();
-        pick_recording(editor);
-    }
-    ui.separator();
-
-    let center = editor.canvas_rect.center();
-    if ui.button("Zoom in").clicked() {
-        editor.camera.zoom_by(ZOOM_STEP, center);
-    }
-    if ui.button("Zoom out").clicked() {
-        editor.camera.zoom_by(1.0 / ZOOM_STEP, center);
-    }
-    if ui.button("Actual size").clicked() {
-        editor.camera.zoom_to(1.0, center);
-    }
-    if ui.button("Fit room").clicked() {
-        editor.focus_requested = true;
-    }
-    ui.separator();
-    if ui.button("Key bindings…").clicked() {
-        ui.close_menu();
-        editor.dialog = Some(Dialog::KeyBindings);
-    }
 }
 
 pub fn room_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
