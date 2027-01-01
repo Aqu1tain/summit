@@ -26,7 +26,7 @@ function flaglineHelper.getFlagLineSprites(room, entity, options)
     }
 
     local points = drawing.getSimpleCurve(start, stop, control)
-    local lineSprites = drawableLine.fromPoints(points, options.lineColor, 1):getDrawableSprite()
+    local lineSprites = drawableLine.fromPoints(points, options.WireColor or options.lineColor, 1):getDrawableSprite()
     local flagParts = {}
 
     local progress = 0
@@ -70,8 +70,8 @@ function flaglineHelper.getFlagLineSprites(room, entity, options)
             local leftHighlight = drawableRectangle.fromRectangle("fill", prevPoint[1], prevPoint[2], 1, height - 1, highlightColor)
             local rightHighlight = drawableRectangle.fromRectangle("fill", point[1], point[2], 1, height - 1, highlightColor)
 
-            local leftPin = drawableRectangle.fromRectangle("fill", prevPoint[1], prevPoint[2] - 1, 1, 3)
-            local rightPin = drawableRectangle.fromRectangle("fill", point[1], point[2] - 1, 1, 3)
+            local leftPin = drawableRectangle.fromRectangle("fill", prevPoint[1], prevPoint[2] - 1, 1, 3, options.pinColor)
+            local rightPin = drawableRectangle.fromRectangle("fill", point[1], point[2] - 1, 1, 3, options.pinColor)
 
             table.insert(flagParts, leftHighlight)
             table.insert(flagParts, rightHighlight)
