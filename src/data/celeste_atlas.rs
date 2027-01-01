@@ -1,480 +1,271 @@
-#![allow(dead_code, unused_imports, unused_variables)]
-
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, Read, Seek};
+use std::io::{self, BufReader, Read};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-use byteorder::{LittleEndian, ReadBytesExt};
-use eframe::egui;
-use image::RgbaImage;
-use lazy_static::lazy_static;
-use log::{debug, info, warn, error};
 
-/// Metadata for a sprite in a Celeste atlas
-#[derive(Debug, Clone)]
-pub struct SpriteMetadata {
-    pub x: i16,
-    pub y: i16,
-    pub width: i16,
-    pub height: i16,
-    pub offset_x: i16,
-    pub offset_y: i16,
-    pub real_width: i16,
-    pub real_height: i16,
+use byteorder::{LittleEndian, ReadBytesExt};
+use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, TextureHandle, TextureId, Vec2};
+
+const DIRECTIONS: [&str; 4] = ["up", "down", "left", "right"];
+
+/// A textured rect in map pixels, ready to draw.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Image {
+    pub texture_id: TextureId,
+    pub uv: Rect,
+    pub rect: Rect,
 }
 
-/// Represents a sprite from a Celeste atlas
+/// A trimmed sprite: `size` is what the atlas stores, `frame_size` the original image,
+/// and `trim` how much was cut from its top left corner.
 #[derive(Debug, Clone)]
 pub struct Sprite {
-    pub metadata: SpriteMetadata,
-    pub texture_id: egui::TextureId,
-    pub data_file: String,
-    // Added pre-computed UV coordinates for faster rendering
-    pub uv_rect: Option<egui::Rect>,
+    texture_id: TextureId,
+    size: Vec2,
+    pub frame_size: Vec2,
+    trim: Vec2,
+    atlas_pos: Pos2,
+    atlas_size: Vec2,
 }
 
-/// A Celeste texture atlas that contains multiple sprites
+impl Sprite {
+    fn region_uv(&self, region: Rect) -> Rect {
+        let to_uv = |p: Pos2| {
+            let texel = self.atlas_pos + p.to_vec2();
+            egui::pos2(texel.x / self.atlas_size.x, texel.y / self.atlas_size.y)
+        };
+        Rect::from_min_max(to_uv(region.min), to_uv(region.max))
+    }
+
+    pub fn image(&self, anchor: Pos2, justify: Vec2, scale: Vec2) -> Image {
+        Image {
+            texture_id: self.texture_id,
+            uv: self.region_uv(Rect::from_min_size(Pos2::ZERO, self.size)),
+            rect: self.placed(anchor, justify, scale),
+        }
+    }
+
+    pub fn region_image(&self, region: Rect, rect: Rect) -> Image {
+        Image { texture_id: self.texture_id, uv: self.region_uv(region), rect }
+    }
+
+    /// Map rect of the sprite when `anchor` sits at `justify` (0..1) of its frame.
+    /// A negative scale yields an inverted rect, which mirrors the sprite.
+    fn placed(&self, anchor: Pos2, justify: Vec2, scale: Vec2) -> Rect {
+        let min = anchor + (self.trim - justify * self.frame_size) * scale;
+        Rect::from_min_max(min, min + self.size * scale)
+    }
+}
+
 pub struct Atlas {
-    pub name: String,
-    pub sprites: HashMap<String, Sprite>,
-    pub textures: HashMap<String, egui::TextureHandle>,
-    pub data_files: Vec<String>,
-    // Added to store raw image data for sprite extraction
-    pub images: HashMap<String, RgbaImage>,
-}
-
-lazy_static! {
-    pub static ref GLOBAL_SPRITE_MAP: Mutex<HashMap<String, (String, Sprite)>> = Mutex::new(HashMap::new());
+    sprites: HashMap<String, Sprite>,
+    paths_by_segment: HashMap<String, Vec<String>>,
+    _textures: Vec<TextureHandle>,
 }
 
 impl Atlas {
-    pub fn new(name: &str) -> Self {
-        Self {
-            name: name.to_string(),
-            sprites: HashMap::new(),
-            textures: HashMap::new(),
-            data_files: Vec::new(),
-            images: HashMap::new(),
+    pub fn load(name: &str, atlas_dir: &Path, ctx: &egui::Context) -> io::Result<Self> {
+        let mut meta = BufReader::new(File::open(atlas_dir.join(format!("{name}.meta")))?);
+        skip_meta_header(&mut meta)?;
+
+        let mut sprites = HashMap::new();
+        let mut textures = Vec::new();
+        for _ in 0..meta.read_i16::<LittleEndian>()? {
+            let data_file = read_string(&mut meta)?;
+            let image = load_data_file(&atlas_dir.join(format!("{data_file}.data")))?;
+            let atlas_size = egui::vec2(image.size[0] as f32, image.size[1] as f32);
+            let texture = ctx.load_texture(&data_file, image, egui::TextureFilter::Nearest);
+
+            for _ in 0..meta.read_i16::<LittleEndian>()? {
+                let path = read_string(&mut meta)?.replace('\\', "/");
+                sprites.insert(path, read_sprite(&mut meta, texture.id(), atlas_size)?);
+            }
+            textures.push(texture);
         }
+
+        Ok(Self {
+            paths_by_segment: index_by_segment(sprites.keys()),
+            sprites,
+            _textures: textures,
+        })
     }
 
-    pub fn get_sprite(&self, path: &str) -> Option<&Sprite> {
+    pub fn sprite(&self, path: &str) -> Option<&Sprite> {
         self.sprites.get(path)
     }
+
+    /// Best guess at the sprite of an entity, from its name alone.
+    pub fn entity_sprite(&self, entity_name: &str) -> Option<&Sprite> {
+        self.sprite(find_entity_path(&self.paths_by_segment, entity_name)?)
+    }
 }
 
-/// Manages multiple Celeste texture atlases
-pub struct AtlasManager {
-    pub atlases: HashMap<String, Atlas>,
-    texture_id_to_atlas: HashMap<egui::TextureId, String>,
-    entity_sprite_cache: HashMap<String, Option<String>>,
+fn find_entity_path<'a>(
+    paths_by_segment: &'a HashMap<String, Vec<String>>,
+    entity_name: &str,
+) -> Option<&'a str> {
+    let name = entity_name.to_lowercase();
+    if let Some(paths) = paths_by_segment.get(&name) {
+        return paths.first().map(String::as_str);
+    }
+
+    let (base, direction) = DIRECTIONS
+        .iter()
+        .find_map(|d| Some((name.strip_suffix(d)?, *d)))?;
+    let paths = paths_by_segment.get(base)?;
+    paths
+        .iter()
+        .find(|path| path.to_lowercase().contains(&format!("_{direction}")))
+        .or(paths.first())
+        .map(String::as_str)
 }
 
-impl AtlasManager {
-    pub fn new() -> Self {
-        Self {
-            atlases: HashMap::new(),
-            texture_id_to_atlas: HashMap::new(),
-            entity_sprite_cache: HashMap::new(),
+fn index_by_segment<'a>(paths: impl Iterator<Item = &'a String>) -> HashMap<String, Vec<String>> {
+    let mut index: HashMap<String, Vec<String>> = HashMap::new();
+    for path in paths {
+        for segment in path.to_lowercase().split('/') {
+            index.entry(segment.to_string()).or_default().push(path.clone());
+        }
+    }
+    for paths in index.values_mut() {
+        paths.sort_by_cached_key(|path| (Reverse(frame_rank(path)), path.len(), path.clone()));
+    }
+    index
+}
+
+fn frame_rank(path: &str) -> u8 {
+    let path = path.to_lowercase();
+    if path.ends_with("idle00") || path.ends_with("normal00") {
+        return 2;
+    }
+    path.ends_with("00") as u8
+}
+
+fn skip_meta_header(meta: &mut impl Read) -> io::Result<()> {
+    meta.read_i32::<LittleEndian>()?;
+    read_string(meta)?;
+    meta.read_i32::<LittleEndian>()?;
+    Ok(())
+}
+
+fn read_sprite(meta: &mut impl Read, texture_id: TextureId, atlas_size: Vec2) -> io::Result<Sprite> {
+    let mut read_pair = || -> io::Result<Vec2> {
+        let x = meta.read_i16::<LittleEndian>()?;
+        let y = meta.read_i16::<LittleEndian>()?;
+        Ok(egui::vec2(x as f32, y as f32))
+    };
+    Ok(Sprite {
+        texture_id,
+        atlas_size,
+        atlas_pos: read_pair()?.to_pos2(),
+        size: read_pair()?,
+        trim: -read_pair()?,
+        frame_size: read_pair()?,
+    })
+}
+
+fn read_string(reader: &mut impl Read) -> io::Result<String> {
+    let length = reader.read_u8()? as usize;
+    let mut buffer = vec![0; length];
+    reader.read_exact(&mut buffer)?;
+    String::from_utf8(buffer).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+fn load_data_file(path: &Path) -> io::Result<ColorImage> {
+    decode_image(&mut BufReader::new(File::open(path)?))
+}
+
+/// Run-length encoded BGR(A) pixels, with alpha already premultiplied.
+fn decode_image(data: &mut impl Read) -> io::Result<ColorImage> {
+    let width = data.read_i32::<LittleEndian>()? as usize;
+    let height = data.read_i32::<LittleEndian>()? as usize;
+    let has_alpha = data.read_u8()? != 0;
+
+    let mut pixels = Vec::with_capacity(width * height);
+    while pixels.len() < width * height {
+        let repeat = data.read_u8()? as usize;
+        let color = read_color(data, has_alpha)?;
+        pixels.extend(std::iter::repeat_n(color, repeat));
+    }
+    pixels.truncate(width * height);
+
+    Ok(ColorImage { size: [width, height], pixels })
+}
+
+fn read_color(data: &mut impl Read, has_alpha: bool) -> io::Result<Color32> {
+    let alpha = if has_alpha { data.read_u8()? } else { 255 };
+    if alpha == 0 {
+        return Ok(Color32::TRANSPARENT);
+    }
+    let (b, g, r) = (data.read_u8()?, data.read_u8()?, data.read_u8()?);
+    Ok(Color32::from_rgba_premultiplied(r, g, b, alpha))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::{pos2, vec2};
+
+    fn sprite() -> Sprite {
+        Sprite {
+            texture_id: TextureId::default(),
+            size: vec2(10.0, 6.0),
+            frame_size: vec2(16.0, 16.0),
+            trim: vec2(2.0, 4.0),
+            atlas_pos: pos2(100.0, 50.0),
+            atlas_size: vec2(200.0, 100.0),
         }
     }
 
-    /// Load a Celeste atlas from a .meta file
-    pub fn load_atlas(&mut self, name: &str, celeste_dir: &Path, ctx: &egui::Context) -> io::Result<()> {
-        debug!("Loading atlas '{}'", name);
-        // On MacOS, Celeste's assets are inside Celeste.app/Contents/Resources/Content/Graphics/Atlases
-        // If the provided celeste_dir contains 'Celeste.app', use as-is. Otherwise, append 'Celeste.app'.
-        let mut atlas_base = celeste_dir.to_path_buf();
-        #[cfg(target_os = "macos")]
-        {
-            use std::ffi::OsStr;
-            if !celeste_dir.ends_with("Celeste.app") {
-                atlas_base = atlas_base.join("Celeste.app");
-            }
-            // Always append Contents/Resources
-            atlas_base = atlas_base.join("Contents").join("Resources");
-        }
-        let atlas_path = atlas_base
-            .join("Content")
-            .join("Graphics")
-            .join("Atlases");
-
-        let meta_path = atlas_path.join(format!("{}.meta", name));
-
-        if !meta_path.exists() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("Meta file not found: {}", meta_path.display())
-            ));
-        }
-
-        let mut atlas = Atlas::new(name);
-        self.load_meta_file(&meta_path, &mut atlas, &atlas_path, ctx)?;
-
-        debug!("Loaded {} sprites in atlas '{}'", atlas.sprites.len(), name);
-        debug!("Loaded {} textures in atlas '{}'", atlas.textures.len(), name);
-        debug!("Loaded {} images in atlas '{}'", atlas.images.len(), name);
-
-        // Update texture ID to atlas mapping
-        for texture in atlas.textures.values() {
-            self.texture_id_to_atlas.insert(texture.id(), name.to_string());
-        }
-
-        // Register all sprites in the global mapping
-        for (path, sprite) in &atlas.sprites {
-            // Ensure keys are stored as-is (should already be normalized with "decals/" prefix)
-            Self::register_sprite_global(name, path, sprite);
-        }
-
-        self.atlases.insert(name.to_string(), atlas);
-
-        Ok(())
+    #[test]
+    fn decodes_runs_and_keeps_premultiplied_alpha() {
+        let mut data = vec![3, 0, 0, 0, 1, 0, 0, 0, 1];
+        data.extend([2, 128, 10, 20, 30]);
+        data.extend([1, 0]);
+        let image = decode_image(&mut data.as_slice()).unwrap();
+        let translucent = Color32::from_rgba_premultiplied(30, 20, 10, 128);
+        assert_eq!(image.pixels, [translucent, translucent, Color32::TRANSPARENT]);
     }
 
-    /// Load a .meta file and parse its contents
-    fn load_meta_file(&self, meta_path: &Path, atlas: &mut Atlas, atlas_dir: &Path, ctx: &egui::Context) -> io::Result<()> {
-        let mut file = File::open(meta_path)?;
-
-        // Split into smaller functions for clarity
-        self.read_meta_header(&mut file)?;
-        self.read_atlas_data(&mut file, atlas, atlas_dir, ctx)
+    #[test]
+    fn truncated_image_is_an_error() {
+        assert!(decode_image(&mut [9, 0, 0, 0, 9, 0, 0, 0, 1, 2].as_slice()).is_err());
     }
 
-    /// Read the meta file header
-    fn read_meta_header(&self, file: &mut File) -> io::Result<()> {
-        // Skip header (4 bytes signature + variable-length string + 4 bytes value)
-        let _ = file.read_i32::<LittleEndian>()?;
-        self.read_string(file)?;
-        let _ = file.read_i32::<LittleEndian>()?;
-        Ok(())
+    #[test]
+    fn placement_restores_trimmed_frame() {
+        let rect = sprite().placed(pos2(8.0, 8.0), vec2(0.5, 0.5), vec2(1.0, 1.0));
+        assert_eq!(rect, Rect::from_min_size(pos2(2.0, 4.0), vec2(10.0, 6.0)));
     }
 
-    /// Read the actual atlas data
-    fn read_atlas_data(&self, file: &mut File, atlas: &mut Atlas, atlas_dir: &Path, ctx: &egui::Context) -> io::Result<()> {
-        // Read count of data files
-        let count = file.read_i16::<LittleEndian>()?;
-
-        // Read each data file
-        for _ in 0..count {
-            let data_file = self.read_string(file)?;
-            atlas.data_files.push(data_file.clone());
-
-            let sprites_count = file.read_i16::<LittleEndian>()?;
-
-            let data_path = atlas_dir.join(format!("{}.data", data_file));
-            let image = self.load_data_file(&data_path)?;
-
-            // Store the raw image for later sprite extraction
-            atlas.images.insert(data_file.clone(), image.clone());
-
-            // Create texture and add to atlas
-            let texture_name = format!("{}_{}", atlas.name, data_file);
-            let texture_handle = self.add_image_to_egui(ctx, &image, &texture_name);
-            let texture_id = texture_handle.id();
-            atlas.textures.insert(data_file.clone(), texture_handle);
-
-            // Size needed for UV calculations
-            let atlas_width = image.width() as f32;
-            let atlas_height = image.height() as f32;
-
-            // Read each sprite in the data file
-            for _ in 0..sprites_count {
-                let path = self.read_string(file)?;
-                let path = path.replace("\\", "/");
-
-                let metadata = SpriteMetadata {
-                    x: file.read_i16::<LittleEndian>()?,
-                    y: file.read_i16::<LittleEndian>()?,
-                    width: file.read_i16::<LittleEndian>()?,
-                    height: file.read_i16::<LittleEndian>()?,
-                    offset_x: file.read_i16::<LittleEndian>()?,
-                    offset_y: file.read_i16::<LittleEndian>()?,
-                    real_width: file.read_i16::<LittleEndian>()?,
-                    real_height: file.read_i16::<LittleEndian>()?,
-                };
-
-                // Pre-compute UV coordinates
-                let uv_min = egui::pos2(
-                    metadata.x as f32 / atlas_width,
-                    metadata.y as f32 / atlas_height,
-                );
-                let uv_max = egui::pos2(
-                    (metadata.x as f32 + metadata.width as f32) / atlas_width,
-                    (metadata.y as f32 + metadata.height as f32) / atlas_height,
-                );
-                let uv_rect = egui::Rect::from_min_max(uv_min, uv_max);
-
-                let sprite = Sprite {
-                    metadata,
-                    texture_id,
-                    data_file: data_file.clone(),
-                    uv_rect: Some(uv_rect),
-                };
-
-                atlas.sprites.insert(path, sprite);
-            }
-        }
-
-        Ok(())
+    #[test]
+    fn negative_scale_mirrors_around_anchor() {
+        let rect = sprite().placed(pos2(8.0, 8.0), vec2(0.5, 0.5), vec2(-1.0, 1.0));
+        assert_eq!((rect.min.x, rect.max.x), (14.0, 4.0));
     }
 
-    /// Read a variable-length string from a binary file
-    fn read_string<R: Read>(&self, reader: &mut R) -> io::Result<String> {
-        let length = reader.read_u8()? as usize;
-        let mut buffer = vec![0u8; length];
-        reader.read_exact(&mut buffer)?;
-
-        String::from_utf8(buffer)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    #[test]
+    fn region_uv_is_relative_to_sprite() {
+        let uv = sprite().region_uv(Rect::from_min_size(pos2(8.0, 0.0), vec2(8.0, 8.0)));
+        assert_eq!(uv.min, pos2(0.54, 0.5));
     }
 
-    /// Load a Celeste .data file which contains a run-length encoded image
-    pub fn load_data_file(&self, data_path: &Path) -> io::Result<RgbaImage> {
-        use std::io::Read;
-        debug!("Attempting to open .data file: {}", data_path.display());
-        let mut file = File::open(data_path)?;
-
-        // Read header: width (i32), height (i32), has_alpha (u8)
-        let width = file.read_i32::<LittleEndian>()? as u32;
-        let height = file.read_i32::<LittleEndian>()? as u32;
-        let has_alpha = file.read_u8()? != 0;
-        debug!("width: {width}, height: {height}, has_alpha: {has_alpha}");
-
-        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
-        let mut total_pixels = 0u32;
-
-        let mut repeats_left = 0u8;
-        let mut r = 0u8;
-        let mut g = 0u8;
-        let mut b = 0u8;
-        let mut a = 255u8;
-
-        while total_pixels < width * height {
-            if repeats_left == 0 {
-                let rep = file.read_u8()?;
-                repeats_left = rep;
-                if has_alpha {
-                    let alpha = file.read_u8()?;
-                    if alpha > 0 {
-                        b = file.read_u8()?;
-                        g = file.read_u8()?;
-                        r = file.read_u8()?;
-                        a = alpha;
-                    } else {
-                        r = 0;
-                        g = 0;
-                        b = 0;
-                        a = 0;
-                    }
-                } else {
-                    b = file.read_u8()?;
-                    g = file.read_u8()?;
-                    r = file.read_u8()?;
-                    a = 255;
-                }
-            }
-            // Write pixel
-            pixels.push(r);
-            pixels.push(g);
-            pixels.push(b);
-            pixels.push(a);
-            repeats_left -= 1;
-            total_pixels += 1;
-        }
-
-        debug!("Finished decoding. Total pixels: {}", pixels.len() / 4);
-        let image = RgbaImage::from_vec(width, height, pixels)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "failed to create image from buffer"))?;
-        Ok(image)
+    fn index(paths: &[&str]) -> HashMap<String, Vec<String>> {
+        let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
+        index_by_segment(paths.iter())
     }
 
-    /// Convert RgbaImage to egui texture
-    fn add_image_to_egui(&self, ctx: &egui::Context, image: &RgbaImage, name: &str) -> egui::TextureHandle {
-        let size = [image.width() as usize, image.height() as usize];
-        let pixels = image.as_flat_samples();
-
-        let color_image = egui::ColorImage::from_rgba_unmultiplied(
-            size,
-            pixels.as_slice()
-        );
-
-        ctx.load_texture(name, color_image, egui::TextureFilter::Nearest)
+    #[test]
+    fn entity_lookup_prefers_idle_frames() {
+        let index = index(&["objects/spring/white", "objects/spring/00", "objects/spring/idle00"]);
+        assert_eq!(find_entity_path(&index, "Spring"), Some("objects/spring/idle00"));
     }
 
-    /// Get a sprite by path from a specific atlas
-    pub fn get_sprite(&self, atlas_name: &str, sprite_path: &str) -> Option<&Sprite> {
-        if let Some(atlas) = self.atlases.get(atlas_name) {
-            if !atlas.sprites.contains_key(sprite_path) {
-                debug!("Sprite not found: '{}'. Available keys (first 10): {:?}", sprite_path, atlas.sprites.keys().take(10).collect::<Vec<_>>());
-            } else {
-                debug!("Sprite found: '{}'", sprite_path);
-            }
-            atlas.get_sprite(sprite_path)
-        } else {
-            debug!("Atlas '{}' not found!", atlas_name);
-            None
-        }
-    }
-
-    /// Get the raw image data from an atlas
-    pub fn get_atlas_image(&self, atlas_name: &str, data_file: &str) -> Option<&RgbaImage> {
-        debug!("get_atlas_image('{}', '{}')", atlas_name, data_file);
-        self.atlases.get(atlas_name)?.images.get(data_file)
-    }
-
-    /// Draw a sprite to the screen
-    pub fn draw_sprite(&self, sprite: &Sprite, painter: &egui::Painter, rect: egui::Rect, tint: egui::Color32) {
-        // Use the pre-computed UV coordinates if available
-        if let Some(uv_rect) = &sprite.uv_rect {
-            // Create mesh for the sprite
-            let mut mesh = egui::epaint::Mesh::with_texture(sprite.texture_id);
-            mesh.add_rect_with_uv(rect, *uv_rect, tint);
-            painter.add(egui::epaint::Shape::mesh(mesh));
-            return;
-        }
-
-        // Fall back to computing UV coordinates on the fly if needed
-        // This should rarely happen since we pre-compute UVs when loading
-        let atlas_name = match self.texture_id_to_atlas.get(&sprite.texture_id) {
-            Some(name) => name,
-            None => return, // Can't find the atlas, can't draw the sprite
-        };
-
-        let atlas = match self.atlases.get(atlas_name) {
-            Some(atlas) => atlas,
-            None => return, // Can't find the atlas, can't draw the sprite
-        };
-
-        let texture = atlas.textures.values().find(|t| t.id() == sprite.texture_id).unwrap();
-        let atlas_width = texture.size_vec2().x;
-        let atlas_height = texture.size_vec2().y;
-
-        // Sprite metadata gives the position of the full tileset in the atlas
-        let sprite_x = sprite.metadata.x as f32;
-        let sprite_y = sprite.metadata.y as f32;
-        // Compute UV coordinates for the sprite within the atlas
-        let uv_min = egui::pos2(
-            sprite_x / atlas_width,
-            sprite_y / atlas_height,
-        );
-        let uv_max = egui::pos2(
-            (sprite_x + sprite.metadata.width as f32) / atlas_width,
-            (sprite_y + sprite.metadata.height as f32) / atlas_height,
-        );
-
-        let uv_rect = egui::Rect::from_min_max(uv_min, uv_max);
-
-        // Create mesh for the sprite
-        let mut mesh = egui::epaint::Mesh::with_texture(sprite.texture_id);
-        mesh.add_rect_with_uv(rect, uv_rect, tint);
-        painter.add(egui::epaint::Shape::mesh(mesh));
-    }
-
-    /// Draw a sprite subregion to the screen (e.g., an 8x8 tile from a tileset)
-    pub fn draw_sprite_region(
-        &self,
-        sprite: &Sprite,
-        painter: &egui::Painter,
-        rect: egui::Rect,
-        tint: egui::Color32,
-        region: egui::Rect, // in sprite-local pixel coordinates
-    ) {
-        let atlas_name = match self.texture_id_to_atlas.get(&sprite.texture_id) {
-            Some(name) => name,
-            None => return,
-        };
-        let atlas = match self.atlases.get(atlas_name) {
-            Some(atlas) => atlas,
-            None => return,
-        };
-        let texture = atlas.textures.values().find(|t| t.id() == sprite.texture_id).unwrap();
-        let atlas_width = texture.size_vec2().x;
-        let atlas_height = texture.size_vec2().y;
-        // Sprite metadata gives the position of the full tileset in the atlas
-        let sprite_x = sprite.metadata.x as f32;
-        let sprite_y = sprite.metadata.y as f32;
-        // Compute UVs for the subregion
-        let uv_min = egui::pos2(
-            (sprite_x + region.min.x) / atlas_width,
-            (sprite_y + region.min.y) / atlas_height,
-        );
-        let uv_max = egui::pos2(
-            (sprite_x + region.max.x) / atlas_width,
-            (sprite_y + region.max.y) / atlas_height,
-        );
-        let uv_rect = egui::Rect::from_min_max(uv_min, uv_max);
-        // Create mesh for the subregion
-        let mut mesh = egui::epaint::Mesh::with_texture(sprite.texture_id);
-        mesh.add_rect_with_uv(rect, uv_rect, tint);
-        painter.add(egui::epaint::Shape::mesh(mesh));
-    }
-
-    pub fn resolve_entity_sprite(&mut self, atlas_name: &str, entity_name: &str) -> Option<String> {
-        if let Some(cached) = self.entity_sprite_cache.get(entity_name) {
-            return cached.clone();
-        }
-
-        let result = self.find_entity_sprite(atlas_name, entity_name);
-        self.entity_sprite_cache.insert(entity_name.to_string(), result.clone());
-        result
-    }
-
-    fn find_entity_sprite(&self, atlas_name: &str, entity_name: &str) -> Option<String> {
-        let atlas = self.atlases.get(atlas_name)?;
-        let name_lower = entity_name.to_lowercase();
-
-        let mut search_terms = vec![name_lower.clone()];
-        for suffix in &["up", "down", "left", "right"] {
-            if let Some(stripped) = name_lower.strip_suffix(suffix) {
-                if !stripped.is_empty() {
-                    search_terms.push(stripped.to_string());
-                }
-            }
-        }
-
-        for term in &search_terms {
-            let matches: Vec<&str> = atlas.sprites.keys()
-                .map(|k| k.as_str())
-                .filter(|path| {
-                    path.to_lowercase().split('/').any(|seg| seg == term.as_str())
-                })
-                .collect();
-
-            if let Some(best) = Self::pick_best_frame(&matches) {
-                return Some(best.to_string());
-            }
-        }
-        None
-    }
-
-    fn pick_best_frame<'a>(candidates: &[&'a str]) -> Option<&'a str> {
-        if candidates.is_empty() { return None; }
-
-        for pref in &["idle00", "normal00"] {
-            if let Some(m) = candidates.iter().find(|p| p.to_lowercase().ends_with(pref)) {
-                return Some(m);
-            }
-        }
-
-        let mut with_00: Vec<&&str> = candidates.iter()
-            .filter(|p| p.to_lowercase().ends_with("00"))
-            .collect();
-        with_00.sort_by_key(|p| p.len());
-        if let Some(m) = with_00.first() {
-            return Some(m);
-        }
-
-        candidates.iter().min_by_key(|p| p.len()).copied()
-    }
-
-    /// Register a sprite globally
-    pub fn register_sprite_global(atlas_name: &str, path: &str, sprite: &Sprite) {
-        GLOBAL_SPRITE_MAP.lock().unwrap().insert(path.to_string(), (atlas_name.to_string(), sprite.clone()));
-    }
-
-    /// Get a sprite globally by path
-    pub fn get_sprite_global(path: &str) -> Option<(String, Sprite)> {
-        GLOBAL_SPRITE_MAP.lock().unwrap().get(path).cloned()
+    #[test]
+    fn entity_lookup_honours_direction() {
+        let index = index(&["danger/spikes/default_down00", "danger/spikes/default_up00"]);
+        assert_eq!(find_entity_path(&index, "spikesUp"), Some("danger/spikes/default_up00"));
+        assert_eq!(find_entity_path(&index, "unknown"), None);
     }
 }

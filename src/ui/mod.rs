@@ -1,4 +1,3 @@
+pub mod canvas;
 pub mod dialogs;
-pub mod input;
-pub mod render;
-pub mod loading;
+pub mod panels;
