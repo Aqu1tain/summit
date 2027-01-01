@@ -237,6 +237,10 @@ impl CelesteMapEditor {
     }
 
     pub fn save_as(&mut self, path: &Path) -> bool {
+        if self.assets.as_ref().is_some_and(|assets| path.starts_with(assets.maps_dir())) {
+            self.error = Some("That folder holds the game's own maps, pick another one".to_string());
+            return false;
+        }
         let chapter = self.is_game_map();
         let result = self.map.as_mut().map_or(Ok(()), |map| {
             let stem = map.name();
