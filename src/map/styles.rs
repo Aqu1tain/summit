@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 use crate::data::celeste_atlas::{Atlas, Image};
 use crate::map::document::{child, child_or_insert, children, children_mut, number, Document};
-use crate::map::room::parse_color;
+use crate::map::room::color_of;
 
 /// What the game shows at once.
 pub const VIEW: Vec2 = Vec2::new(320.0, 180.0);
@@ -102,6 +102,11 @@ pub fn label(style: &Value) -> String {
     }
 }
 
+/// Whether the style is there from the start, rather than once something happened.
+pub fn shows_at_first(style: &Value) -> bool {
+    style["flag"].as_str().unwrap_or_default().is_empty()
+}
+
 /// Whether the style shows in the room, from its `only` and `exclude` lists.
 pub fn shows_in(style: &Value, room: &str) -> bool {
     let listed = |key: &str| {
@@ -152,7 +157,7 @@ pub fn images(style: &Value, view: Rect, time: f32, atlas: &Atlas) -> Vec<Image>
     };
     let flip = |key: &str| if style[key] == true { -1.0 } else { 1.0 };
     let scale = vec2(flip("flipx"), flip("flipy"));
-    let color = style["color"].as_str().and_then(parse_color);
+    let color = color_of(&style["color"]);
     let seen_from = view.center();
     let strength = value("alpha", 1.0)
         * fade(style["fadex"].as_str(), seen_from.x)

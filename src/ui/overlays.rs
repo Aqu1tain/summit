@@ -8,7 +8,8 @@ use crate::map::items::{position, Layer};
 use crate::map::physics::{self, Hitbox};
 use crate::map::room::Room;
 use crate::map::styles::{self, Side};
-use crate::map::weather;
+use crate::map::light;
+use crate::map::weather::{self, Quad, Scene};
 use crate::ui::blend::Blended;
 use crate::ui::theme::{counted, RAISED, TEXT};
 
@@ -125,16 +126,49 @@ pub fn decor(editor: &CelesteMapEditor, painter: &Painter, side: Side, time: f32
     if side == Side::Background {
         painter.rect_filled(area, 0.0, Color32::BLACK);
     }
+    let wind = weather::wind(&room.level);
+    let scene = Scene { view: frame, time, wind, atlas: &assets.atlas };
     let mut layer = Blended::default();
+    if side == Side::Foreground {
+        layer.quads(&shadows(editor, room, frame, &scene), &editor.camera);
+    }
     for style in styles::drawn(map.document(), side) {
-        if styles::shows_in(&style, &room.name) {
+        if styles::shows_at_first(&style) && styles::shows_in(&style, &room.name) {
             let adds = style["blendmode"] == "additive";
             layer.images(&styles::images(&style, frame, time, &assets.atlas), adds, &editor.camera);
-            let effect = style["__name"].as_str().unwrap_or_default();
-            layer.images(&weather::images(effect, frame, time, &assets.atlas), false, &editor.camera);
+            layer.quads(&weather::quads(&style, &scene), &editor.camera);
         }
     }
     layer.paint(&painter, area);
+}
+
+/// The dark of a room, with holes where something shines and around the cursor.
+fn shadows(editor: &CelesteMapEditor, room: &Room, frame: Rect, scene: &Scene) -> Vec<Quad> {
+    const CELL: f32 = 8.0;
+    let Some(map) = &editor.map else { return Vec::new() };
+    let darkness = light::darkness(&room.level, &map.document().root);
+    if darkness < 0.02 {
+        return Vec::new();
+    }
+    let player = editor.pointer.or(editor.last_pointer).map(light::of_player);
+    let mut lights = light::lights(&room.level, room.bounds.min);
+    lights.extend(player);
+    let lights = light::reaching(lights, frame);
+
+    let color = |p: Pos2| {
+        let alpha = light::darkness_at(p, darkness, &lights) * 255.0;
+        Color32::from_rgba_premultiplied(0, 0, 0, alpha.round() as u8)
+    };
+    let white = scene.atlas.white();
+    let (columns, rows) = ((frame.width() / CELL).ceil() as i32, (frame.height() / CELL).ceil() as i32);
+    let cells = (0..rows).flat_map(|y| (0..columns).map(move |x| (x, y)));
+    cells
+        .map(|(x, y)| {
+            let corner = frame.min + Vec2::new(x as f32, y as f32) * CELL;
+            let image = white.fitted(Rect::from_min_size(corner, Vec2::splat(CELL)));
+            Quad { image, colors: image.corners.map(color) }
+        })
+        .collect()
 }
 
 /// Dims everything the player would not see.

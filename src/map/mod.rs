@@ -4,6 +4,7 @@ pub mod document;
 pub mod file;
 pub mod items;
 pub mod physics;
+pub mod light;
 pub mod prefabs;
 pub mod problems;
 pub mod room;

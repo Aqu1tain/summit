@@ -604,7 +604,15 @@ fn place_decal(sprite: &Sprite, decal: &Value, origin: Pos2) -> Image {
         vec2(number(decal, "scaleX").unwrap_or(1.0), number(decal, "scaleY").unwrap_or(1.0));
     let rotation = number(decal, "rotation").unwrap_or(0.0).to_radians();
     let image = sprite.centered_image(origin + position(decal), scale, rotation);
-    image.tinted(decal["color"].as_str().and_then(parse_color).unwrap_or(Color32::WHITE))
+    image.tinted(color_of(&decal["color"]).unwrap_or(Color32::WHITE))
+}
+
+/// A color as maps write it. Those made of digits only end up stored as numbers.
+pub fn color_of(value: &Value) -> Option<Color32> {
+    match value.as_i64() {
+        Some(digits) => parse_color(&format!("{digits:06}")),
+        None => parse_color(value.as_str()?),
+    }
 }
 
 pub fn parse_color(hex: &str) -> Option<Color32> {
@@ -653,6 +661,14 @@ mod tests {
             ],
         });
         Room::parse(Arc::new(level), None)
+    }
+
+    #[test]
+    fn colors_of_digits_are_read_back() {
+        assert_eq!(color_of(&json!(0)), Some(Color32::BLACK));
+        assert_eq!(color_of(&json!(1020)), Some(Color32::from_rgb(0, 0x10, 0x20)));
+        assert_eq!(color_of(&json!("#ff8000")), Some(Color32::from_rgb(255, 128, 0)));
+        assert_eq!(color_of(&json!(null)), None);
     }
 
     #[test]

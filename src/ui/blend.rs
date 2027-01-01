@@ -11,6 +11,7 @@ use log::warn;
 
 use crate::app::camera::Camera;
 use crate::data::celeste_atlas::Image;
+use crate::map::weather::Quad;
 use crate::ui::paint::Batch;
 use crate::ui::picture::Pixels;
 
@@ -79,11 +80,28 @@ impl Blended {
             for i in [0, 1, 2, 0, 2, 3] {
                 self.vertex(corners[i], uvs[i], image.tint, adds);
             }
-            let end = self.vertices.len() / FLOATS;
-            match self.runs.last_mut().filter(|(texture, _)| *texture == image.texture_id) {
-                Some(run) => run.1 = end,
-                None => self.runs.push((image.texture_id, end)),
+            self.end_run(image.texture_id);
+        }
+    }
+
+    pub fn quads(&mut self, quads: &[Quad], camera: &Camera) {
+        for Quad { image, colors } in quads {
+            let uv = image.uv;
+            let uvs = [uv.left_top(), uv.right_top(), uv.right_bottom(), uv.left_bottom()];
+            let corners = image.corners.map(|corner| camera.to_screen(corner));
+            for i in [0, 1, 2, 0, 2, 3] {
+                self.vertex(corners[i], uvs[i], colors[i], false);
             }
+            self.end_run(image.texture_id);
+        }
+    }
+
+    /// Takes the vertices added since the last run as part of one with this texture.
+    fn end_run(&mut self, texture_id: TextureId) {
+        let end = self.vertices.len() / FLOATS;
+        match self.runs.last_mut().filter(|(texture, _)| *texture == texture_id) {
+            Some(run) => run.1 = end,
+            None => self.runs.push((texture_id, end)),
         }
     }
 
