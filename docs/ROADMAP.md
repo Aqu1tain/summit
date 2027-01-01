@@ -4,25 +4,25 @@ Summit aims for the accessibility of Mario Maker, the ergonomics of Figma, the i
 
 Priorities come from what mapmakers report on r/celestegame, on the issue trackers of Lönn and Rysy, and through the extensions they had to write. Beginners struggle with how to do things more than with missing features.
 
-| Priority | Feature |
-|---|---|
-| P0 | Undo, redo, selection, clipboard |
-| P0 | Complete drawing tools |
-| P0 | Lönn plugin compatibility |
-| P0 | Full room management |
-| P0 | Autosave and recovery |
-| P1 | Search in the player's own words, with previews |
-| P1 | Interactive inspector |
-| P1 | One key playtest |
-| P1 | Diagnostics and dependencies |
-| P1 | Visual styleground editor |
-| P1 | Project manager |
-| P2 | Reference mode |
-| P2 | Prefabs |
-| P2 | Camera and physics simulation |
-| P2 | Visual history |
-| P2 | Playtest analytics |
-| P3 | Real-time collaboration, to be evaluated |
+| Priority | Feature | State |
+|---|---|---|
+| P0 | Undo, redo, selection, clipboard | Done |
+| P0 | Complete drawing tools | Done |
+| P0 | Lönn plugin compatibility | Done, 724 entities with 14 mods installed |
+| P0 | Full room management | Done |
+| P0 | Autosave and recovery | Done |
+| P1 | Search in the player's own words, with previews | Done, previews are still images |
+| P1 | Interactive inspector | Done, links between switches and gates are not drawn |
+| P1 | One key playtest | Written, to be confirmed with the game running |
+| P1 | Diagnostics and dependencies | Done |
+| P1 | Visual styleground editor | Images are previewed, effects are only listed |
+| P1 | Project manager | Done |
+| P2 | Reference mode | Done, one map at a time |
+| P2 | Prefabs | Done |
+| P2 | Camera and physics simulation | Springs, jumps and camera frame |
+| P2 | Visual history | Versions open as references, without thumbnails |
+| P2 | Playtest analytics | Done without a companion mod, no comments from testers yet |
+| P3 | Real-time collaboration | To be evaluated |
 
 ## Targets
 

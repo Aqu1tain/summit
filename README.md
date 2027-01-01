@@ -4,16 +4,25 @@ Summit is a graphical editor for Celeste maps. It reads and writes the game's bi
 
 ## Features
 
-- Draws rooms with the game's own tiles, decals and sprites
-- Runs Lönn plugins, from the game and from installed mods
-- Places and removes foreground tiles, with autotiling
-- Lists every chapter and side of the installed game
-- Customizable key bindings
+- Draws rooms with the game's own tiles, decals and sprites, and runs the Lönn plugins of installed mods
+- Brushes, shapes and fills with autotiling, for both tile layers
+- Finds objects by what players call them: `spike ball` gives Crystal Spinners
+- Edits one object or fifty at once, with handles on the map and every setting explained
+- Creates, moves, resizes and duplicates rooms, and copies them from a map to another
+- Plays the map in Celeste with F5, unsaved changes included, and follows the player live
+- Shows deaths, paths, hesitations and time per room after each test, yours or those you import
+- Previews backgrounds as the game frames them, and takes them from any chapter
+- Lists what would break in the game, with a button to fix it
+- Shows hitboxes, and where springs and jumps lead
+- Keeps prefabs whose copies can be updated together
+- Undoes anything, keeps a version every minute and recovers work after a crash
+- Creates mods and exports them with their dependencies
 
 ## Requirements
 
 - Rust, to build from source
 - Celeste, for tiles and sprites. Steam installs are detected, any other folder can be chosen from File > Celeste folder
+- [Everest](https://everestapi.github.io/), to play maps from the editor
 
 ## Building from Source
 
@@ -27,18 +36,25 @@ The binary will be located in `target/release/summit`.
 
 ## Usage
 
-Pick a chapter on the start screen, or open any `.bin` map. Maps of the game itself are saved as a copy, so the originals stay intact.
+Create a project, pick a chapter on the start screen, or open any `.bin` map. Maps of the game itself are saved as a copy, so the originals stay intact.
 
-### Controls
+Cmd+K (Ctrl+K elsewhere) reaches every command, room and object by name.
 
-- Pan: Middle Mouse Button
-- Place tile: Left Mouse Button, held to paint
-- Remove tile: Right Mouse Button
-- Zoom: mouse wheel, pinch, or E and Q
-- Save: Ctrl+S, or Cmd+S on macOS
-- Open: Ctrl+O, or Cmd+O on macOS
+| Key | Action |
+|---|---|
+| V, B, U, L, G, P, M, K | Select, Brush, Rectangle, Line, Fill, Place, Rooms, Backgrounds |
+| F5, Shift+F5, F6 | Play the room, from the beginning, from the cursor |
+| Left and right click | Draw and erase, or place and edit |
+| Alt+drag, Cmd+D | Copy, duplicate |
+| R, Shift+H, Shift+V, N | Rotate, mirror, add a node |
+| I | Take the tile or object under the cursor |
+| 1 to 9 | Favorite objects, with their settings |
+| T, [ and ] | Other tile layer, brush size |
+| X | Move by pixels |
+| C | Player view |
+| Tab | Switch between the map and the reference |
 
-All of them can be changed in View > Key bindings.
+Panning, drawing and zooming can be bound to other keys in View > Key bindings.
 
 ## Project Structure
 
@@ -48,6 +64,7 @@ src/
 ├── config/    Key bindings
 ├── data/      Celeste assets: atlas, tilesets, install folder
 ├── map/       Map files, history, rooms and their objects
+├── play/      Tests in the game and their recordings
 ├── plugins/   Lönn plugin runtime
 └── ui/        Canvas, panels, dialogs, start screen and theme
 tests/         Editing sessions driven through the interface

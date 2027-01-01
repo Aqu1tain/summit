@@ -282,7 +282,10 @@ impl CelesteMapEditor {
     }
 
     fn run(&mut self, action: Action) {
-        self.safety.forget_unsaved();
+        let recovery_offered = matches!(self.dialog, Some(Dialog::Recover(_)));
+        if !recovery_offered {
+            self.safety.forget_unsaved();
+        }
         match action {
             Action::Open(path) => self.open(&path),
             Action::Quit => self.quitting = true,

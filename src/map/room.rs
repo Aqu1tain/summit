@@ -30,11 +30,18 @@ pub struct Room {
 #[derive(Default)]
 pub struct Objects {
     /// From back to front.
-    pub sprites: Vec<(f32, Image)>,
+    pub sprites: Vec<PlacedSprite>,
     pub labels: Vec<Label>,
     pub triggers: Vec<Trigger>,
     pub items: Vec<Item>,
     pub plugin_room: Option<PluginRoom>,
+}
+
+pub struct PlacedSprite {
+    pub depth: f32,
+    pub image: Image,
+    /// Entity it belongs to.
+    pub entity: usize,
 }
 
 pub struct Label {
@@ -172,10 +179,14 @@ impl Objects {
         let origin = room.bounds.min.to_vec2();
 
         let painter = Painter { assets, origin };
+        let mut images = Vec::new();
         for drawn in plugins.draw(&plugin_room) {
-            painter.paint(drawn, &mut self.sprites, &mut self.labels);
+            let entity = drawn.item;
+            painter.paint(drawn, &mut images, &mut self.labels);
+            let placed = images.drain(..);
+            self.sprites.extend(placed.map(|(depth, image)| PlacedSprite { depth, image, entity }));
         }
-        self.sprites.sort_by(|a, b| b.0.total_cmp(&a.0));
+        self.sprites.sort_by(|a, b| b.depth.total_cmp(&a.depth));
 
         for layer in [Layer::Entities, Layer::Triggers] {
             let Some(kind) = layer.kind() else { continue };

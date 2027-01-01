@@ -374,10 +374,10 @@ fn update(editor: &mut CelesteMapEditor, response: &Response) {
                 wanted = if horizontal { vec2(wanted.x, 0.0) } else { vec2(0.0, wanted.y) };
             }
             let delta = wanted - *applied;
-            if delta != Vec2::ZERO {
+            if delta != Vec2::ZERO && !moves_whole_objects(editor) {
                 editor.edit_selection("Move", |level, parts| items::translate(level, parts, delta));
-                *applied = wanted;
             }
+            *applied = wanted;
         }
         Gesture::Resize { from, edges, original } => {
             let delta = snap(p - *from, step) * vec2(edges[0].abs() as f32, edges[1].abs() as f32);
@@ -485,6 +485,9 @@ fn finish(editor: &mut CelesteMapEditor) {
                 map.paint_tiles(room, layer, &cells, tile, assets);
             }
         }
+        Gesture::Move { applied, .. } if moves_whole_objects(editor) && applied != Vec2::ZERO => {
+            editor.edit_selection("Move", |level, parts| items::translate(level, parts, applied));
+        }
         Gesture::Lasso { from, kept } => {
             if let Some(p) = pointer {
                 select_area(editor, Rect::from_two_pos(from, p), kept);
@@ -500,6 +503,19 @@ fn finish(editor: &mut CelesteMapEditor) {
         _ => {}
     }
     editor.commit();
+}
+
+/// Whole objects slide on screen and only change the room once released.
+fn moves_whole_objects(editor: &CelesteMapEditor) -> bool {
+    editor.selection.parts.iter().all(|part| part.node.is_none())
+}
+
+/// How far the selection is from where the map still has it.
+pub fn pending_move(editor: &CelesteMapEditor) -> Option<Vec2> {
+    match editor.gesture {
+        Some(Gesture::Move { applied, .. }) if moves_whole_objects(editor) => Some(applied),
+        _ => None,
+    }
 }
 
 /// Cells the shape being dragged would change.

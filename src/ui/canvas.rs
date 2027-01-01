@@ -5,9 +5,11 @@ use eframe::egui::{
 };
 
 use crate::app::camera::Camera;
+use crate::app::selection::Selection;
 use crate::app::{CelesteMapEditor, ViewOptions};
+use crate::data::celeste_atlas::Image;
 use crate::data::tile_xml::EMPTY_TILE;
-use crate::map::items::Part;
+use crate::map::items::{ItemId, Layer, Part};
 use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
 use crate::map::rooms;
 use crate::map::styles::Side;
@@ -128,13 +130,16 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
 
     let started = Instant::now();
     let mut batch = Batch::new(*camera, visible);
-    for (_, room) in &rooms {
+    let moving = tools::pending_move(editor);
+    for (i, room) in &rooms {
         let ready = room.known_objects().is_some() || started.elapsed() < OBJECTS_BUDGET;
         if !ready {
             painter.ctx().request_repaint();
         }
         let objects = ready.then(|| room.objects(editor.assets.as_ref()));
-        draw_room(&mut batch, room, objects, &editor.view);
+        let sliding = moving.filter(|_| *i == editor.selection.room);
+        let slide = Slide { selection: &editor.selection, offset: sliding };
+        draw_room(&mut batch, room, objects, &editor.view, &slide);
     }
     batch.paint(painter);
 
@@ -205,8 +210,40 @@ fn draw_overlay(editor: &CelesteMapEditor, painter: &Painter, room: &Room, curre
     }
 }
 
+/// Objects being dragged, drawn away from where the map has them.
+struct Slide<'a> {
+    selection: &'a Selection,
+    offset: Option<Vec2>,
+}
+
+impl Slide<'_> {
+    fn apply(&self, image: &Image, layer: Layer, index: usize) -> Image {
+        let part = Part { item: ItemId { layer, index }, node: None };
+        match self.offset.filter(|_| self.selection.parts.contains(&part)) {
+            Some(offset) => image.translated(offset),
+            None => *image,
+        }
+    }
+
+    fn decals(&self, batch: &mut Batch, images: &[Image], layer: Layer) {
+        if self.offset.is_none() {
+            batch.images(images);
+            return;
+        }
+        for (index, image) in images.iter().enumerate() {
+            batch.images([&self.apply(image, layer, index)]);
+        }
+    }
+}
+
 /// Layers from back to front, with the depths the game gives them.
-fn draw_room(batch: &mut Batch, room: &Room, objects: Option<&Objects>, view: &ViewOptions) {
+fn draw_room(
+    batch: &mut Batch,
+    room: &Room,
+    objects: Option<&Objects>,
+    view: &ViewOptions,
+    slide: &Slide,
+) {
     const BG_TILES: f32 = 10000.0;
     const BG_DECALS: f32 = 9000.0;
     const FG_TILES: f32 = -10000.0;
@@ -214,8 +251,15 @@ fn draw_room(batch: &mut Batch, room: &Room, objects: Option<&Objects>, view: &V
 
     let mut sprites = objects.filter(|_| view.entities).map_or(&[][..], |o| &o.sprites);
     let mut draw_behind = |batch: &mut Batch, depth: f32| {
-        let count = sprites.partition_point(|(d, _)| *d > depth);
-        batch.images(sprites[..count].iter().map(|(_, image)| image));
+        let count = sprites.partition_point(|sprite| sprite.depth > depth);
+        match slide.offset {
+            None => batch.images(sprites[..count].iter().map(|sprite| &sprite.image)),
+            Some(_) => {
+                for sprite in &sprites[..count] {
+                    batch.images([&slide.apply(&sprite.image, Layer::Entities, sprite.entity)]);
+                }
+            }
+        }
         sprites = &sprites[count..];
     };
 
@@ -225,7 +269,7 @@ fn draw_room(batch: &mut Batch, room: &Room, objects: Option<&Objects>, view: &V
     }
     draw_behind(batch, BG_DECALS);
     if view.bg_decals {
-        batch.images(&room.bg_decals);
+        slide.decals(batch, &room.bg_decals, Layer::BgDecals);
     }
     draw_behind(batch, FG_TILES);
     if view.fg_tiles {
@@ -233,7 +277,7 @@ fn draw_room(batch: &mut Batch, room: &Room, objects: Option<&Objects>, view: &V
     }
     draw_behind(batch, FG_DECALS);
     if view.fg_decals {
-        batch.images(&room.fg_decals);
+        slide.decals(batch, &room.fg_decals, Layer::FgDecals);
     }
     draw_behind(batch, f32::NEG_INFINITY);
 }
@@ -273,13 +317,15 @@ fn draw_selection(editor: &CelesteMapEditor, painter: &Painter) {
     let Some(map) = &editor.map else { return };
     let Some(room) = map.rooms.get(editor.selection.room) else { return };
     let assets = editor.assets.as_ref();
+    let moving = tools::pending_move(editor);
     for item in &room.objects(assets).items {
         let part = Part { item: item.id, node: None };
         let involved = editor.selection.parts.iter().any(|p| p.item == item.id);
         if !involved {
             continue;
         }
-        let center = |rect: Rect| editor.camera.to_screen(rect.center());
+        let slid = |rect: Rect| rect.translate(moving.unwrap_or_default());
+        let center = |rect: Rect| editor.camera.to_screen(slid(rect).center());
         let mut previous = center(item.rect);
         for node in &item.nodes {
             painter.line_segment([previous, center(*node)], Stroke::new(1.0, SELECTION_FAINT));
@@ -288,13 +334,13 @@ fn draw_selection(editor: &CelesteMapEditor, painter: &Painter) {
         for (part_here, rect) in item.parts() {
             let selected = editor.selection.parts.contains(&part_here);
             let color = if selected { SELECTION } else { SELECTION_FAINT };
-            let rect = editor.camera.rect_to_screen(rect).expand(1.0);
+            let rect = editor.camera.rect_to_screen(slid(rect)).expand(1.0);
             painter.rect_stroke(rect, 0.0, Stroke::new(1.0, color));
             if selected {
                 painter.rect_filled(rect, 0.0, SELECTION.linear_multiply(0.08));
             }
         }
-        if editor.selection.parts == [part] {
+        if editor.selection.parts == [part] && moving.is_none() {
             draw_handles(editor, painter, part, item.rect);
         }
     }
