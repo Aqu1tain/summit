@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::map::document::{child_or_insert, Document};
+use crate::map::document::{child_mut, child_or_insert, number, Document};
 
 /// A chapter of the base game, with one map per side.
 #[derive(Debug, PartialEq)]
@@ -58,6 +58,32 @@ pub fn keep_rules(document: &mut Document, stem: &str) {
         set_if_missing(meta, key, value);
     }
     set_if_missing(child_or_insert(meta, "mode"), "Inventory", &inventory.into());
+    for room in 0..document.levels.len() {
+        document.level_mut(room).map(mark_default_spawn);
+    }
+}
+
+/// Players appear at the spawn closest to the bottom left of a room in chapters,
+/// but at the first one of the list in mods, unless another is marked.
+fn mark_default_spawn(level: &mut Value) {
+    let bottom = number(level, "height").unwrap_or_default();
+    let Some(entities) = child_mut(level, "entities") else { return };
+    let Some(entities) = entities["__children"].as_array_mut() else { return };
+    let mut spawns: Vec<&mut Value> =
+        entities.iter_mut().filter(|entity| entity["__name"] == "player").collect();
+    if spawns.iter().any(|spawn| spawn["isDefaultSpawn"] == true) {
+        return;
+    }
+    let distance = |spawn: &Value| {
+        let at = |key: &str| number(spawn, key).unwrap_or_default();
+        at("x").hypot(at("y") - bottom)
+    };
+    let closest = (0..spawns.len())
+        .min_by(|&a, &b| distance(spawns[a]).total_cmp(&distance(spawns[b])))
+        .filter(|&closest| closest > 0);
+    if let Some(closest) = closest {
+        spawns[closest]["isDefaultSpawn"] = true.into();
+    }
 }
 
 fn set_if_missing(element: &mut Value, key: &str, value: &Value) {
@@ -150,6 +176,20 @@ mod tests {
         assert_eq!(kept("2H-OldSite"), "Default");
         assert_eq!(kept("7X-Summit"), "TheSummit");
         assert_eq!(kept("LostLevels"), "Farewell");
+    }
+
+    #[test]
+    fn players_appear_where_the_chapter_puts_them() {
+        let spawn = |x: i32, y: i32| json!({ "__name": "player", "x": x, "y": y });
+        let marked = |spawns: Vec<Value>| {
+            let entities = json!({ "__name": "entities", "__children": spawns });
+            let mut level = json!({ "height": 184, "__children": [entities] });
+            mark_default_spawn(&mut level);
+            let spawns = level["__children"][0]["__children"].as_array().unwrap().clone();
+            spawns.iter().position(|spawn| spawn["isDefaultSpawn"] == true)
+        };
+        assert_eq!(marked(vec![spawn(440, 152), spawn(16, 136), spawn(192, 56)]), Some(1));
+        assert_eq!(marked(vec![spawn(16, 136), spawn(440, 152)]), None);
     }
 
     #[test]
