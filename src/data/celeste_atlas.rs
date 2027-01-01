@@ -67,8 +67,8 @@ impl Atlas {
 /// Manages multiple Celeste texture atlases
 pub struct AtlasManager {
     pub atlases: HashMap<String, Atlas>,
-    // Cache for faster atlas lookup by texture ID
     texture_id_to_atlas: HashMap<egui::TextureId, String>,
+    entity_sprite_cache: HashMap<String, Option<String>>,
 }
 
 impl AtlasManager {
@@ -76,6 +76,7 @@ impl AtlasManager {
         Self {
             atlases: HashMap::new(),
             texture_id_to_atlas: HashMap::new(),
+            entity_sprite_cache: HashMap::new(),
         }
     }
 
@@ -407,6 +408,64 @@ impl AtlasManager {
         let mut mesh = egui::epaint::Mesh::with_texture(sprite.texture_id);
         mesh.add_rect_with_uv(rect, uv_rect, tint);
         painter.add(egui::epaint::Shape::mesh(mesh));
+    }
+
+    pub fn resolve_entity_sprite(&mut self, atlas_name: &str, entity_name: &str) -> Option<String> {
+        if let Some(cached) = self.entity_sprite_cache.get(entity_name) {
+            return cached.clone();
+        }
+
+        let result = self.find_entity_sprite(atlas_name, entity_name);
+        self.entity_sprite_cache.insert(entity_name.to_string(), result.clone());
+        result
+    }
+
+    fn find_entity_sprite(&self, atlas_name: &str, entity_name: &str) -> Option<String> {
+        let atlas = self.atlases.get(atlas_name)?;
+        let name_lower = entity_name.to_lowercase();
+
+        let mut search_terms = vec![name_lower.clone()];
+        for suffix in &["up", "down", "left", "right"] {
+            if let Some(stripped) = name_lower.strip_suffix(suffix) {
+                if !stripped.is_empty() {
+                    search_terms.push(stripped.to_string());
+                }
+            }
+        }
+
+        for term in &search_terms {
+            let matches: Vec<&str> = atlas.sprites.keys()
+                .map(|k| k.as_str())
+                .filter(|path| {
+                    path.to_lowercase().split('/').any(|seg| seg == term.as_str())
+                })
+                .collect();
+
+            if let Some(best) = Self::pick_best_frame(&matches) {
+                return Some(best.to_string());
+            }
+        }
+        None
+    }
+
+    fn pick_best_frame<'a>(candidates: &[&'a str]) -> Option<&'a str> {
+        if candidates.is_empty() { return None; }
+
+        for pref in &["idle00", "normal00"] {
+            if let Some(m) = candidates.iter().find(|p| p.to_lowercase().ends_with(pref)) {
+                return Some(m);
+            }
+        }
+
+        let mut with_00: Vec<&&str> = candidates.iter()
+            .filter(|p| p.to_lowercase().ends_with("00"))
+            .collect();
+        with_00.sort_by_key(|p| p.len());
+        if let Some(m) = with_00.first() {
+            return Some(m);
+        }
+
+        candidates.iter().min_by_key(|p| p.len()).copied()
     }
 
     /// Register a sprite globally

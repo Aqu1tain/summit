@@ -372,7 +372,76 @@ fn render_decals(
     }
 }
 
-/// Calcule le début de la grille (pour x ou y)
+const ENTITY_MARKER_COLOR: Color32 = Color32::from_rgb(220, 60, 60);
+const ENTITY_MARKER_SIZE: f32 = 4.0;
+
+fn render_entities(
+    editor: &mut CelesteMapEditor,
+    painter: &egui::Painter,
+    level: &serde_json::Value,
+    room_x: f32,
+    room_y: f32,
+) {
+    let Some(children) = level["__children"].as_array() else { return };
+    let global_scale = TILE_SIZE / 8.0 * editor.zoom_level;
+
+    for container in children.iter().filter(|c| c["__name"] == "entities") {
+        let Some(entities) = container["__children"].as_array() else { continue };
+
+        for e in entities {
+            let name = e["__name"].as_str().unwrap_or("");
+            let x = e["x"].as_f64().unwrap_or(0.0) as f32;
+            let y = e["y"].as_f64().unwrap_or(0.0) as f32;
+            let ox = e["originX"].as_f64().unwrap_or(0.0) as f32;
+            let oy = e["originY"].as_f64().unwrap_or(0.0) as f32;
+            let w = e["width"].as_f64().map(|v| v as f32);
+            let h = e["height"].as_f64().map(|v| v as f32);
+
+            let top_left_x = (room_x + x - ox) * global_scale - editor.camera_pos.x;
+            let top_left_y = (room_y + y - oy) * global_scale - editor.camera_pos.y;
+
+            let mut drew = false;
+
+            if let Some(sprite_path) = editor.atlas_manager.as_mut()
+                .and_then(|am| am.resolve_entity_sprite("Gameplay", name))
+            {
+                if let Some(spr) = editor.atlas_manager.as_ref()
+                    .and_then(|am| am.get_sprite("Gameplay", &sprite_path))
+                {
+                    let scale = global_scale * DECAL_SCALE;
+                    let m = &spr.metadata;
+                    let draw_x = top_left_x - m.offset_x as f32 * scale;
+                    let draw_y = top_left_y - m.offset_y as f32 * scale;
+                    let crop_w = m.width as f32 * scale;
+                    let crop_h = m.height as f32 * scale;
+
+                    editor.atlas_manager.as_ref().unwrap().draw_sprite(
+                        spr, painter,
+                        Rect::from_min_size(Pos2::new(draw_x, draw_y), Vec2::new(crop_w, crop_h)),
+                        Color32::WHITE,
+                    );
+                    drew = true;
+                }
+            }
+
+            if !drew {
+                if let (Some(w), Some(h)) = (w, h) {
+                    let rect = Rect::from_min_size(
+                        Pos2::new(top_left_x, top_left_y),
+                        Vec2::new(w * global_scale, h * global_scale),
+                    );
+                    painter.rect_stroke(rect, 0.0, Stroke::new(1.0, ENTITY_MARKER_COLOR));
+                } else {
+                    let screen_x = (room_x + x) * global_scale - editor.camera_pos.x;
+                    let screen_y = (room_y + y) * global_scale - editor.camera_pos.y;
+                    let marker = ENTITY_MARKER_SIZE * editor.zoom_level;
+                    painter.circle_filled(Pos2::new(screen_x, screen_y), marker, ENTITY_MARKER_COLOR);
+                }
+            }
+        }
+    }
+}
+
 fn compute_grid_start(cam_coord: f32, tile_size: f32) -> f32 {
     cam_coord % tile_size
 }
@@ -593,6 +662,24 @@ impl Layer for FgDecalLayer {
     }
 }
 
+pub struct EntityLayer;
+impl Layer for EntityLayer {
+    fn render(
+        &self,
+        editor: &mut CelesteMapEditor,
+        painter: &egui::Painter,
+        ld: &LevelRenderData,
+        json: Option<&serde_json::Value>,
+        _tile_size: f32,
+        _view: Rect,
+        _ctx: &egui::Context,
+    ) {
+        if let Some(json) = json {
+            render_entities(editor, painter, json, ld.x, ld.y);
+        }
+    }
+}
+
 pub struct LayerRegistry {
     pub layers: Vec<Box<dyn Layer>>,
 }
@@ -602,6 +689,7 @@ impl LayerRegistry {
             layers: vec![
                 Box::new(BgTileLayer),
                 Box::new(BgDecalLayer),
+                Box::new(EntityLayer),
                 Box::new(FgTileLayer),
                 Box::new(FgDecalLayer),
             ],
