@@ -1,0 +1,82 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// A chapter of the base game, with one map per side.
+#[derive(Debug, PartialEq)]
+pub struct Chapter {
+    pub name: String,
+    pub sides: Vec<(Side, PathBuf)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Side {
+    A,
+    B,
+    C,
+}
+
+pub fn list_chapters(maps_dir: &Path) -> Vec<Chapter> {
+    let paths = fs::read_dir(maps_dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "bin"));
+    group_by_chapter(paths)
+}
+
+fn group_by_chapter(paths: impl Iterator<Item = PathBuf>) -> Vec<Chapter> {
+    let mut maps: Vec<_> = paths
+        .filter_map(|path| {
+            let (number, side, name) = parse_stem(path.file_stem()?.to_str()?);
+            Some((number, name, side, path))
+        })
+        .collect();
+    maps.sort();
+
+    let mut chapters: Vec<Chapter> = Vec::new();
+    for (_, name, side, path) in maps {
+        match chapters.last_mut().filter(|chapter| chapter.name == name) {
+            Some(chapter) => chapter.sides.push((side, path)),
+            None => chapters.push(Chapter { name, sides: vec![(side, path)] }),
+        }
+    }
+    chapters
+}
+
+/// `1H-ForsakenCity` is the B-side of chapter 1, `1X-ForsakenCity` its C-side.
+fn parse_stem(stem: &str) -> (u32, Side, String) {
+    let (prefix, name) = stem.split_once('-').unwrap_or(("", stem));
+    let side = match prefix.chars().last() {
+        Some('H') => Side::B,
+        Some('X') => Side::C,
+        _ => Side::A,
+    };
+    let number = prefix.trim_end_matches(['H', 'X']).parse().unwrap_or(u32::MAX);
+    (number, side, split_words(name))
+}
+
+fn split_words(name: &str) -> String {
+    let mut words = String::new();
+    for c in name.chars() {
+        if c.is_uppercase() && !words.is_empty() {
+            words.push(' ');
+        }
+        words.push(c);
+    }
+    words
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sides_are_grouped_in_game_order() {
+        let stems = ["LostLevels", "2-OldSite", "1X-ForsakenCity", "1-ForsakenCity", "1H-ForsakenCity"];
+        let chapters = group_by_chapter(stems.iter().map(|s| PathBuf::from(format!("{s}.bin"))));
+        let names: Vec<&str> = chapters.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Forsaken City", "Old Site", "Lost Levels"]);
+        let sides: Vec<Side> = chapters[0].sides.iter().map(|(side, _)| *side).collect();
+        assert_eq!(sides, [Side::A, Side::B, Side::C]);
+    }
+}

@@ -30,6 +30,10 @@ pub struct Sprite {
 }
 
 impl Sprite {
+    pub fn size(&self) -> Vec2 {
+        self.size
+    }
+
     fn region_uv(&self, region: Rect) -> Rect {
         let to_uv = |p: Pos2| {
             let texel = self.atlas_pos + p.to_vec2();

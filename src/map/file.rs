@@ -32,6 +32,13 @@ impl MapFile {
         self.path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
     }
 
+    /// Room indices sorted by name, numbers compared as numbers.
+    pub fn rooms_by_name(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.rooms.len()).collect();
+        order.sort_by_cached_key(|&i| sort_key(&self.rooms[i].name));
+        order
+    }
+
     pub fn save(&mut self) -> io::Result<()> {
         write_map(&self.data, &self.path)?;
         self.modified = false;
@@ -72,6 +79,23 @@ impl MapFile {
 
 fn parse_rooms(data: &Value, assets: Option<&CelesteAssets>) -> Vec<Room> {
     levels(data).iter().map(|level| Room::parse(level, assets)).collect()
+}
+
+fn sort_key(name: &str) -> String {
+    let mut key = String::new();
+    let mut digits = String::new();
+    for c in name.chars().chain(['\0']) {
+        if c.is_ascii_digit() {
+            digits.push(c);
+            continue;
+        }
+        if !digits.is_empty() {
+            key += &format!("{digits:0>8}");
+            digits.clear();
+        }
+        key.push(c);
+    }
+    key
 }
 
 /// Encodes next to the target and reads it back first, so a failed save never damages the map.
@@ -167,6 +191,13 @@ mod tests {
         map.set_tile(0, pos2(-1.0, 0.0), '9', None);
         assert!(!map.modified);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn room_numbers_sort_as_numbers() {
+        let mut names = ["b-00", "10", "2", "a-01b", "a-01", "1"];
+        names.sort_by_cached_key(|name| sort_key(name));
+        assert_eq!(names, ["1", "2", "10", "a-01", "a-01b", "b-00"]);
     }
 
     #[test]

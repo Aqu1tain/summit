@@ -32,7 +32,7 @@ impl Room {
         let (entities, markers) = place_entities(level, bounds.min, atlas);
 
         Self {
-            name: level["name"].as_str().unwrap_or_default().to_string(),
+            name: room_name(level).to_string(),
             fg: TileGrid::parse(child(level, "solids"), bounds, assets.map(|a| &a.fg_tilesets), atlas),
             bg: TileGrid::parse(child(level, "bg"), bounds, assets.map(|a| &a.bg_tilesets), atlas),
             fg_decals: place_decals(level, "fgdecals", bounds.min, atlas),
@@ -265,6 +265,12 @@ fn centers(length: f32, step: f32) -> impl Iterator<Item = f32> {
     (0..count as usize).map(move |i| (i as f32 + 0.5) * length / count)
 }
 
+/// Every room is named `lvl_…` in map files.
+fn room_name(level: &Value) -> &str {
+    let name = level["name"].as_str().unwrap_or_default();
+    name.strip_prefix("lvl_").unwrap_or(name)
+}
+
 pub fn levels(map: &Value) -> &[Value] {
     children(child(map, "levels"))
 }
@@ -298,7 +304,7 @@ mod tests {
 
     fn room() -> Room {
         let level = json!({
-            "__name": "level", "name": "a-00", "x": 80, "y": -184, "width": 32, "height": 20,
+            "__name": "level", "name": "lvl_a-00", "x": 80, "y": -184, "width": 32, "height": 20,
             "__children": [
                 { "__name": "solids", "innerText": "11\n\n01" },
                 { "__name": "entities", "__children": [
@@ -308,6 +314,11 @@ mod tests {
             ],
         });
         Room::parse(&level, None)
+    }
+
+    #[test]
+    fn room_names_lose_their_file_prefix() {
+        assert_eq!(room().name, "a-00");
     }
 
     #[test]

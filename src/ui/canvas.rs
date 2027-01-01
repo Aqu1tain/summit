@@ -1,5 +1,5 @@
 use eframe::egui::{
-    self, Align2, Color32, FontId, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke,
+    self, Color32, FontId, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke,
     TextureId, Vec2,
 };
 
@@ -9,18 +9,19 @@ use crate::config::keybindings::InputBinding;
 use crate::data::celeste_atlas::Image;
 use crate::data::tile_xml::EMPTY_TILE;
 use crate::map::room::{Room, TILE_PX};
+use crate::ui::theme::{ACCENT, CANVAS, TEXT};
 
-const BACKGROUND: Color32 = Color32::from_rgb(20, 20, 22);
 const ROOM_FILL: Color32 = Color32::from_rgb(30, 30, 33);
 const GRID: Color32 = Color32::from_rgb(38, 38, 41);
 const ROOM_OUTLINE: Color32 = Color32::from_rgb(86, 86, 92);
-const CURRENT_ROOM_OUTLINE: Color32 = Color32::from_rgb(226, 88, 76);
-const MARKER: Color32 = Color32::from_rgb(150, 150, 158);
+const LABEL_PLATE: Color32 = Color32::from_rgb(27, 27, 30);
+const MARKER: Color32 = Color32::from_rgb(112, 112, 120);
 const FG_FALLBACK: Color32 = Color32::from_rgb(190, 188, 184);
 const BG_FALLBACK: Color32 = Color32::from_rgb(58, 57, 62);
 
 const SOLID_TILE: char = '9';
 const MIN_GRID_SPACING: f32 = 12.0;
+const LABEL_PADDING: Vec2 = Vec2::new(8.0, 4.0);
 const MIN_LABELLED_WIDTH: f32 = 64.0;
 const OVERFLOW_MARGIN: f32 = 64.0;
 const SCROLL_PER_ZOOM: f32 = 400.0;
@@ -77,6 +78,7 @@ fn paint(editor: &mut CelesteMapEditor, response: &Response) {
 
     if editor.view.all_rooms {
         let Some(room) = map.room_at(p) else { return };
+        editor.reveal_requested |= editor.current_room != room;
         editor.current_room = room;
     }
     map.set_tile(editor.current_room, p, tile, editor.assets.as_ref());
@@ -104,7 +106,7 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
         .filter(|(_, room)| room.bounds.expand(OVERFLOW_MARGIN).intersects(visible))
         .collect();
 
-    painter.rect_filled(viewport, 0.0, BACKGROUND);
+    painter.rect_filled(viewport, 0.0, CANVAS);
     for (_, room) in &rooms {
         painter.rect_filled(camera.rect_to_screen(room.bounds), 0.0, ROOM_FILL);
     }
@@ -155,14 +157,16 @@ fn draw_overlay(editor: &CelesteMapEditor, painter: &Painter, room: &Room, curre
         }
     }
     let stroke = match current {
-        true => Stroke::new(2.0, CURRENT_ROOM_OUTLINE),
+        true => Stroke::new(2.0, ACCENT),
         false => Stroke::new(1.0, ROOM_OUTLINE),
     };
     painter.rect_stroke(rect, 0.0, stroke);
 
     if editor.view.labels && rect.width() > MIN_LABELLED_WIDTH {
-        let corner = rect.min + Vec2::new(8.0, 8.0);
-        painter.text(corner, Align2::LEFT_TOP, &room.name, FontId::monospace(13.0), Color32::WHITE);
+        let label = painter.layout_no_wrap(room.name.clone(), FontId::monospace(13.0), TEXT);
+        let plate = Rect::from_min_size(rect.min, label.size() + LABEL_PADDING * 2.0);
+        painter.rect_filled(plate, 0.0, LABEL_PLATE);
+        painter.galley(plate.min + LABEL_PADDING, label);
     }
 }
 

@@ -7,6 +7,7 @@ use log::warn;
 
 use crate::data::celeste_atlas::Atlas;
 use crate::data::tile_xml::{load_tilesets, Tilesets};
+use crate::map::chapters::{list_chapters, Chapter};
 
 const CONTENT_LOCATIONS: [&str; 6] = [
     "",
@@ -23,6 +24,7 @@ pub struct CelesteAssets {
     pub atlas: Atlas,
     pub fg_tilesets: Tilesets,
     pub bg_tilesets: Tilesets,
+    pub chapters: Vec<Chapter>,
 }
 
 impl CelesteAssets {
@@ -39,6 +41,7 @@ impl CelesteAssets {
             atlas: Atlas::load("Gameplay", &graphics.join("Atlases"), ctx)?,
             fg_tilesets: load_tilesets(&graphics.join("ForegroundTiles.xml"))?,
             bg_tilesets: load_tilesets(&graphics.join("BackgroundTiles.xml"))?,
+            chapters: list_chapters(&content_dir.join("Maps")),
             content_dir,
         })
     }

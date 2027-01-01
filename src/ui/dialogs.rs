@@ -2,6 +2,7 @@ use eframe::egui;
 
 use crate::app::{Action, CelesteMapEditor};
 use crate::config::keybindings::{InputBinding, KeyBindings, KEYS, MOUSE_BUTTONS};
+use crate::ui::theme::primary_button;
 
 fn map_picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("Celeste map", &["bin"])
@@ -17,12 +18,18 @@ pub fn pick_map(editor: &mut CelesteMapEditor) {
     }
 }
 
-pub fn save_map_as(editor: &mut CelesteMapEditor) {
-    let Some(map) = &editor.map else { return };
-    let picker = map_picker().set_file_name(format!("{}.bin", map.name()));
-    if let Some(path) = picker.save_file() {
-        editor.save_as(&path);
+/// Maps of the game itself are never overwritten without going through the file picker.
+pub fn save_map(editor: &mut CelesteMapEditor) -> bool {
+    if editor.is_game_map() {
+        return save_map_as(editor);
     }
+    editor.save()
+}
+
+pub fn save_map_as(editor: &mut CelesteMapEditor) -> bool {
+    let Some(map) = &editor.map else { return false };
+    let picker = map_picker().set_file_name(format!("{}.bin", map.name()));
+    picker.save_file().is_some_and(|path| editor.save_as(&path))
 }
 
 pub fn pick_celeste_dir(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
@@ -37,14 +44,16 @@ pub fn unsaved_changes(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         return;
     }
     let name = editor.map.as_ref().map(|m| m.name()).unwrap_or_default();
-    egui::Window::new("Unsaved changes")
+    egui::Window::new(format!("Save changes to {name}?"))
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
-            ui.label(format!("{name} has unsaved changes"));
+            if editor.is_game_map() {
+                ui.label("Game maps are saved as a copy");
+            }
             ui.horizontal(|ui| {
-                if ui.button("Save").clicked() && editor.save() {
+                if ui.add(primary_button("Save")).clicked() && save_map(editor) {
                     editor.resume_pending();
                 }
                 if ui.button("Discard").clicked() {
@@ -77,6 +86,7 @@ pub fn key_bindings(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 binding_row(ui, &format!("Save, with {command}"), &mut bindings.save, false);
                 binding_row(ui, &format!("Open, with {command}"), &mut bindings.open, false);
             });
+            ui.add_space(8.0);
             if ui.button("Reset to defaults").clicked() {
                 bindings = KeyBindings::default();
             }

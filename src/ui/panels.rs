@@ -1,13 +1,18 @@
-use eframe::egui;
+use eframe::egui::{
+    self, vec2, Align, Align2, FontId, Layout, Rect, Response, RichText, Sense, TextStyle, Ui,
+};
 
 use crate::app::{Action, CelesteMapEditor};
-use crate::ui::dialogs::{pick_celeste_dir, pick_map, save_map_as};
+use crate::ui::dialogs::{pick_celeste_dir, pick_map, save_map, save_map_as};
+use crate::ui::theme::{bar_frame, ACCENT, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 
 const ZOOM_STEP: f32 = 1.2;
+const ROOM_ROW_HEIGHT: f32 = 28.0;
+const ROOM_ROW_PADDING: f32 = 16.0;
 
 pub fn menu_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
-    egui::TopBottomPanel::top("menu_bar").show(ctx, |ui| {
-        ui.horizontal(|ui| {
+    egui::TopBottomPanel::top("menu_bar").frame(bar_frame()).show(ctx, |ui| {
+        egui::menu::bar(ui, |ui| {
             let mut menu_open = false;
             ui.menu_button("File", |ui| {
                 menu_open = true;
@@ -18,11 +23,23 @@ pub fn menu_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 view_menu(editor, ui);
             });
             editor.block_canvas(menu_open, ctx);
+            open_map_title(editor, ui);
         });
     });
 }
 
-fn file_menu(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
+fn open_map_title(editor: &CelesteMapEditor, ui: &mut Ui) {
+    let Some(map) = &editor.map else { return };
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if map.modified {
+            ui.label(RichText::new("Unsaved").color(TEXT_MUTED));
+        }
+        ui.label(RichText::new(map.name()).color(TEXT))
+            .on_hover_text(map.path.display().to_string());
+    });
+}
+
+fn file_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let has_map = editor.map.is_some();
     if ui.button("Open…").clicked() {
         ui.close_menu();
@@ -30,7 +47,7 @@ fn file_menu(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
     }
     if ui.add_enabled(has_map, egui::Button::new("Save")).clicked() {
         ui.close_menu();
-        editor.save();
+        save_map(editor);
     }
     if ui.add_enabled(has_map, egui::Button::new("Save as…")).clicked() {
         ui.close_menu();
@@ -48,7 +65,7 @@ fn file_menu(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
     }
 }
 
-fn view_menu(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
+fn view_menu(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let view = &mut editor.view;
     ui.checkbox(&mut view.all_rooms, "All rooms");
     ui.checkbox(&mut view.fg_tiles, "Foreground tiles");
@@ -78,15 +95,89 @@ fn view_menu(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
     }
 }
 
+pub fn room_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
+    let Some(map) = &editor.map else { return };
+    let reveal = std::mem::take(&mut editor.reveal_requested);
+    let frame = egui::Frame::none().fill(PANEL);
+
+    let chosen = egui::SidePanel::left("rooms")
+        .frame(frame)
+        .default_width(208.0)
+        .width_range(160.0..=320.0)
+        .show(ctx, |ui| {
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.add_space(ROOM_ROW_PADDING);
+                ui.label(RichText::new("Rooms").color(TEXT));
+                ui.label(RichText::new(map.rooms.len().to_string()).color(TEXT_MUTED));
+            });
+            ui.add_space(4.0);
+
+            egui::ScrollArea::vertical()
+                .auto_shrink([false; 2])
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let mut chosen = None;
+                    for i in map.rooms_by_name() {
+                        let current = i == editor.current_room;
+                        let row = room_row(ui, &map.rooms[i].name, current);
+                        if row.clicked() {
+                            chosen = Some(i);
+                        }
+                        if current && reveal {
+                            row.scroll_to_me(None);
+                        }
+                    }
+                    chosen
+                })
+                .inner
+        })
+        .inner;
+
+    if let Some(room) = chosen {
+        editor.current_room = room;
+        editor.focus_requested = true;
+    }
+}
+
+fn room_row(ui: &mut Ui, name: &str, current: bool) -> Response {
+    let size = vec2(ui.available_width(), ROOM_ROW_HEIGHT);
+    let (rect, row) = ui.allocate_exact_size(size, Sense::click());
+    let highlight = match (current, row.hovered() || row.has_focus()) {
+        (true, _) => Some(RAISED),
+        (false, true) => Some(HOVERED),
+        (false, false) => None,
+    };
+    if let Some(fill) = highlight {
+        ui.painter().rect_filled(rect, 0.0, fill);
+    }
+    if current {
+        let marker = Rect::from_min_size(rect.min, vec2(3.0, rect.height()));
+        ui.painter().rect_filled(marker, 0.0, ACCENT);
+    }
+    ui.painter().text(
+        rect.left_center() + vec2(ROOM_ROW_PADDING, 0.0),
+        Align2::LEFT_CENTER,
+        name,
+        TextStyle::Monospace.resolve(ui.style()),
+        if current { TEXT } else { TEXT_SECONDARY },
+    );
+    row
+}
+
 pub fn status_bar(editor: &CelesteMapEditor, ctx: &egui::Context) {
-    egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
+    if editor.map.is_none() {
+        return;
+    }
+    egui::TopBottomPanel::bottom("status_bar").frame(bar_frame()).show(ctx, |ui| {
         ui.horizontal(|ui| {
+            let figure = |text: String| RichText::new(text).font(FontId::monospace(13.0));
             if let Some((room, (x, y))) = editor.hovered_cell() {
-                ui.label(&room.name);
-                ui.label(format!("{x}, {y}"));
+                ui.label(figure(room.name.clone()));
+                ui.label(figure(format!("{x}, {y}")).color(TEXT_MUTED));
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(format!("{:.0}%", editor.camera.zoom() * 100.0));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(figure(format!("{:.0}%", editor.camera.zoom() * 100.0)));
             });
         });
     });
@@ -94,10 +185,10 @@ pub fn status_bar(editor: &CelesteMapEditor, ctx: &egui::Context) {
 
 pub fn error_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let Some(error) = editor.error.clone() else { return };
-    egui::TopBottomPanel::top("error_bar").show(ctx, |ui| {
+    egui::TopBottomPanel::top("error_bar").frame(bar_frame().fill(RAISED)).show(ctx, |ui| {
         ui.horizontal(|ui| {
-            ui.label(error);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(RichText::new(error).color(TEXT));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button("Dismiss").clicked() {
                     editor.error = None;
                 }

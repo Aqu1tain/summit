@@ -10,7 +10,7 @@ use crate::config::keybindings::{InputBinding, KeyBindings};
 use crate::data::assets::{save_install_dir, CelesteAssets};
 use crate::map::file::MapFile;
 use crate::map::room::Room;
-use crate::ui::{canvas, dialogs, panels};
+use crate::ui::{canvas, dialogs, panels, start, theme};
 
 const ZOOM_STEP: f32 = 1.2;
 
@@ -52,6 +52,7 @@ pub struct CelesteMapEditor {
     pub canvas_rect: Rect,
     pub canvas_blocked: bool,
     pub focus_requested: bool,
+    pub reveal_requested: bool,
     /// Cursor position in map pixels, when over the canvas.
     pub pointer: Option<Pos2>,
     pub show_key_bindings: bool,
@@ -72,6 +73,7 @@ impl Default for CelesteMapEditor {
             canvas_rect: Rect::NOTHING,
             canvas_blocked: false,
             focus_requested: false,
+            reveal_requested: false,
             pointer: None,
             show_key_bindings: false,
             error: None,
@@ -83,15 +85,12 @@ impl Default for CelesteMapEditor {
 
 impl CelesteMapEditor {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let mut editor = Self {
+        theme::apply(&cc.egui_ctx);
+        Self {
             assets: CelesteAssets::load_installed(&cc.egui_ctx),
             key_bindings: KeyBindings::load(),
             ..Self::default()
-        };
-        if editor.assets.is_none() {
-            editor.error = Some("Celeste not found. Choose its folder in the File menu.".into());
         }
-        editor
     }
 
     pub fn current_room(&self) -> Option<&Room> {
@@ -162,6 +161,11 @@ impl CelesteMapEditor {
         self.canvas_blocked = overlay_open || (self.canvas_blocked && still_pressed);
     }
 
+    pub fn is_game_map(&self) -> bool {
+        let Some((map, assets)) = self.map.as_ref().zip(self.assets.as_ref()) else { return false };
+        map.path.starts_with(assets.maps_dir())
+    }
+
     fn has_unsaved_changes(&self) -> bool {
         self.map.as_ref().is_some_and(|map| map.modified)
     }
@@ -175,9 +179,10 @@ impl CelesteMapEditor {
 
     fn open(&mut self, path: &Path) {
         let opened = MapFile::open(path, self.assets.as_ref()).map(|map| {
+            self.current_room = map.rooms_by_name().first().copied().unwrap_or_default();
             self.map = Some(map);
-            self.current_room = 0;
             self.focus_requested = true;
+            self.reveal_requested = true;
         });
         self.report("Map not opened", opened);
     }
@@ -208,7 +213,7 @@ impl CelesteMapEditor {
             self.camera.zoom_by(1.0 / ZOOM_STEP, self.canvas_rect.center());
         }
         if pressed(&self.key_bindings.save, true) {
-            self.save();
+            dialogs::save_map(self);
         }
         if pressed(&self.key_bindings.open, true) {
             dialogs::pick_map(self);
@@ -220,9 +225,13 @@ impl CelesteMapEditor {
         panels::menu_bar(self, ctx);
         panels::error_bar(self, ctx);
         panels::status_bar(self, ctx);
+        panels::room_list(self, ctx);
         egui::CentralPanel::default()
-            .frame(egui::Frame::none())
-            .show(ctx, |ui| canvas::show(self, ui));
+            .frame(egui::Frame::none().fill(theme::CANVAS))
+            .show(ctx, |ui| match self.map {
+                Some(_) => canvas::show(self, ui),
+                None => start::show(self, ui),
+            });
         if self.show_key_bindings {
             dialogs::key_bindings(self, ctx);
         }
