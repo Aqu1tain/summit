@@ -1,24 +1,10 @@
-mod app;
-mod map;
-mod ui;
-mod config;
-mod data;
-
-use eframe;
+use summit::app::CelesteMapEditor;
 
 fn main() {
-    #[cfg(debug_assertions)]
-    {
-        use std::env;
-        if env::var("RUST_LOG").is_err() {
-            env::set_var("RUST_LOG", "info");
-        }
-        env_logger::init();
-    }
-    let options = eframe::NativeOptions::default();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     eframe::run_native(
-        "Summit - Celeste Map Editor",
-        options,
-        Box::new(|cc| Box::new(crate::app::CelesteMapEditor::new(cc))),
+        "Summit",
+        eframe::NativeOptions::default(),
+        Box::new(|cc| Box::new(CelesteMapEditor::new(cc))),
     );
 }
