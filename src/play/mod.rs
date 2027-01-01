@@ -6,7 +6,7 @@ pub mod remote;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
@@ -19,6 +19,8 @@ use crate::play::recording::{Recording, Sample};
 use crate::play::remote::Remote;
 
 const MOD_NAME: &str = "SummitPlaytest";
+const STEAM_APP_ID: &str = "504230";
+const EVEREST_FILE: &str = "Celeste.Mod.mm.dll";
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(90);
 const SAMPLING: Duration = Duration::from_millis(100);
 const MISSES_BEFORE_END: usize = 30;
@@ -61,7 +63,7 @@ impl Playtest {
         map_name: &str,
         start: Start,
         mods_dir: &Path,
-        game: Option<PathBuf>,
+        game: Result<PathBuf, String>,
     ) -> io::Result<Self> {
         let area = deploy(document, map_name, mods_dir)?;
         let (sender, events) = channel();
@@ -131,7 +133,7 @@ struct Follower {
     remote: Remote,
     area: String,
     start: Start,
-    game: Option<PathBuf>,
+    game: Result<PathBuf, String>,
     log: Option<PathBuf>,
     events: Sender<Event>,
     stop: Arc<AtomicBool>,
@@ -156,10 +158,13 @@ impl Follower {
         if self.remote.is_up() {
             return Ok(());
         }
-        let game = self.game.as_ref().ok_or_else(|| io::Error::other("Celeste not found"))?;
-        open_game(game)?;
+        let game = self.game.as_ref().map_err(|reason| io::Error::other(reason.clone()))?;
+        let mut process = open_game(game)?;
         let deadline = Instant::now() + LAUNCH_TIMEOUT;
         while !self.remote.is_up() {
+            if process.try_wait()?.is_some() {
+                return Err(io::Error::other("Celeste closed while starting, see its log.txt"));
+            }
             if Instant::now() > deadline || self.is_stopped() {
                 return Err(io::Error::other(
                     "Celeste did not answer, turn on debug mode in the Everest options",
@@ -214,28 +219,33 @@ fn explain(error: &io::Error) -> String {
     text
 }
 
-/// The application to start, from the folder holding the game's content.
-pub fn find_game(content_dir: &Path) -> Option<PathBuf> {
-    let bundle = content_dir.ancestors().find(|dir| dir.extension().is_some_and(|e| e == "app"));
-    if let Some(bundle) = bundle {
-        return Some(bundle.to_path_buf());
+/// The game with Everest in it, which a game update can leave behind in another folder.
+pub fn find_game(content_dir: &Path) -> Result<PathBuf, String> {
+    let game_dir = content_dir.parent().unwrap_or(content_dir);
+    let modded = ["", "../Resources", "../MacOS"]
+        .iter()
+        .map(|location| game_dir.join(location))
+        .find(|dir| dir.join(EVEREST_FILE).is_file())
+        .ok_or("Everest is not installed, add it to Celeste with Olympus")?;
+    if !modded.join("Content").is_dir() {
+        return Err("A Celeste update broke Everest, install it again once it supports this version".to_string());
     }
-    let game_dir = content_dir.parent()?;
-    ["Celeste.exe", "Celeste"].iter().map(|name| game_dir.join(name)).find(|path| path.is_file())
+    ["Celeste.exe", "Celeste"]
+        .iter()
+        .map(|name| modded.join(name))
+        .find(|path| path.is_file())
+        .ok_or_else(|| "Celeste was not found next to Everest".to_string())
 }
 
-fn open_game(game: &Path) -> io::Result<()> {
-    let is_bundle = game.extension().is_some_and(|e| e == "app");
-    let mut command = if is_bundle {
-        let mut command = Command::new("open");
-        command.arg("-a").arg(game).args(["--args", "--debug"]);
-        command
-    } else {
-        let mut command = Command::new(game);
-        command.arg("--debug").current_dir(game.parent().unwrap_or(game));
-        command
-    };
-    command.spawn().map(drop)
+/// Without its identifier, Steam would start the game again and drop `--debug` on the way.
+fn open_game(game: &Path) -> io::Result<Child> {
+    let folder = game.parent().unwrap_or(game);
+    Command::new(game)
+        .arg("--debug")
+        .env("SteamAppId", STEAM_APP_ID)
+        .env("SteamGameId", STEAM_APP_ID)
+        .current_dir(folder)
+        .spawn()
 }
 
 /// Follows the log of the game from the moment the test starts.
@@ -299,8 +309,20 @@ mod tests {
     }
 
     #[test]
-    fn the_application_is_found_around_the_content() {
-        let bundle = Path::new("/Games/Celeste.app");
-        assert_eq!(find_game(&bundle.join("Contents/MacOS/Content")).as_deref(), Some(bundle));
+    fn the_game_is_started_from_where_everest_is() {
+        let contents = temporary("find").join("Celeste.app/Contents");
+        let content_dir = contents.join("MacOS/Content");
+        fs::create_dir_all(&content_dir).unwrap();
+        assert!(find_game(&content_dir).unwrap_err().starts_with("Everest is not installed"));
+
+        let resources = contents.join("Resources");
+        fs::create_dir_all(&resources).unwrap();
+        fs::write(resources.join(EVEREST_FILE), "").unwrap();
+        fs::write(resources.join("Celeste"), "").unwrap();
+        assert!(find_game(&content_dir).unwrap_err().starts_with("A Celeste update broke Everest"));
+
+        fs::create_dir_all(resources.join("Content")).unwrap();
+        assert!(find_game(&content_dir).unwrap().ends_with("Resources/Celeste"));
+        fs::remove_dir_all(temporary("find")).unwrap();
     }
 }
