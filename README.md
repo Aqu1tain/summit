@@ -32,6 +32,9 @@ Summit is a graphical editor for Celeste maps. It reads and writes the game's bi
 - Lets you move, float, fold, close and group its panels in tabs, and brings them back from the Window menu
 - Undoes anything or jumps to any step, keeps a version every minute and recovers work after a crash
 - Creates mods and exports them with their dependencies
+- Walks newcomers through a first room, from an empty one to playing it, and has a simple mode with only what most maps need
+- Offers what can be done on a right click, and shows on the map what the setting under the mouse would change
+- Speaks the ten languages of Celeste, and starts in the one the game is in. Help > Language changes it
 
 ## Requirements
 
@@ -77,6 +80,10 @@ Cmd+K (Ctrl+K elsewhere) reaches every command, room and object by name.
 | C, H, Tab | Player view, hide the panels, reference map |
 
 Panning, drawing and zooming can be bound to other keys in Help > Key bindings. Those win over the keys of the tools.
+
+## Translations
+
+Texts are written in English in the code, and their translations are in `assets/lang`, one file per language with lines such as `Undo => Annuler`. They were not written by native speakers, corrections are welcome. What mods say about their own objects stays as they wrote it.
 
 ## Project Structure
 

@@ -25,6 +25,8 @@ Priorities come from what mapmakers report on r/celestegame, on the issue tracke
 | P2 | Groups, areas and alignment | Done, groups are the ones Lönn reads |
 | P2 | Tileset and decal registry editors | Done: tilesets made by recoloring others or from an image, decals brought in and given effects, characters with their own faces. Masks of tilesets are not drawn |
 | P2 | Playtest analytics | Done without a companion mod, no comments from testers yet |
+| P2 | First steps | Done: a first room made step by step, a simple mode, a right click that says what is possible, settings tried on the map |
+| P2 | The languages of Celeste | Done for the ten of them, without native readers yet. Texts that mods bring stay as they are |
 | P3 | Real-time collaboration | To be evaluated |
 
 ## Targets
