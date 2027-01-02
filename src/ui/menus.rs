@@ -113,6 +113,8 @@ fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
             editor.dialog = Some(Dialog::PickBackground);
         }),
         Entry::Line,
+        with("Cmd W", item("Close map", has_map, |editor, _| editor.request(Action::Close))),
+        Entry::Line,
         item("Celeste folder…", true, pick_celeste_dir),
     ];
     if !editor.has_system_menus() {

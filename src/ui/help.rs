@@ -60,6 +60,7 @@ const COLUMNS: [&[Section]; 3] = [
         ]),
         ("Map", &[
             ("Cmd K", "Any command, room or object"),
+            ("Cmd W", "Close and go back to the start"),
             ("Cmd Z", "Undo"),
             ("Shift Cmd Z", "Redo"),
             ("?", "This list"),

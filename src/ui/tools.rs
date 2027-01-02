@@ -6,7 +6,7 @@ use crate::app::clipboard::{placed_at, Clipping};
 use crate::app::groups;
 use crate::app::shortcuts::Area;
 use crate::app::workspace::{Dialog, PlayFrom};
-use crate::app::CelesteMapEditor;
+use crate::app::{Action, CelesteMapEditor};
 use crate::config::keybindings::InputBinding;
 use crate::data::tile_xml::EMPTY_TILE;
 use crate::map::areas::Cells;
@@ -769,6 +769,7 @@ fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
         match key {
             Key::K => editor.dialog = Some(Dialog::Palette(Default::default())),
             Key::N => editor.dialog = Some(Dialog::NewProject(Default::default())),
+            Key::W => editor.request(Action::Close),
             Key::Z if held.shift => editor.redo(),
             Key::Z => editor.undo(),
             Key::Y => editor.redo(),

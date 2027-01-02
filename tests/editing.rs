@@ -704,3 +704,22 @@ fn history_goes_to_any_step() {
     session.editor.go_to_step(steps);
     assert_eq!(session.item(REFILL), &end);
 }
+
+#[test]
+fn closing_goes_back_to_the_start() {
+    let command = Modifiers { command: true, ..Default::default() };
+    let mut session = Session::with_tool("close-map", Tool::Select);
+    session.editor.selection.set(0, vec![Part { item: REFILL, node: None }]);
+    session.press(Key::ArrowRight, Modifiers::default());
+    session.press(Key::W, command);
+    assert!(session.editor.pending.is_some() && session.editor.map.is_some());
+    session.editor.resume_pending();
+    session.frame(vec![]);
+    session.frame(vec![]);
+    assert!(session.editor.map.is_none() && session.editor.selection.is_empty());
+
+    let mut session = Session::with_tool("close-clean", Tool::Place);
+    session.press(Key::W, command);
+    session.frame(vec![]);
+    assert!(session.editor.map.is_none());
+}

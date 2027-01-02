@@ -93,6 +93,8 @@ impl Default for ViewOptions {
 /// Something that would lose unsaved changes.
 pub enum Action {
     Open(PathBuf),
+    /// Goes back to the start screen.
+    Close,
     Quit,
 }
 
@@ -396,6 +398,7 @@ impl CelesteMapEditor {
         self.remember_room();
         match action {
             Action::Open(path) => self.open(&path),
+            Action::Close => self.close(),
             Action::Quit => self.quitting = true,
         }
     }
@@ -426,17 +429,34 @@ impl CelesteMapEditor {
         }
     }
 
-    pub fn show_map(&mut self, map: MapFile) {
-        self.current_room = map.first_room();
+    fn close(&mut self) {
+        self.finish_test();
+        self.leave_map();
+        self.map = None;
+        self.checks.open = false;
+        self.checks.problems.clear();
+        self.checks.check_again();
+    }
+
+    /// Forgets what only makes sense for the map that was open.
+    fn leave_map(&mut self) {
         self.chosen_rooms.clear();
         self.groups.leave_map();
         self.area = None;
         self.last_copy = None;
-        self.map = Some(map);
         self.reference = None;
         self.style = None;
         self.selection = Selection::default();
         self.gesture = None;
+        self.keep_text();
+        self.writing = Writing::default();
+        self.room_search.clear();
+    }
+
+    pub fn show_map(&mut self, map: MapFile) {
+        self.leave_map();
+        self.current_room = map.first_room();
+        self.map = Some(map);
         self.focus_requested = true;
         self.reveal_requested = true;
     }
