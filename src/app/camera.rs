@@ -61,6 +61,10 @@ impl Camera {
         self.pos = anchor.to_vec2() * self.scale() - center.to_vec2();
     }
 
+    pub fn center_on(&mut self, p: Pos2, viewport: Rect) {
+        self.pos = p.to_vec2() * self.scale() - viewport.center().to_vec2();
+    }
+
     pub fn frame(&mut self, area: Rect, viewport: Rect) {
         let fit = (viewport.size() / area.size()).min_elem() * FRAME_MARGIN;
         self.zoom = (fit / PIXEL_SCALE).clamp(*ZOOM_RANGE.start(), *ZOOM_RANGE.end());

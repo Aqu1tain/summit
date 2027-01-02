@@ -1,21 +1,28 @@
 use std::time::Duration;
 
+use eframe::egui::style::Margin;
 use eframe::egui::{
-    self, vec2, Align, Align2, FontId, Layout, Rect, Response, RichText, Sense, TextStyle, Ui,
+    self, vec2, Align, Align2, FontId, Key, Layout, Pos2, Rect, Response, RichText, Sense, Stroke,
+    TextStyle, Ui,
 };
 
-use crate::app::workspace::PlayFrom;
+use crate::app::workspace::{Dialog, PlayFrom};
 use crate::app::CelesteMapEditor;
 use crate::map::problems::{Fix, Problem, Severity};
 use crate::play::Status;
-use crate::ui::menus;
 use crate::ui::theme::{
-    bar_frame, counted, primary_button, ACCENT, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY,
+    bar_frame, counted, primary_button, ACCENT, CANVAS, EDGE, PANEL, RAISED, TEXT, TEXT_MUTED,
+    TEXT_SECONDARY,
 };
+use crate::ui::widgets::{explain, icon_button, keys, paint_text, row, search};
+use crate::ui::{icons, menus};
 
 const NOTICE_TIME: Duration = Duration::from_millis(2200);
-const ROOM_ROW_HEIGHT: f32 = 28.0;
-const ROOM_ROW_PADDING: f32 = 16.0;
+const ROOM_ROW_HEIGHT: f32 = 26.0;
+const ROOM_ROW_PADDING: f32 = 20.0;
+const OVERVIEW_HEIGHT: f32 = 144.0;
+const PROBLEM_ROW_HEIGHT: f32 = 32.0;
+const FIX_WIDTH: f32 = 128.0;
 
 pub fn menu_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let in_window = !editor.has_system_menus();
@@ -27,9 +34,61 @@ pub fn menu_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         egui::menu::bar(ui, |ui| {
             let menu_open = in_window && menus::show(editor, ui);
             editor.block_canvas(menu_open, ctx);
+            if editor.map.is_some() {
+                history(editor, ui);
+                layers(editor, ui);
+            }
             open_map_title(editor, ui);
         });
     });
+}
+
+fn history(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(map) = &editor.map else { return };
+    let named = |verb: &str, label: Option<&str>| {
+        label.map(|label| format!("{verb} {}", label.to_lowercase()))
+    };
+    let undo = named("Undo", map.history.undo_label());
+    let redo = named("Redo", map.history.redo_label());
+    let mut step = |icon, label: Option<String>, nothing, keys| {
+        let label = label.as_deref().unwrap_or(nothing);
+        icon_button(ui, icon, label, keys).clicked()
+    };
+    let back = step(icons::UNDO, undo, "Nothing to undo", "Cmd Z");
+    let forward = step(icons::REDO, redo, "Nothing to redo", "Shift Cmd Z");
+    if back {
+        editor.undo();
+    }
+    if forward {
+        editor.redo();
+    }
+    ui.add_space(16.0);
+}
+
+/// What is shown is also what can be selected, so it is always at hand.
+fn layers(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let view = &mut editor.view;
+    let mut decals = view.fg_decals || view.bg_decals;
+    let shown = decals;
+    for (label, on) in [
+        ("Front tiles", &mut view.fg_tiles),
+        ("Back tiles", &mut view.bg_tiles),
+        ("Entities", &mut view.entities),
+        ("Triggers", &mut view.triggers),
+        ("Decals", &mut decals),
+    ] {
+        let text = match *on {
+            true => RichText::new(label).color(TEXT_SECONDARY),
+            false => RichText::new(label).color(TEXT_MUTED).strikethrough(),
+        };
+        let help = if *on { "Click to hide" } else { "Click to show" };
+        if ui.selectable_label(false, text).on_hover_text(help).clicked() {
+            *on = !*on;
+        }
+    }
+    if decals != shown {
+        (view.fg_decals, view.bg_decals) = (decals, decals);
+    }
 }
 
 fn open_map_title(editor: &mut CelesteMapEditor, ui: &mut Ui) {
@@ -40,7 +99,7 @@ fn open_map_title(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         ui.spacing_mut().button_padding.x = 12.0;
         match status {
             None => {
-                let play = ui.add(primary_button("Play")).on_hover_text("This room, F5");
+                let play = explain(ui.add(primary_button("Play")), "Play this room", "F5");
                 if play.clicked() {
                     editor.play(PlayFrom::Room);
                 }
@@ -60,80 +119,113 @@ fn open_map_title(editor: &mut CelesteMapEditor, ui: &mut Ui) {
 }
 
 pub fn room_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
-    let Some(map) = &editor.map else { return };
-    let reveal = std::mem::take(&mut editor.reveal_requested);
-    let selected = editor.selected_rooms();
-    let frame = egui::Frame::none().fill(PANEL);
-
-    let chosen = egui::SidePanel::left("rooms")
-        .frame(frame)
-        .default_width(208.0)
-        .width_range(160.0..=320.0)
-        .show(ctx, |ui| {
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.add_space(ROOM_ROW_PADDING);
-                ui.label(RichText::new("Rooms").color(TEXT));
-                ui.label(RichText::new(map.rooms.len().to_string()).color(TEXT_MUTED));
-            });
-            ui.add_space(4.0);
-
-            egui::ScrollArea::vertical()
-                .auto_shrink([false; 2])
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    let mut chosen = None;
-                    for i in map.rooms_by_name() {
-                        let current = i == editor.current_room;
-                        let row = room_row(ui, &map.rooms[i].name, selected.contains(&i));
-                        if row.clicked() {
-                            let held = ui.input().modifiers;
-                            chosen = Some((i, held.shift || held.command));
-                        }
-                        if current && reveal {
-                            row.scroll_to_me(None);
-                        }
-                    }
-                    chosen
-                })
-                .inner
-        })
-        .inner;
-
-    let Some((room, several)) = chosen else { return };
-    if several {
-        editor.toggle_room(room);
+    if editor.map.is_none() {
         return;
     }
+    let margin = Margin { left: 8.0, right: 8.0, top: 12.0, bottom: 8.0 };
+    let panel = egui::SidePanel::left("rooms").frame(egui::Frame::none().fill(PANEL).inner_margin(margin));
+    panel.default_width(208.0).width_range(160.0..=320.0).show(ctx, |ui| {
+        egui::TopBottomPanel::bottom("overview")
+            .frame(egui::Frame::none())
+            .show_inside(ui, |ui| overview(editor, ui));
+        let rooms = editor.map.as_ref().map_or(0, |map| map.rooms.len());
+        let found = search(ui, &mut editor.room_search, &format!("Search {}", counted(rooms, "room")));
+        ui.add_space(4.0);
+        let first = egui::ScrollArea::vertical()
+            .auto_shrink([false; 2])
+            .show(ui, |ui| room_rows(editor, ui))
+            .inner;
+        if let Some(first) = first.filter(|_| found.lost_focus() && ui.input().key_pressed(Key::Enter)) {
+            open_room(editor, first);
+        }
+    });
+}
+
+/// Returns the first room shown.
+fn room_rows(editor: &mut CelesteMapEditor, ui: &mut Ui) -> Option<usize> {
+    let map = editor.map.as_ref()?;
+    let reveal = std::mem::take(&mut editor.reveal_requested);
+    let selected = editor.selected_rooms();
+    let wanted = editor.room_search.to_lowercase();
+    let shown = map.rooms_by_name().into_iter();
+    let shown: Vec<usize> = shown.filter(|&i| map.rooms[i].name.to_lowercase().contains(&wanted)).collect();
+    if shown.is_empty() {
+        ui.label(RichText::new("No room by that name").color(TEXT_MUTED));
+    }
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let mut chosen = None;
+    for &i in &shown {
+        let row = room_row(ui, &map.rooms[i].name, selected.contains(&i));
+        if row.clicked() {
+            let held = ui.input().modifiers;
+            chosen = Some((i, held.shift || held.command));
+        }
+        if i == editor.current_room && reveal {
+            row.scroll_to_me(None);
+        }
+    }
+    match chosen {
+        Some((room, true)) => editor.toggle_room(room),
+        Some((room, false)) => open_room(editor, room),
+        None => {}
+    }
+    shown.first().copied()
+}
+
+fn open_room(editor: &mut CelesteMapEditor, room: usize) {
     editor.selection.clear();
     editor.chosen_rooms.clear();
     editor.current_room = room;
     editor.focus_requested = true;
 }
 
-fn room_row(ui: &mut Ui, name: &str, current: bool) -> Response {
-    let size = vec2(ui.available_width(), ROOM_ROW_HEIGHT);
-    let (rect, row) = ui.allocate_exact_size(size, Sense::click());
-    let highlight = match (current, row.hovered() || row.has_focus()) {
-        (true, _) => Some(RAISED),
-        (false, true) => Some(HOVERED),
-        (false, false) => None,
+/// The whole map in small: where the view is, and a click away from anywhere.
+fn overview(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(map) = &editor.map else { return };
+    let Some(whole) = map.rooms.iter().map(|room| room.bounds).reduce(Rect::union) else { return };
+    let size = vec2(ui.available_width(), OVERVIEW_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    let inside = rect.shrink(8.0);
+    let scale = (inside.size() / whole.size()).min_elem();
+    let to_panel = |p: Pos2| inside.center() + (p - whole.center()) * scale;
+    let small = |area: Rect| Rect::from_min_max(to_panel(area.min), to_panel(area.max));
+
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect_filled(rect, 6.0, CANVAS);
+    for room in &map.rooms {
+        let bounds = small(room.bounds);
+        painter.rect_filled(Rect::from_center_size(bounds.center(), bounds.size().max(vec2(1.0, 1.0))), 0.0, EDGE);
+    }
+    if let Some(room) = editor.current_room() {
+        let bounds = small(room.bounds);
+        painter.rect_filled(Rect::from_center_size(bounds.center(), bounds.size().max(vec2(3.0, 3.0))), 0.0, ACCENT);
+    }
+    let view = small(editor.camera.rect_to_map(editor.canvas_rect));
+    painter.rect_stroke(view, 2.0, Stroke::new(1.0, TEXT));
+
+    let Some(p) = response.interact_pointer_pos().filter(|_| response.clicked() || response.dragged()) else {
+        return;
     };
-    if let Some(fill) = highlight {
-        ui.painter().rect_filled(rect, 0.0, fill);
+    let target = whole.center() + (p - inside.center()) / scale;
+    let room = map.rooms.iter().position(|room| room.contains(target));
+    editor.camera.center_on(target, editor.canvas_rect);
+    if let Some(room) = room.filter(|_| response.clicked()) {
+        editor.selection.clear();
+        editor.chosen_rooms.clear();
+        editor.go_to_room(room);
     }
+}
+
+fn room_row(ui: &mut Ui, name: &str, current: bool) -> Response {
+    let (rect, response) = row(ui, current, ROOM_ROW_HEIGHT);
     if current {
-        let marker = Rect::from_min_size(rect.min, vec2(3.0, rect.height()));
-        ui.painter().rect_filled(marker, 0.0, ACCENT);
+        let marker = Rect::from_center_size(rect.left_center() + vec2(8.0, 0.0), vec2(4.0, 12.0));
+        ui.painter().rect_filled(marker, 1.0, ACCENT);
     }
-    ui.painter().text(
-        rect.left_center() + vec2(ROOM_ROW_PADDING, 0.0),
-        Align2::LEFT_CENTER,
-        name,
-        TextStyle::Monospace.resolve(ui.style()),
-        if current { TEXT } else { TEXT_SECONDARY },
-    );
-    row
+    let left = rect.left_center() + vec2(ROOM_ROW_PADDING, 0.0);
+    let color = if current { TEXT } else { TEXT_SECONDARY };
+    paint_text(ui, left, rect.width() - ROOM_ROW_PADDING - 8.0, name, TextStyle::Monospace, color);
+    response
 }
 
 pub fn status_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
@@ -154,9 +246,15 @@ pub fn status_bar(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                     editor.checks.open = !editor.checks.open;
                 }
             }
-            ui.label(RichText::new(editor.tool.hint()).color(TEXT_MUTED));
+            ui.label(RichText::new(keys(editor.tool.hint())).color(TEXT_MUTED));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(figure(format!("{:.0}%", editor.camera.zoom() * 100.0)));
+                let zoom = figure(format!("{:.0}%", editor.camera.zoom() * 100.0));
+                if explain(ui.selectable_label(false, zoom), "Fit", "Z").clicked() {
+                    editor.show_work();
+                }
+                if explain(ui.selectable_label(false, "Shortcuts"), "All of them", "?").clicked() {
+                    editor.dialog = Some(Dialog::Shortcuts);
+                }
             });
         });
     });
@@ -181,33 +279,43 @@ pub fn problem_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let (mut shown, mut fixed, mut fix_all) = (None, None, false);
     egui::TopBottomPanel::bottom("problems").frame(bar_frame()).default_height(176.0).show(ctx, |ui| {
         ui.set_height(176.0);
-        egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
-            if problems.is_empty() && errors.is_empty() {
-                ui.label("No problem found");
-            }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(counted(problems.len(), "problem")).color(TEXT));
             if problems.iter().filter(|problem| problem.fix.is_some()).count() > 1 {
                 let fix = ui.button("Fix all");
                 fix_all = fix.on_hover_text("Nothing is removed, and one undo brings it back").clicked();
             }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                editor.checks.open = !icon_button(ui, icons::CLOSE, "Close", "").clicked();
+            });
+        });
+        egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+            if problems.is_empty() && errors.is_empty() {
+                ui.label("No problem found");
+            }
+            ui.spacing_mut().item_spacing.y = 2.0;
             for line in &errors {
                 ui.label(RichText::new(format!("Celeste: {line}")).color(ACCENT));
             }
             for problem in &problems {
-                ui.horizontal(|ui| {
-                    let color = match problem.severity {
-                        Severity::Error => TEXT,
-                        Severity::Warning => TEXT_SECONDARY,
-                    };
-                    let text = RichText::new(&problem.message).color(color);
-                    if ui.selectable_label(false, text).clicked() {
-                        shown = Some(problem.clone());
+                let (rect, line) = row(ui, false, PROBLEM_ROW_HEIGHT);
+                let color = match problem.severity {
+                    Severity::Error => ACCENT,
+                    Severity::Warning => TEXT_MUTED,
+                };
+                ui.painter().circle_filled(rect.left_center() + vec2(12.0, 0.0), 3.0, color);
+                let mut width = rect.width() - 24.0;
+                if let Some(fix) = &problem.fix {
+                    let place = Rect::from_min_max(rect.right_top() - vec2(FIX_WIDTH, 0.0), rect.max);
+                    width -= FIX_WIDTH;
+                    if ui.put(place.shrink2(vec2(4.0, 2.0)), egui::Button::new(fix.label())).clicked() {
+                        fixed = Some(problem.clone());
                     }
-                    if let Some(fix) = &problem.fix {
-                        if ui.button(fix.label()).clicked() {
-                            fixed = Some(problem.clone());
-                        }
-                    }
-                });
+                }
+                paint_text(ui, rect.left_center() + vec2(24.0, 0.0), width, &problem.message, TextStyle::Body, TEXT);
+                if line.clicked() && fixed.is_none() {
+                    shown = Some(problem.clone());
+                }
             }
         });
     });

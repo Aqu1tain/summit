@@ -102,11 +102,33 @@ fn build(menus: &[menus::Menu]) -> muda::Result<Menu> {
 }
 
 fn native(entry: &Entry, id: String) -> Box<dyn IsMenuItem> {
-    let Entry::Item(Item { label, enabled, checked, .. }) = entry else {
+    let Entry::Item(Item { label, enabled, checked, keys, .. }) = entry else {
         return Box::new(PredefinedMenuItem::separator());
     };
     match checked {
-        Some(checked) => Box::new(CheckMenuItem::with_id(id, label, *enabled, *checked, None)),
-        None => Box::new(MenuItem::with_id(id, label, *enabled, None)),
+        Some(checked) => Box::new(CheckMenuItem::with_id(id, label, *enabled, *checked, accelerator(keys))),
+        None => Box::new(MenuItem::with_id(id, label, *enabled, accelerator(keys))),
+    }
+}
+
+/// Keys without Cmd would be taken from text fields, and so would those that edit text.
+fn accelerator(keys: &str) -> Option<Accelerator> {
+    const EDIT_TEXT: [&str; 4] = ["Cmd Z", "Shift Cmd Z", "Cmd C", "Cmd A"];
+    if !keys.contains("Cmd ") || EDIT_TEXT.contains(&keys) {
+        return None;
+    }
+    keys.replace(' ', "+").parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_menu_bar_leaves_typing_alone() {
+        assert!(accelerator("Cmd G").is_some() && accelerator("Shift Cmd G").is_some());
+        for keys in ["", "R", "Shift H", "F5", "Cmd C", "Cmd Z"] {
+            assert!(accelerator(keys).is_none(), "{keys}");
+        }
     }
 }

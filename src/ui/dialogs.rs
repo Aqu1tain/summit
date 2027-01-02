@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align2, RichText, TextEdit, Vec2};
+use eframe::egui::{self, vec2, RichText, TextStyle};
 use serde_json::{json, Value};
 
 use crate::app::workspace::{Dialog, NewProject};
@@ -7,9 +7,10 @@ use crate::config::keybindings::{InputBinding, KeyBindings, KEYS, MOUSE_BUTTONS}
 use crate::map::backups::{age, now};
 use crate::map::document::child_or_insert;
 use crate::plugins::Field;
-use crate::ui::theme::{primary_button, window_frame, TEXT_MUTED};
+use crate::ui::theme::{primary_button, TEXT, TEXT_MUTED};
 use crate::ui::picture::Picture;
-use crate::ui::{form, palette};
+use crate::ui::widgets::{dialog, field, keys, paint_text, question, row, section};
+use crate::ui::{form, help, palette};
 
 fn map_picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("Celeste map", &["bin"])
@@ -51,27 +52,26 @@ pub fn unsaved_changes(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         return;
     }
     let name = editor.map.as_ref().map(|m| m.name()).unwrap_or_default();
-    egui::Window::new(format!("Save changes to {name}?"))
-        .frame(window_frame(ctx))
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-        .show(ctx, |ui| {
-            if editor.is_game_map() {
-                ui.label("Game maps are saved as a copy");
+    let open = dialog(ctx, &format!("Save changes to {name}?"), 320.0, |ui| {
+        if editor.is_game_map() {
+            ui.label("Game maps are saved as a copy");
+            ui.add_space(8.0);
+        }
+        ui.horizontal(|ui| {
+            if ui.add(primary_button("Save")).clicked() && save_map(editor) {
+                editor.resume_pending();
             }
-            ui.horizontal(|ui| {
-                if ui.add(primary_button("Save")).clicked() && save_map(editor) {
-                    editor.resume_pending();
-                }
-                if ui.button("Discard").clicked() {
-                    editor.resume_pending();
-                }
-                if ui.button("Cancel").clicked() {
-                    editor.pending = None;
-                }
-            });
+            if ui.button("Discard").clicked() {
+                editor.resume_pending();
+            }
+            if ui.button("Cancel").clicked() {
+                editor.pending = None;
+            }
         });
+    });
+    if !open {
+        editor.pending = None;
+    }
 }
 
 pub fn pick_reference(editor: &mut CelesteMapEditor) {
@@ -126,6 +126,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 editor.dialog = Some(Dialog::KeyBindings);
             }
         }
+        Dialog::Shortcuts => help::show(editor, ctx),
         Dialog::NewProject(form) => new_project(editor, ctx, form),
         Dialog::Palette(state) => palette::show(editor, ctx, state),
         Dialog::Versions => versions(editor, ctx),
@@ -133,8 +134,9 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         Dialog::Recover(unsaved) => {
             let name = unsaved.map.file_stem().unwrap_or_default().to_string_lossy().into_owned();
             let mut keep = true;
-            window("Unsaved work found", ctx).show(ctx, |ui| {
+            question(ctx, "Unsaved work found", 320.0, |ui| {
                 ui.label(format!("{name} was not saved last time"));
+                ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui.add(primary_button("Recover")).clicked() {
                         editor.recover(&unsaved);
@@ -155,27 +157,18 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     }
 }
 
-fn window<'a>(title: &str, ctx: &egui::Context) -> egui::Window<'a> {
-    egui::Window::new(title.to_string())
-        .frame(window_frame(ctx))
-        .collapsible(false)
-        .resizable(false)
-        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-}
-
 fn new_project(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut form: NewProject) {
-    let mut open = true;
     let mut done = false;
-    window("New project", ctx).open(&mut open).show(ctx, |ui| {
-        egui::Grid::new("project").num_columns(2).show(ui, |ui| {
-            ui.label("Title");
-            ui.add(TextEdit::singleline(&mut form.title).hint_text("Night Climb"));
-            ui.end_row();
-            ui.label("Author");
-            ui.add(TextEdit::singleline(&mut form.author).hint_text("Your name"));
-            ui.end_row();
-        });
+    let open = dialog(ctx, "New project", 360.0, |ui| {
+        for (label, hint, text) in
+            [("Title", "Night Climb", &mut form.title), ("Author", "Your name", &mut form.author)]
+        {
+            form::row(ui, label, "", |ui| {
+                ui.add(field(text).hint_text(hint));
+            });
+        }
         ui.label(RichText::new("Creates a mod with a first room, ready to play").color(TEXT_MUTED));
+        ui.add_space(8.0);
         let ready = !form.title.trim().is_empty() && !form.author.trim().is_empty();
         if ui.add_enabled(ready, primary_button("Create project")).clicked() {
             done = editor.create_project(&form);
@@ -192,15 +185,18 @@ fn versions(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         _ => editor.map.as_ref().map(|map| map.path.clone()).unwrap_or_default(),
     };
     let versions = editor.safety.versions(&path);
-    let mut open = true;
     let mut chosen = None;
-    window("Earlier versions", ctx).open(&mut open).show(ctx, |ui| {
+    let open = dialog(ctx, "Earlier versions", 280.0, |ui| {
         if versions.is_empty() {
             ui.label("None yet, one is kept every minute of work");
         }
         egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
             for version in &versions {
-                if ui.button(age(version.time, now())).clicked() {
+                let (rect, line) = row(ui, false, 32.0);
+                let left = rect.left_center() + vec2(12.0, 0.0);
+                paint_text(ui, left, rect.width(), &age(version.time, now()), TextStyle::Body, TEXT);
+                if line.clicked() {
                     chosen = Some(version.path.clone());
                 }
             }
@@ -216,10 +212,10 @@ fn versions(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
 }
 
 fn save_prefab(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut name: String) {
-    let mut open = true;
     let mut done = false;
-    window("Save prefab", ctx).open(&mut open).show(ctx, |ui| {
-        ui.add(TextEdit::singleline(&mut name).hint_text("Name"));
+    let open = dialog(ctx, "Save prefab", 280.0, |ui| {
+        ui.add(field(&mut name).hint_text("Name"));
+        ui.add_space(8.0);
         let ready = !name.trim().is_empty();
         if ui.add_enabled(ready, primary_button("Save prefab")).clicked() {
             editor.save_prefab(name.trim());
@@ -232,13 +228,11 @@ fn save_prefab(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut name: Str
 }
 
 fn pick_background(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
-    let mut open = true;
     let mut chosen = None;
-    window("Background from", ctx).open(&mut open).show(ctx, |ui| {
+    let open = dialog(ctx, "Background from", 320.0, |ui| {
         let chapters = editor.assets.iter().flat_map(|assets| &assets.chapters);
         for chapter in chapters {
-            ui.horizontal(|ui| {
-                ui.add_sized([160.0, 24.0], egui::Label::new(&chapter.name));
+            form::row(ui, &chapter.name, "", |ui| {
                 for (side, path) in &chapter.sides {
                     if ui.button(format!("{side:?}")).clicked() {
                         chosen = Some(path.clone());
@@ -260,14 +254,17 @@ fn pick_background(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
 }
 
 fn map_settings(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
-    let mut open = true;
     let mut change = None;
     let meta = with_meta_defaults(&editor.map_settings());
-    window("Map settings", ctx).open(&mut open).show(ctx, |ui| {
-        egui::ScrollArea::vertical().max_height(480.0).show(ui, |ui| {
-            change = form::show(ui, "meta", &meta_fields(), &meta);
-        });
+    let open = dialog(ctx, "Map settings", 440.0, |ui| {
         ui.label(RichText::new("Empty settings keep those of the game").color(TEXT_MUTED));
+        egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
+            for (title, open, fields) in meta_sections() {
+                section(ui, title, open, |ui| {
+                    change = change.take().or(form::show(ui, "meta", &fields, &meta));
+                });
+            }
+        });
     });
     if let Some((key, value)) = change {
         let reloads_tiles = key.ends_with("Tiles");
@@ -297,7 +294,7 @@ fn with_meta_defaults(meta: &Value) -> Value {
             shown[format!("{name}.{key}")] = value.clone();
         }
     }
-    for field in meta_fields() {
+    for field in meta_sections().into_iter().flat_map(|(_, _, fields)| fields) {
         if shown[&field.key].is_null() {
             shown[&field.key] = match field.kind.as_str() {
                 "boolean" => false.into(),
@@ -309,7 +306,8 @@ fn with_meta_defaults(meta: &Value) -> Value {
     shown
 }
 
-fn meta_fields() -> Vec<Field> {
+/// Title, whether it starts unfolded, and settings.
+fn meta_sections() -> Vec<(&'static str, bool, Vec<Field>)> {
     let text = |key: &str, label: &str, help: &str| form::field(key, label, "string", help, &[]);
     let toggle = |key: &str, label: &str, help: &str| form::field(key, label, "boolean", help, &[]);
     let number = |key: &str, label: &str, help: &str| form::field(key, label, "number", help, &[]);
@@ -325,70 +323,68 @@ fn meta_fields() -> Vec<Field> {
     let inventories =
         ["", "Prologue", "Default", "OldSite", "CH6End", "TheSummit", "Core", "Farewell"];
     vec![
-        text("Icon", "Icon", "Image in the Gui atlas, like areas/city"),
-        color("TitleBaseColor", "Title color"),
-        color("TitleAccentColor", "Title accent"),
-        color("TitleTextColor", "Title text"),
-        choice("IntroType", "Arrival", &intros),
-        choice("mode.Inventory", "Inventory", &inventories),
-        text("mode.StartLevel", "First room", ""),
-        toggle("mode.HeartIsEnd", "Heart ends the map", ""),
-        toggle("Dreaming", "Dreaming", "Dream blocks are on"),
-        choice("CoreMode", "Core mode", &["", "None", "Hot", "Cold"]),
-        text("audiostate.Music", "Music", "Event, like event:/music/lvl1/main"),
-        text("audiostate.Ambience", "Ambience", "Event, like event:/env/amb/01_main"),
-        number("DarknessAlpha", "Darkness", "From 0 to 1"),
-        number("BloomBase", "Bloom base", ""),
-        number("BloomStrength", "Bloom strength", ""),
-        text("ColorGrade", "Color grade", ""),
-        text("Wipe", "Wipe", "Like Celeste.AngledWipe"),
-        text("Jumpthru", "Jump through", ""),
-        text("CassetteSong", "Cassette song", ""),
-        text("ForegroundTiles", "Front tiles", "XML file in a mod, like Graphics/MyMap/FG.xml"),
-        text("BackgroundTiles", "Back tiles", "XML file in a mod, like Graphics/MyMap/BG.xml"),
-        text("AnimatedTiles", "Animated tiles", ""),
-        text("Sprites", "Sprites", ""),
-        text("Portraits", "Portraits", ""),
-        toggle("Interlude", "Interlude", "Shown as an interlude in the chapter list"),
+        ("Start", true, vec![
+            choice("IntroType", "Arrival", &intros),
+            choice("mode.Inventory", "Inventory", &inventories),
+            text("mode.StartLevel", "First room", ""),
+            toggle("Dreaming", "Dreaming", "Dream blocks are on"),
+            choice("CoreMode", "Core mode", &["", "None", "Hot", "Cold"]),
+            toggle("mode.HeartIsEnd", "Heart ends map", "Taking the heart finishes the chapter"),
+        ]),
+        ("Chapter card", true, vec![
+            text("Icon", "Icon", "Image in the Gui atlas, like areas/city"),
+            color("TitleBaseColor", "Title color"),
+            color("TitleAccentColor", "Title accent"),
+            color("TitleTextColor", "Title text"),
+            toggle("Interlude", "Interlude", "Shown as an interlude in the chapter list"),
+        ]),
+        ("Light and color", false, vec![
+            number("DarknessAlpha", "Darkness", "From 0 to 1"),
+            number("BloomBase", "Bloom base", ""),
+            number("BloomStrength", "Bloom strength", ""),
+            text("ColorGrade", "Color grade", ""),
+            text("Wipe", "Wipe", "Like Celeste.AngledWipe"),
+        ]),
+        ("Sound", false, vec![
+            text("audiostate.Music", "Music", "Event, like event:/music/lvl1/main"),
+            text("audiostate.Ambience", "Ambience", "Event, like event:/env/amb/01_main"),
+            text("CassetteSong", "Cassette song", ""),
+        ]),
+        ("Files of the mod", false, vec![
+            text("ForegroundTiles", "Front tiles", "XML file in a mod, like Graphics/MyMap/FG.xml"),
+            text("BackgroundTiles", "Back tiles", "XML file in a mod, like Graphics/MyMap/BG.xml"),
+            text("AnimatedTiles", "Animated tiles", ""),
+            text("Sprites", "Sprites", ""),
+            text("Portraits", "Portraits", ""),
+            text("Jumpthru", "Jump through", ""),
+        ]),
     ]
 }
 
 fn key_bindings(editor: &mut CelesteMapEditor, ctx: &egui::Context) -> bool {
-    let mut open = true;
     let mut bindings = editor.key_bindings.clone();
-
-    egui::Window::new("Key bindings")
-        .frame(window_frame(ctx))
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-        .show(ctx, |ui| {
-            let command = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
-            egui::Grid::new("bindings").num_columns(2).show(ui, |ui| {
-                binding_row(ui, "Pan", &mut bindings.pan, true);
-                binding_row(ui, "Place tile", &mut bindings.place_block, true);
-                binding_row(ui, "Remove tile", &mut bindings.remove_block, true);
-                binding_row(ui, "Zoom in", &mut bindings.zoom_in, false);
-                binding_row(ui, "Zoom out", &mut bindings.zoom_out, false);
-                binding_row(ui, &format!("Save, with {command}"), &mut bindings.save, false);
-                binding_row(ui, &format!("Open, with {command}"), &mut bindings.open, false);
-            });
-            ui.add_space(8.0);
-            if ui.button("Reset to defaults").clicked() {
-                bindings = KeyBindings::default();
-            }
-        });
-
+    let open = dialog(ctx, "Key bindings", 280.0, |ui| {
+        binding_row(ui, "Pan", &mut bindings.pan, true);
+        binding_row(ui, "Place tile", &mut bindings.place_block, true);
+        binding_row(ui, "Remove tile", &mut bindings.remove_block, true);
+        binding_row(ui, "Zoom in", &mut bindings.zoom_in, false);
+        binding_row(ui, "Zoom out", &mut bindings.zoom_out, false);
+        binding_row(ui, &keys("Save, with Cmd"), &mut bindings.save, false);
+        binding_row(ui, &keys("Open, with Cmd"), &mut bindings.open, false);
+        ui.add_space(8.0);
+        ui.label(RichText::new("These win over the keys of the tools").color(TEXT_MUTED));
+        if ui.button("Reset to defaults").clicked() {
+            bindings = KeyBindings::default();
+        }
+    });
     editor.set_key_bindings(bindings);
     open
 }
 
 fn binding_row(ui: &mut egui::Ui, label: &str, binding: &mut InputBinding, mouse_allowed: bool) {
-    ui.label(label);
-    egui::ComboBox::from_id_source(label)
-        .selected_text(binding.to_string())
-        .show_ui(ui, |ui| {
+    form::row(ui, label, "", |ui| {
+        let list = egui::ComboBox::from_id_source(label).selected_text(binding.to_string()).width(144.0);
+        list.show_ui(ui, |ui| {
             let buttons = MOUSE_BUTTONS.iter().filter(|_| mouse_allowed);
             let options = buttons
                 .map(|button| InputBinding::MouseButton(*button))
@@ -397,5 +393,5 @@ fn binding_row(ui: &mut egui::Ui, label: &str, binding: &mut InputBinding, mouse
                 ui.selectable_value(binding, option, option.to_string());
             }
         });
-    ui.end_row();
+    });
 }

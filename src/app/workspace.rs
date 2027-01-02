@@ -33,6 +33,7 @@ const BACKUP_EVERY: Duration = Duration::from_secs(60);
 
 pub enum Dialog {
     KeyBindings,
+    Shortcuts,
     NewProject(NewProject),
     Palette(Palette),
     Versions,

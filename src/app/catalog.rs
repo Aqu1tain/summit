@@ -82,7 +82,7 @@ impl Catalog {
     pub fn name_of(&self, layer: Layer, item: &Value) -> String {
         let name = item["__name"].as_str().unwrap_or_default();
         if layer.kind().is_none() {
-            return item["texture"].as_str().unwrap_or("Decal").to_string();
+            return decal_name(item["texture"].as_str().unwrap_or("Decal"));
         }
         let entry = self.entries.iter().find(|e| e.layer == layer && e.item["__name"] == name);
         entry.map_or_else(|| name.to_string(), |entry| entry.name.clone())
@@ -121,6 +121,12 @@ impl Catalog {
         sprites.sort_by(|a, b| b.0.total_cmp(&a.0));
         sprites.into_iter().map(|(_, image)| image).collect()
     }
+}
+
+/// `1-forsakencity\\sign_park.png` is a sign park.
+fn decal_name(texture: &str) -> String {
+    let file = texture.rsplit(['/', '\\']).next().unwrap_or(texture);
+    file.strip_suffix(".png").unwrap_or(file).replace('_', " ")
 }
 
 fn placeables(

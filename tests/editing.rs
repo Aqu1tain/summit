@@ -6,7 +6,9 @@ use eframe::egui::{
 };
 use serde_json::{json, Value};
 use summit::app::catalog::Shape;
+use summit::app::workspace::Dialog;
 use summit::app::{Action, CelesteMapEditor, Placing};
+use summit::config::keybindings::InputBinding;
 use summit::map::items::{ItemId, Layer, Part, TileLayer};
 use summit::ui::tools::Tool;
 
@@ -473,8 +475,83 @@ fn the_last_tool_comes_back() {
     let mut session = Session::with_tool("last-tool", Tool::Brush);
     session.frame(vec![]);
     session.press(Key::G, Modifiers::default());
-    session.press(Key::Q, Modifiers::default());
+    session.press(Key::S, Modifiers::default());
     assert_eq!(session.editor.tool, Tool::Brush);
-    session.press(Key::Q, Modifiers::default());
+    session.press(Key::S, Modifiers::default());
     assert_eq!(session.editor.tool, Tool::Fill);
+}
+
+#[test]
+fn keys_chosen_by_the_user_do_nothing_else() {
+    let mut session = Session::with_tool("bound-keys", Tool::Select);
+    session.editor.key_bindings.zoom_in = InputBinding::Key(Key::B);
+    let zoom = session.editor.camera.zoom();
+    session.press(Key::B, Modifiers::default());
+    assert_eq!(session.editor.tool, Tool::Select);
+    assert!(session.editor.camera.zoom() > zoom);
+}
+
+#[test]
+fn default_keys_never_do_two_things() {
+    let editor = CelesteMapEditor::default();
+    for tool in Tool::ALL {
+        assert!(!editor.is_bound(tool.key(), Modifiers::default()), "{tool:?}");
+    }
+}
+
+#[test]
+fn every_dialog_shows_and_closes_with_escape() {
+    let mut session = Session::with_tool("dialogs", Tool::Select);
+    let dialogs: [fn() -> Dialog; 8] = [
+        || Dialog::KeyBindings,
+        || Dialog::Shortcuts,
+        || Dialog::NewProject(Default::default()),
+        || Dialog::Palette(Default::default()),
+        || Dialog::Versions,
+        || Dialog::MapSettings,
+        || Dialog::SavePrefab(String::new()),
+        || Dialog::PickBackground,
+    ];
+    for dialog in dialogs {
+        session.editor.dialog = Some(dialog());
+        session.frame(vec![]);
+        session.frame(vec![]);
+        assert!(session.editor.dialog.is_some());
+        session.press(Key::Escape, Modifiers::default());
+        assert!(session.editor.dialog.is_none());
+    }
+}
+
+#[test]
+fn leaving_unsaved_work_asks_and_escape_stays() {
+    let mut session = Session::with_tool("leaving", Tool::Select);
+    session.editor.selection.set(0, vec![Part { item: REFILL, node: None }]);
+    session.press(Key::ArrowRight, Modifiers::default());
+    session.editor.request(Action::Quit);
+    session.frame(vec![]);
+    assert!(session.editor.pending.is_some());
+    session.press(Key::Escape, Modifiers::default());
+    assert!(session.editor.pending.is_none() && session.is_modified());
+}
+
+#[test]
+fn panels_hide_and_come_back() {
+    let mut session = Session::with_tool("panels", Tool::Select);
+    session.frame(vec![]);
+    let narrow = session.editor.canvas_rect.width();
+    session.press(Key::H, Modifiers::default());
+    assert!(session.editor.canvas_rect.width() > narrow + 300.0);
+    session.press(Key::H, Modifiers::default());
+    assert_eq!(session.editor.canvas_rect.width(), narrow);
+}
+
+#[test]
+fn every_tool_shows_its_panel() {
+    for tool in Tool::ALL {
+        let mut session = Session::with_tool("every-tool", tool);
+        session.editor.selection.set(0, vec![Part { item: REFILL, node: None }]);
+        session.frame(vec![]);
+        session.frame(vec![]);
+        assert_eq!(session.editor.tool, tool);
+    }
 }

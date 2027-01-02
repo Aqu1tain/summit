@@ -1,30 +1,84 @@
-use eframe::egui::{self, Color32, DragValue, RichText, TextEdit, Ui};
+use eframe::egui::{
+    self, pos2, vec2, Color32, DragValue, RichText, Sense, TextEdit, TextStyle, Ui,
+};
 use serde_json::{json, Value};
 
-use crate::map::room::parse_color;
+use crate::map::room::color_of;
 use crate::plugins::{Field, FieldOption};
 use crate::ui::theme::{TEXT_MUTED, TEXT_SECONDARY};
+use crate::ui::widgets;
 
 const LABEL_WIDTH: f32 = 104.0;
+const ROW_HEIGHT: f32 = 28.0;
 const LONG_LIST: usize = 12;
 
+/// Numbers that go together, on one line.
+const PAIRS: [(&str, &str, &str); 6] = [
+    ("x", "y", "Position"),
+    ("width", "height", "Size"),
+    ("scaleX", "scaleY", "Scale"),
+    ("scrollx", "scrolly", "Scroll"),
+    ("speedx", "speedy", "Speed"),
+    ("cameraOffsetX", "cameraOffsetY", "Camera"),
+];
+
+type Change = Option<(String, Value)>;
+
 /// Edits the attributes of an object. Returns the one that changed.
-pub fn show(ui: &mut Ui, id: &str, fields: &[Field], item: &Value) -> Option<(String, Value)> {
+pub fn show(ui: &mut Ui, id: &str, fields: &[Field], item: &Value) -> Change {
     let mut change = None;
-    egui::Grid::new(id).num_columns(2).min_col_width(LABEL_WIDTH).show(ui, |ui| {
-        for field in fields {
-            let label = ui.add(egui::Label::new(RichText::new(&field.label).color(TEXT_SECONDARY)).wrap(true));
-            if !field.help.is_empty() {
-                label.on_hover_text(&field.help);
-            }
-            let value = &item[&field.key];
-            if let Some(new) = input(ui, (id, &field.key), field, value) {
-                change = Some((field.key.clone(), new));
-            }
-            ui.end_row();
+    let mut rest = fields;
+    while let Some((field, after)) = rest.split_first() {
+        rest = after;
+        let second = after.first().filter(|_| item[&field.key].is_number());
+        if let Some((second, label)) = second.and_then(|second| Some((second, pair(field, second)?))) {
+            rest = &after[1..];
+            change = change.or(pair_row(ui, label, [field, second], item));
+            continue;
         }
-    });
+        let new = row(ui, &field.label, &field.help, |ui| {
+            input(ui, (id, &field.key), field, &item[&field.key])
+        });
+        change = change.or(new.map(|new| (field.key.clone(), new)));
+    }
     change
+}
+
+fn pair(first: &Field, second: &Field) -> Option<&'static str> {
+    let (_, _, label) = PAIRS.iter().find(|(a, b, _)| *a == first.key && *b == second.key)?;
+    let plain = [first, second].iter().all(|field| field.options.is_none());
+    plain.then_some(label)
+}
+
+fn pair_row(ui: &mut Ui, label: &str, fields: [&Field; 2], item: &Value) -> Change {
+    row(ui, label, &fields[0].help, |ui| {
+        let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+        let mut change = None;
+        for field in fields {
+            let value = &item[&field.key];
+            let number = value.as_f64().unwrap_or_default();
+            let new = number_input(ui, field, value, number, width);
+            change = change.or(new.map(|new| (field.key.clone(), new)));
+        }
+        change
+    })
+}
+
+/// A label, and what it names in the width that is left.
+pub fn row<R>(ui: &mut Ui, label: &str, help: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        let font = TextStyle::Body.resolve(ui.style());
+        let text = ui.painter().layout(label.to_string(), font, TEXT_SECONDARY, LABEL_WIDTH);
+        let size = vec2(LABEL_WIDTH, text.size().y.max(ROW_HEIGHT));
+        let (rect, label) = ui.allocate_exact_size(size, Sense::hover());
+        let corner = pos2(rect.left(), rect.center().y - text.size().y / 2.0);
+        ui.painter().galley(corner.round(), text);
+        if !help.is_empty() {
+            label.on_hover_text(help);
+        }
+        contents(ui)
+    })
+    .inner
 }
 
 fn input(ui: &mut Ui, id: (&str, &str), field: &Field, value: &Value) -> Option<Value> {
@@ -38,39 +92,52 @@ fn input(ui: &mut Ui, id: (&str, &str), field: &Field, value: &Value) -> Option<
         return color(ui, value);
     }
     if let Some(number) = value.as_f64() {
-        return number_input(ui, field, value, number);
+        let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+        return number_input(ui, field, value, number, width);
     }
     text(ui, value)
 }
 
-fn number_input(ui: &mut Ui, field: &Field, value: &Value, number: f64) -> Option<Value> {
+fn number_input(
+    ui: &mut Ui,
+    field: &Field,
+    value: &Value,
+    number: f64,
+    width: f32,
+) -> Option<Value> {
     let whole = field.kind == "integer" || (field.kind.is_empty() && !value.is_f64());
     let range = field.minimum.unwrap_or(f64::MIN)..=field.maximum.unwrap_or(f64::MAX);
     let mut number = number;
     let speed = if whole { 1.0 } else { 0.05 };
     let input = DragValue::new(&mut number).speed(speed).clamp_range(range);
     let input = if whole { input.max_decimals(0) } else { input.max_decimals(3) };
-    if !ui.add(input).changed() {
+    let changed = ui
+        .scope(|ui| {
+            ui.spacing_mut().interact_size.x = width;
+            ui.add(input).changed()
+        })
+        .inner;
+    if !changed {
         return None;
     }
     Some(if whole { (number.round() as i64).into() } else { json!(number) })
 }
 
 fn text(ui: &mut Ui, value: &Value) -> Option<Value> {
-    let mut content = value.as_str().unwrap_or_default().to_string();
-    let input = TextEdit::singleline(&mut content).desired_width(f32::INFINITY);
-    ui.add(input).changed().then(|| content.into())
+    let mut content = if value.is_null() { String::new() } else { plain(value) };
+    ui.add(widgets::field(&mut content)).changed().then(|| content.into())
 }
 
 fn color(ui: &mut Ui, value: &Value) -> Option<Value> {
-    let hex = value.as_str().unwrap_or_default();
     let mut change = None;
     ui.horizontal(|ui| {
-        let mut color = parse_color(hex).unwrap_or(Color32::TRANSPARENT);
+        let mut color = color_of(value).unwrap_or(Color32::TRANSPARENT);
         if ui.color_edit_button_srgba(&mut color).changed() {
             change = Some(format!("{:02x}{:02x}{:02x}", color.r(), color.g(), color.b()).into());
         }
-        if let Some(typed) = text(ui, value) {
+        // Maps keep colors made of digits as numbers, without their leading zeros.
+        let shown = value.as_i64().map_or_else(|| value.clone(), |digits| format!("{digits:06}").into());
+        if let Some(typed) = text(ui, &shown) {
             change = Some(typed);
         }
     });
@@ -86,10 +153,15 @@ fn choice(
 ) -> Option<Value> {
     let current = options.iter().find(|option| same(&option.value, value));
     let shown = current.map_or_else(|| plain(value), |option| option.label.clone());
+    let shown = match shown.is_empty() {
+        true => RichText::new("Not set").color(TEXT_MUTED),
+        false => RichText::new(shown),
+    };
     let filter_id = ui.id().with(id).with("filter");
     let mut change = None;
 
-    egui::ComboBox::from_id_source(id).width(144.0).selected_text(shown).show_ui(ui, |ui| {
+    let width = ui.available_width() - ui.spacing().button_padding.x * 2.0;
+    egui::ComboBox::from_id_source(id).width(width).selected_text(shown).show_ui(ui, |ui| {
         let mut filter = ui.data().get_temp::<String>(filter_id).unwrap_or_default();
         if options.len() > LONG_LIST || field.editable {
             ui.add(TextEdit::singleline(&mut filter).hint_text("Search"));
@@ -98,7 +170,8 @@ fn choice(
         let wanted = filter.to_lowercase();
         let shown = options.iter().filter(|o| o.label.to_lowercase().contains(&wanted));
         for option in shown {
-            if ui.selectable_label(same(&option.value, value), &option.label).clicked() {
+            let label = if option.label.is_empty() { "Not set" } else { &option.label };
+            if ui.selectable_label(same(&option.value, value), label).clicked() {
                 change = Some(option.value.clone());
                 ui.data().remove::<String>(filter_id);
             }

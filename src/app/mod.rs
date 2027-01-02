@@ -1,6 +1,7 @@
 pub mod camera;
 pub mod catalog;
 pub mod clipboard;
+pub mod contents;
 mod edit;
 pub mod groups;
 pub mod preferences;
@@ -14,13 +15,14 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use eframe::egui::{self, Pos2, Rect};
+use eframe::egui::{self, Key, Modifiers, Pos2, Rect};
 use log::warn;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::app::camera::Camera;
 use crate::app::catalog::{Catalog, Shape};
+use crate::app::contents::Contents;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
 use crate::app::preferences::{Kept, Preferences};
@@ -103,6 +105,7 @@ pub struct CelesteMapEditor {
     /// Rooms selected together, when there are several.
     pub chosen_rooms: Vec<usize>,
     pub groups: Groups,
+    pub contents: Contents,
     pub assets: Option<CelesteAssets>,
     pub catalog: Catalog,
     pub key_bindings: KeyBindings,
@@ -147,8 +150,13 @@ pub struct CelesteMapEditor {
     pub notice: Option<(String, Instant)>,
     pub recent: Recent,
     pub scroll_moves: bool,
+    /// Leaves the whole window to the map and the tools.
+    pub panels_hidden: bool,
+    pub room_search: String,
     kept: Kept,
     pub picture: Option<Picture>,
+    /// A picture of the map is to be kept for the start screen.
+    pub preview_due: bool,
     pub pending: Option<Action>,
     quitting: bool,
     #[cfg(target_os = "macos")]
@@ -162,6 +170,7 @@ impl Default for CelesteMapEditor {
             current_room: 0,
             chosen_rooms: Vec::new(),
             groups: Groups::default(),
+            contents: Contents::default(),
             assets: None,
             catalog: Catalog::default(),
             key_bindings: KeyBindings::default(),
@@ -201,8 +210,11 @@ impl Default for CelesteMapEditor {
             notice: None,
             recent: Recent::default(),
             scroll_moves: false,
+            panels_hidden: false,
+            room_search: String::new(),
             kept: Kept::default(),
             picture: None,
+            preview_due: false,
             pending: None,
             quitting: false,
             #[cfg(target_os = "macos")]
@@ -226,6 +238,7 @@ impl CelesteMapEditor {
     fn use_assets(&mut self, assets: Option<CelesteAssets>) {
         self.catalog = assets.as_ref().map(Catalog::load).unwrap_or_default();
         self.checks = Checks::new(assets.as_ref());
+        self.contents = Contents::default();
         self.assets = assets;
         if let Some(map) = &mut self.map {
             map.reload_assets(self.assets.as_ref());
@@ -299,6 +312,7 @@ impl CelesteMapEditor {
         if result.is_ok() {
             self.safety.forget_unsaved();
             self.remember_room();
+            self.preview_due = true;
             self.tell("Saved");
         }
         self.report("Map not saved", result)
@@ -313,6 +327,16 @@ impl CelesteMapEditor {
         self.report("Key bindings not saved", saved);
     }
 
+    /// Keys chosen by the user never do anything else on top.
+    pub fn is_bound(&self, key: Key, held: Modifiers) -> bool {
+        let keys = &self.key_bindings;
+        let bound = match held.command || held.ctrl {
+            true => vec![keys.save, keys.open],
+            false => vec![keys.pan, keys.place_block, keys.remove_block, keys.zoom_in, keys.zoom_out],
+        };
+        bound.contains(&InputBinding::Key(key))
+    }
+
     pub fn load_assets(&mut self, install_dir: &Path, ctx: &egui::Context) {
         let loaded =
             CelesteAssets::load(install_dir, ctx).map(|assets| self.use_assets(Some(assets)));
@@ -322,7 +346,6 @@ impl CelesteMapEditor {
         }
     }
 
-    /// Keeps the press that dismisses a menu from also editing the map.
     /// Whether the menus are in the bar of the system rather than in the window.
     pub fn has_system_menus(&self) -> bool {
         #[cfg(target_os = "macos")]
@@ -331,6 +354,7 @@ impl CelesteMapEditor {
         false
     }
 
+    /// Keeps the press that dismisses a menu from also editing the map.
     pub fn block_canvas(&mut self, overlay_open: bool, ctx: &egui::Context) {
         let still_pressed = ctx.input().pointer.any_down();
         let overlay_open = overlay_open || self.pending.is_some() || self.dialog.is_some();
@@ -375,6 +399,7 @@ impl CelesteMapEditor {
             let last = last.and_then(|last| rooms.into_iter().position(|room| room.name == last));
             self.current_room = last.unwrap_or(self.current_room);
             self.recent.add(path, None);
+            self.preview_due = true;
             tilesets
         });
         match opened {
@@ -465,9 +490,13 @@ impl CelesteMapEditor {
         panels::status_bar(self, ctx);
         panels::notice(self, ctx);
         panels::problem_list(self, ctx);
-        panels::room_list(self, ctx);
+        if !self.panels_hidden {
+            panels::room_list(self, ctx);
+        }
         toolbar::show(self, ctx);
-        library::side_panel(self, ctx);
+        if !self.panels_hidden {
+            library::side_panel(self, ctx);
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(theme::CANVAS))
             .show(ctx, |ui| match self.map {

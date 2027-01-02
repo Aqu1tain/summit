@@ -64,7 +64,7 @@ impl Tool {
     pub fn key(self) -> Key {
         match self {
             Self::Select => Key::V,
-            Self::Area => Key::E,
+            Self::Area => Key::A,
             Self::Brush => Key::B,
             Self::Rectangle => Key::U,
             Self::Ellipse => Key::O,
@@ -85,8 +85,8 @@ impl Tool {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Select => "Drag to move, Alt to copy, Cmd for pixels, Double click takes all alike",
-            Self::Area => "Drag to take tiles and objects, Drag inside to move them, Alt to copy, Delete empties it",
+            Self::Select => "Drag to move, Alt copies, Cmd moves by pixels, double click takes all alike",
+            Self::Area => "Drag to take tiles and objects, drag inside to move them, Alt copies, Delete empties it",
             Self::Brush => "Hold to paint, right click erases, I picks a tile, [ and ] change size",
             Self::Rectangle => "Drag to fill, right click erases, Shift draws the outline, Alt makes a square",
             Self::Ellipse => "Drag to fill, right click erases, Shift draws the outline, Alt makes a circle",
@@ -748,7 +748,10 @@ pub fn handle_keys(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
             egui::Event::Paste(text) => paste(editor, &text),
             egui::Event::Text(text) if text == "[" => resize_brush(editor, -1),
             egui::Event::Text(text) if text == "]" => resize_brush(editor, 1),
-            egui::Event::Key { key, pressed: true, modifiers } => press(editor, key, modifiers),
+            egui::Event::Text(text) if text == "?" => editor.dialog = Some(Dialog::Shortcuts),
+            egui::Event::Key { key, pressed: true, modifiers } if !editor.is_bound(key, modifiers) => {
+                press(editor, key, modifiers)
+            }
             _ => {}
         }
     }
@@ -796,8 +799,9 @@ fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
         Key::F6 => editor.play(PlayFrom::Cursor),
         Key::Tab => editor.toggle_reference(),
         Key::C => editor.view.player = !editor.view.player,
-        Key::Q => editor.tool = editor.last_tools[1],
+        Key::S => editor.tool = editor.last_tools[1],
         Key::Z => editor.show_work(),
+        Key::H if !held.shift => editor.panels_hidden = !editor.panels_hidden,
         Key::Escape => {
             editor.area = None;
             editor.cancel_gesture();
@@ -938,7 +942,7 @@ pub fn select_all(editor: &mut CelesteMapEditor) {
     editor.tool = Tool::Select;
 }
 
-fn add_node(editor: &mut CelesteMapEditor) {
+pub fn add_node(editor: &mut CelesteMapEditor) {
     let Some(part) = editor.selection.parts.first().copied() else { return };
     let added = editor.edit_selection("Add node", |level, _| {
         items::add_node(level, part.item, vec2(TILE_PX * 2.0, 0.0))

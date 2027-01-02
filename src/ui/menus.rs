@@ -3,7 +3,7 @@
 use eframe::egui::{self, vec2, Align2, Rounding, Sense, Stroke, TextStyle, Ui};
 
 use crate::app::recent;
-use crate::app::workspace::Dialog;
+use crate::app::workspace::{Dialog, PlayFrom};
 use crate::app::{Action, CelesteMapEditor, ViewOptions};
 use crate::ui::dialogs::{
     export_mod, pick_celeste_dir, pick_map, pick_recording, pick_reference, save_map, save_map_as,
@@ -11,11 +11,12 @@ use crate::ui::dialogs::{
 };
 use crate::ui::theme::{HAIRLINE, HOVERED, TEXT, TEXT_MUTED};
 use crate::ui::tools;
+use crate::ui::widgets::paint_keys;
 
 const ZOOM_STEP: f32 = 1.2;
 const RECENT: usize = 6;
 const ROW: f32 = 28.0;
-const WIDTH: f32 = 208.0;
+const WIDTH: f32 = 264.0;
 const EDGE: f32 = 6.0;
 const TEXT_INSET: f32 = 12.0;
 const CHECK_COLUMN: f32 = 20.0;
@@ -24,6 +25,8 @@ type Run = Box<dyn Fn(&mut CelesteMapEditor, &egui::Context)>;
 
 pub struct Item {
     pub label: String,
+    /// How to do it from the keyboard, like `Shift Cmd G`.
+    pub keys: String,
     pub enabled: bool,
     pub checked: Option<bool>,
     pub run: Run,
@@ -45,6 +48,10 @@ pub fn all(editor: &CelesteMapEditor) -> Vec<Menu> {
         menus.push(Menu { title: "Edit", entries: edit(editor) });
     }
     menus.push(Menu { title: "View", entries: view(editor) });
+    if editor.map.is_some() {
+        menus.push(Menu { title: "Play", entries: play(editor) });
+    }
+    menus.push(Menu { title: "Help", entries: help() });
     menus
 }
 
@@ -53,7 +60,16 @@ fn item(
     enabled: bool,
     run: impl Fn(&mut CelesteMapEditor, &egui::Context) + 'static,
 ) -> Entry {
-    Entry::Item(Item { label: label.into(), enabled, checked: None, run: Box::new(run) })
+    let keys = String::new();
+    Entry::Item(Item { label: label.into(), keys, enabled, checked: None, run: Box::new(run) })
+}
+
+/// Shows how to do the same from the keyboard.
+fn with(keys: impl Into<String>, mut entry: Entry) -> Entry {
+    if let Entry::Item(item) = &mut entry {
+        item.keys = keys.into();
+    }
+    entry
 }
 
 fn check(
@@ -61,23 +77,24 @@ fn check(
     checked: bool,
     run: impl Fn(&mut CelesteMapEditor, &egui::Context) + 'static,
 ) -> Entry {
-    let run = Box::new(run);
-    Entry::Item(Item { label: label.to_string(), enabled: true, checked: Some(checked), run })
+    let (keys, run) = (String::new(), Box::new(run));
+    Entry::Item(Item { label: label.to_string(), keys, enabled: true, checked: Some(checked), run })
 }
 
 fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
     let has_map = editor.map.is_some();
     let current = editor.map.as_ref().map(|map| &map.path);
     let recent = editor.recent.maps().filter(|map| Some(*map) != current).take(RECENT);
+    let keys = &editor.key_bindings;
     let mut entries = vec![
-        item("New project…", true, |editor, _| {
+        with("Cmd N", item("New project…", true, |editor, _| {
             editor.dialog = Some(Dialog::NewProject(Default::default()));
-        }),
-        item("Open…", true, |editor, _| pick_map(editor)),
+        })),
+        with(format!("Cmd {}", keys.open), item("Open…", true, |editor, _| pick_map(editor))),
         Entry::Line,
-        item("Save", has_map, |editor, _| {
+        with(format!("Cmd {}", keys.save), item("Save", has_map, |editor, _| {
             save_map(editor);
-        }),
+        })),
         item("Save as…", has_map, |editor, _| {
             save_map_as(editor);
         }),
@@ -88,11 +105,16 @@ fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
         item("Map settings…", has_map, |editor, _| editor.dialog = Some(Dialog::MapSettings)),
         item("Earlier versions…", has_map, |editor, _| editor.dialog = Some(Dialog::Versions)),
         item("Reference map…", has_map, |editor, _| pick_reference(editor)),
+        item("Background from another map…", has_map, |editor, _| {
+            editor.dialog = Some(Dialog::PickBackground);
+        }),
         Entry::Line,
         item("Celeste folder…", true, pick_celeste_dir),
-        Entry::Line,
-        item("Quit", true, |editor, _| editor.request(Action::Quit)),
     ];
+    if !editor.has_system_menus() {
+        entries.push(Entry::Line);
+        entries.push(item("Quit", true, |editor, _| editor.request(Action::Quit)));
+    }
     let recent = recent.map(|map| {
         let (name, folder) = recent::labels(map);
         let map = map.clone();
@@ -113,19 +135,31 @@ fn edit(editor: &CelesteMapEditor) -> Vec<Entry> {
     };
     let selected = !editor.selection.is_empty();
     vec![
-        named("Undo", history.and_then(|h| h.undo_label()), |editor, _| editor.undo()),
-        named("Redo", history.and_then(|h| h.redo_label()), |editor, _| editor.redo()),
+        with("Cmd Z", named("Undo", history.and_then(|h| h.undo_label()), |editor, _| editor.undo())),
+        with("Shift Cmd Z", named("Redo", history.and_then(|h| h.redo_label()), |editor, _| editor.redo())),
         Entry::Line,
-        item("Copy", selected, |editor, ctx| tools::copy(editor, ctx)),
-        item("Group", selected, |editor, _| editor.group_selection()),
-        item("Ungroup", selected, |editor, _| editor.ungroup_selection()),
-        item("Duplicate", selected, |editor, _| tools::duplicate(editor)),
-        item("Delete", selected, |editor, _| tools::delete_selection(editor)),
-        item("Select all", true, |editor, _| tools::select_all(editor)),
-        Entry::Line,
-        check("Move by pixels", editor.pixel_precision, |editor, _| {
-            editor.pixel_precision = !editor.pixel_precision;
+        with("Cmd C", item("Copy", selected, |editor, ctx| tools::copy(editor, ctx))),
+        with("Cmd D", item("Duplicate", selected, |editor, _| tools::duplicate(editor))),
+        with("Delete", item("Delete", selected, |editor, _| tools::delete_selection(editor))),
+        with("Cmd A", item("Select all", true, |editor, _| tools::select_all(editor))),
+        item("Select all alike", selected, |editor, _| {
+            editor.select_similar();
         }),
+        Entry::Line,
+        with("Cmd G", item("Group", selected, |editor, _| editor.group_selection())),
+        with("Shift Cmd G", item("Ungroup", selected, |editor, _| editor.ungroup_selection())),
+        Entry::Line,
+        with("R", item("Rotate", selected, |editor, _| tools::transform(editor, "rotate", 1.0))),
+        with("Shift H", item("Flip across", selected, |editor, _| tools::transform(editor, "flip", 0.0))),
+        with("Shift V", item("Flip down", selected, |editor, _| tools::transform(editor, "flip", 1.0))),
+        with("F", item("Change decal side", selected, |editor, _| editor.swap_decals())),
+        with("N", item("Add node", selected, |editor, _| tools::add_node(editor))),
+        Entry::Line,
+        item("Duplicate room", true, |editor, _| editor.duplicate_rooms()),
+        item("Fix problems", !editor.checks.problems.is_empty(), |editor, _| editor.checks.open = true),
+        with("X", check("Move by pixels", editor.pixel_precision, |editor, _| {
+            editor.pixel_precision = !editor.pixel_precision;
+        })),
     ]
 }
 
@@ -151,24 +185,49 @@ fn view(editor: &CelesteMapEditor) -> Vec<Entry> {
         option!(editor, "Grid", grid),
         option!(editor, "Room names", labels),
         Entry::Line,
-        option!(editor, "Player view", player),
+        with("C", option!(editor, "Player view", player)),
         option!(editor, "Hitboxes", hitboxes),
+        Entry::Line,
+        with("H", check("Hide panels", editor.panels_hidden, |editor, _| {
+            editor.panels_hidden = !editor.panels_hidden;
+        })),
+        check("Scrolling moves the view", editor.scroll_moves, |editor, _| {
+            editor.scroll_moves = !editor.scroll_moves;
+        }),
+        with(editor.key_bindings.zoom_in.to_string(), item("Zoom in", true, |editor, _| zoom(editor, ZOOM_STEP))),
+        with(editor.key_bindings.zoom_out.to_string(), item("Zoom out", true, |editor, _| {
+            zoom(editor, 1.0 / ZOOM_STEP)
+        })),
+        item("Actual size", true, |editor, _| {
+            editor.camera.zoom_to(1.0, editor.canvas_rect.center());
+        }),
+        with("Z", item("Fit selection or room", true, |editor, _| editor.show_work())),
+        item("Fit map", true, |editor, _| editor.show_map_whole()),
+    ]
+}
+
+fn play(editor: &CelesteMapEditor) -> Vec<Entry> {
+    let testing = editor.playing.test.is_some();
+    vec![
+        with("F5", item("Play this room", true, |editor, _| editor.play(PlayFrom::Room))),
+        with("Shift F5", item("Play from the beginning", true, |editor, _| editor.play(PlayFrom::Beginning))),
+        with("F6", item("Play from the mouse", true, |editor, _| editor.play(PlayFrom::Cursor))),
+        item("Stop test", testing, |editor, _| editor.finish_test()),
+        Entry::Line,
         check("Test results", editor.view.tests, |editor, _| {
             editor.view.tests = !editor.view.tests;
             editor.load_recordings();
         }),
         item("Import test…", true, |editor, _| pick_recording(editor)),
-        Entry::Line,
-        check("Scrolling moves the view", editor.scroll_moves, |editor, _| {
-            editor.scroll_moves = !editor.scroll_moves;
-        }),
-        item("Zoom in", true, |editor, _| zoom(editor, ZOOM_STEP)),
-        item("Zoom out", true, |editor, _| zoom(editor, 1.0 / ZOOM_STEP)),
-        item("Actual size", true, |editor, _| {
-            editor.camera.zoom_to(1.0, editor.canvas_rect.center());
-        }),
-        item("Fit room", true, |editor, _| editor.focus_requested = true),
-        Entry::Line,
+    ]
+}
+
+fn help() -> Vec<Entry> {
+    vec![
+        with("?", item("Keyboard shortcuts", true, |editor, _| editor.dialog = Some(Dialog::Shortcuts))),
+        with("Cmd K", item("Command palette", true, |editor, _| {
+            editor.dialog = Some(Dialog::Palette(Default::default()));
+        })),
         item("Key bindings…", true, |editor, _| editor.dialog = Some(Dialog::KeyBindings)),
     ]
 }
@@ -238,5 +297,8 @@ fn row(ui: &mut Ui, item: &Item, inset: f32) -> bool {
         ui.painter().text(left + vec2(TEXT_INSET, 0.0), Align2::LEFT_CENTER, "✔", font.clone(), color);
     }
     ui.painter().text(left + vec2(inset, 0.0), Align2::LEFT_CENTER, &item.label, font, color);
+    if item.enabled {
+        paint_keys(ui.painter(), &item.keys, rect.right_center() - vec2(TEXT_INSET, 0.0));
+    }
     row.clicked()
 }

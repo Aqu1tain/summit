@@ -1,8 +1,12 @@
 //! Maps opened lately, latest first.
 
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
+use eframe::egui::{self, ColorImage, TextureFilter, TextureHandle};
 use serde::{Deserialize, Serialize};
 
 const KEPT: usize = 12;
@@ -18,12 +22,14 @@ struct Entry {
 pub struct Recent {
     maps: Vec<Entry>,
     file: Option<PathBuf>,
+    /// Pictures of the maps, `None` for those that have no picture.
+    pictures: HashMap<PathBuf, Option<TextureHandle>>,
 }
 
 impl Recent {
     pub fn load(file: PathBuf) -> Self {
         let maps = fs::read_to_string(&file).ok().and_then(|json| serde_json::from_str(&json).ok());
-        Self { maps: maps.unwrap_or_default(), file: Some(file) }
+        Self { maps: maps.unwrap_or_default(), file: Some(file), pictures: HashMap::new() }
     }
 
     /// Those that are still there.
@@ -33,6 +39,30 @@ impl Recent {
 
     pub fn room_of(&self, map: &Path) -> Option<&str> {
         self.maps.iter().find(|entry| entry.map == map)?.room.as_deref()
+    }
+
+    /// Where the picture of a map goes, next to the list.
+    pub fn picture(&self, map: &Path) -> Option<PathBuf> {
+        let mut hasher = DefaultHasher::new();
+        map.hash(&mut hasher);
+        let folder = self.file.as_ref()?.with_file_name("previews");
+        fs::create_dir_all(&folder).ok()?;
+        Some(folder.join(format!("{:016x}.png", hasher.finish())))
+    }
+
+    pub fn show_picture(&mut self, map: &Path, ctx: &egui::Context) -> Option<TextureHandle> {
+        let path = self.picture(map)?;
+        let load = |path: &PathBuf| {
+            let pixels = image::open(path).ok()?.to_rgba8();
+            let size = [pixels.width() as usize, pixels.height() as usize];
+            let pixels = ColorImage::from_rgba_unmultiplied(size, pixels.as_raw());
+            Some(ctx.load_texture("preview", pixels, TextureFilter::Linear))
+        };
+        self.pictures.entry(path).or_insert_with_key(load).clone()
+    }
+
+    pub fn forget_picture(&mut self, picture: &Path) {
+        self.pictures.remove(picture);
     }
 
     /// Puts a map first, with the room to come back to when there is one.

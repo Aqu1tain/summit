@@ -169,6 +169,13 @@ impl CelesteMapEditor {
         }
     }
 
+    pub fn show_map_whole(&mut self) {
+        let rooms = self.map.iter().flat_map(|map| &map.rooms).map(|room| room.bounds);
+        if let Some(area) = rooms.reduce(Rect::union) {
+            self.camera.frame(area, self.canvas_rect);
+        }
+    }
+
     /// Goes to the closest room on one side of the current one.
     pub fn go_beside(&mut self, direction: Vec2) {
         let Some(map) = &self.map else { return };
