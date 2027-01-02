@@ -44,6 +44,14 @@ const WORDS: [(Category, &str); 13] = [
         gravity speed portal teleport warp grapple elytra"),
 ];
 
+/// Names that say something else than what they are.
+const NAMES: [(Category, &str); 4] = [
+    (Category::Movement, "bigspinner"),
+    (Category::Movement, "infinitestar"),
+    (Category::Movement, "refill"),
+    (Category::Items, "cassette"),
+];
+
 /// What is left, once all of the above had a say.
 const LAST: [(Category, &str); 2] = [
     (Category::Platforms, "block platform cassette bridge zipmover wall floor crumble trapdoor elevator solid \
@@ -53,17 +61,18 @@ const LAST: [(Category, &str); 2] = [
 ];
 
 impl Category {
+    /// What makes a room first, then what goes around.
     pub const ALL: [Self; 12] = [
-        Self::Start,
-        Self::Text,
-        Self::Hazards,
         Self::Platforms,
+        Self::Hazards,
         Self::Movement,
         Self::Items,
         Self::Doors,
+        Self::Start,
         Self::Camera,
-        Self::Sound,
+        Self::Text,
         Self::Look,
+        Self::Sound,
         Self::Logic,
         Self::Other,
     ];
@@ -91,6 +100,9 @@ impl Category {
         if id == "player" {
             return Self::Start;
         }
+        if let Some((category, _)) = NAMES.iter().find(|(_, name)| *name == id) {
+            return *category;
+        }
         let has = |words: &str| words.split_whitespace().any(|word| id.contains(word));
         let found = WORDS.iter().chain(&LAST).find(|(_, words)| has(words));
         match (found, layer) {
@@ -112,8 +124,8 @@ mod tests {
             (Category::Text, "minitextboxTrigger everest/dialogTrigger everest/npc everest/memorial"),
             (Category::Hazards, "spikesUp spinner lightning slider seeker fireBall risingLava finalBoss"),
             (Category::Platforms, "jumpThru dashBlock crushBlock zipMover fallingBlock cassetteBlock invisibleBarrier"),
-            (Category::Movement, "spring booster dreamBlock flingBird windTrigger badelineBoost water"),
-            (Category::Items, "strawberry refill glider theoCrystal blackGem"),
+            (Category::Movement, "bigSpinner refill infiniteStar spring booster dreamBlock flingBird windTrigger badelineBoost water"),
+            (Category::Items, "cassette strawberry glider theoCrystal blackGem"),
             (Category::Doors, "switchGate touchSwitch key lockBlock colorSwitch oshirodoor"),
             (Category::Camera, "cameraTargetTrigger towerviewer"),
             (Category::Sound, "musicTrigger soundSource"),

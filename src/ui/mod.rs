@@ -13,6 +13,7 @@ pub mod overlays;
 pub mod paint;
 pub mod palette;
 pub mod panels;
+pub mod picker;
 pub mod picture;
 pub mod start;
 #[cfg(target_os = "macos")]

@@ -4,6 +4,7 @@ pub mod categories;
 pub mod clipboard;
 pub mod contents;
 mod edit;
+pub mod families;
 pub mod flights;
 pub mod groups;
 pub mod layout;
@@ -155,6 +156,8 @@ pub struct CelesteMapEditor {
     pub pixel_precision: bool,
     /// Objects dropped over another room go in it, rather than asking.
     pub drops_change_room: bool,
+    /// Names of the objects placed lately, by layer, latest first.
+    pub placed: Vec<(String, String)>,
     /// Objects just dropped over another room, until something else is done.
     pub dropped: Option<Selection>,
     pub placing: Option<Placing>,
@@ -228,6 +231,7 @@ impl Default for CelesteMapEditor {
             regular_shape: false,
             pixel_precision: false,
             drops_change_room: false,
+            placed: Vec::new(),
             dropped: None,
             placing: None,
             library_layer: Layer::Entities,
@@ -488,7 +492,8 @@ impl CelesteMapEditor {
         let view = ViewOptions { player: false, tests: false, ..self.view.clone() };
         let layout = self.layout.clone();
         let (scroll_moves, drops_change_room) = (self.scroll_moves, self.drops_change_room);
-        self.kept.update(&Preferences { view, scroll_moves, drops_change_room, layout });
+        let placed = self.placed.clone();
+        self.kept.update(&Preferences { view, scroll_moves, drops_change_room, layout, placed });
     }
 
     /// Notes the room being worked on, to come back to it.

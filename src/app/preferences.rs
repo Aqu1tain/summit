@@ -16,6 +16,7 @@ pub struct Preferences {
     pub scroll_moves: bool,
     pub drops_change_room: bool,
     pub layout: Layout,
+    pub placed: Vec<(String, String)>,
 }
 
 #[derive(Default)]

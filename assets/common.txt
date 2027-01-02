@@ -1,0 +1,90 @@
+# What most maps are made of, most useful first, with what it does in a few words.
+# These come before everything else when looking for something to place.
+[entities]
+player: Where Madeline appears, in the first room and after a death
+checkpoint: Lets players start again from here
+spikesUp: Kills when touched from the side it points to
+spinner: Kills on contact, and joins with those close to it
+trackSpinner: Goes back and forth between two points
+rotateSpinner: Turns around a point
+lightning: Kills on contact, in any size
+seeker: Chases Madeline once it sees her
+eyebomb: Puffer fish that throws Madeline away
+triggerSpikesUp: Spikes that come out a moment after being touched
+fireBall: Follows its path, hot or cold with the room
+jumpThru: Holds from above, and lets through from below
+fallingBlock: Falls once Madeline stands on it or holds it
+crumbleBlock: Breaks under her feet, then comes back
+dashBlock: Breaks with a dash
+zipMover: Runs to its target when Madeline is on it, then comes back
+swapBlock: Moves to its target with each dash
+moveBlock: Goes straight once Madeline is on it
+crushBlock: Kevin, who rushes at whoever dashes into him
+invisibleBarrier: A wall nobody sees
+cassetteBlock: Solid to the beat, one color after the other
+dreamBlock: A dash goes through it
+spring: Throws Madeline up or away
+booster: Bubble that carries Madeline in the direction chosen
+bigSpinner: Bumper that throws Madeline away
+refill: Gives the dash back, or two
+infiniteStar: Feather to fly for a moment
+cloud: Jump on it to go higher
+glider: Jellyfish to hold and glide with
+badelineBoost: Carries Madeline up from node to node
+wallBooster: Pulls Madeline up along the wall
+water: Swim in it
+strawberry: To collect, and optional
+goldenBerry: For those who never die
+key: Opens a lock block
+blackGem: Crystal heart that ends the chapter
+cassette: Opens the B-side
+theoCrystal: Theo, to be carried to the end
+touchSwitch: All of a room open its switch gates
+switchGate: Moves once all the touch switches are lit
+lockBlock: Opens with a key
+dashSwitchH: Opens the nearest gate with a dash
+templeGate: Opens with a switch, or closes behind Madeline
+fakeWall: Hides a secret until Madeline walks in
+exitBlock: Closes once Madeline has left it
+towerviewer: Binoculars to look around
+torch: Lights up when Madeline goes by
+lamp: A street lamp
+hanginglamp: A lamp that swings
+resortLantern: A lantern on the wall
+lightbeam: A ray of light
+waterfall: Falls down to the ground
+floatingDebris: Small things that float around
+wire: A cable between two points
+flutterbird: A small bird that flies away
+bonfire: A fire to rest by
+everest/npc: Someone to talk to
+everest/memorial: A stone with a text
+bird: Teaches a move, such as climbing
+soundSource: Plays a sound
+[triggers]
+changeRespawnTrigger: Madeline comes back here after a death
+everest/dialogTrigger: Starts a conversation with portraits
+minitextboxTrigger: Shows a short text while playing
+cameraTargetTrigger: Pulls the camera towards a point
+cameraOffsetTrigger: Moves the camera aside
+cameraAdvanceTargetTrigger: Pulls the camera more on each axis as she moves on
+everest/smoothCameraOffsetTrigger: Moves the camera aside little by little
+musicTrigger: Changes the music
+musicFadeTrigger: Brings a part of the music in or out
+altMusicTrigger: Changes the music until Madeline leaves
+everest/ambienceTrigger: Changes the background noise
+windTrigger: Makes the wind blow
+everest/flagTrigger: Turns a flag on or off, which other objects wait for
+eventTrigger: Starts a scene of the game
+noRefillTrigger: Stops the ground from giving the dash back
+everest/changeInventoryTrigger: Changes the abilities, such as the number of dashes
+everest/completeAreaTrigger: Ends the map
+respawnTargetTrigger: Sets the spawn used from another place
+spawnFacingTrigger: Side Madeline looks at when she appears
+lightFadeTrigger: Makes the room darker or lighter
+bloomFadeTrigger: Makes things glow more or less
+everest/coreModeTrigger: Switches between hot and cold
+everest/activateDreamBlocksTrigger: Wakes up dream blocks
+goldenBerryCollectTrigger: Collects the golden strawberry
+stopBoostTrigger: Ends the flight with Badeline
+detachFollowersTrigger: Takes strawberries and keys away from Madeline

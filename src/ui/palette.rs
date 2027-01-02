@@ -124,18 +124,20 @@ fn entries(editor: &CelesteMapEditor, query: &str) -> Vec<Entry> {
             editor.focus_requested = true;
         }),
     }));
-    for (layer, detail) in [(Layer::Entities, "Entity"), (Layer::Triggers, "Trigger")] {
-        let objects = editor.catalog.search(layer, query).into_iter().take(SHOWN / 2);
-        found.extend(objects.map(|index| Entry {
-            label: editor.catalog.entries[index].name.clone(),
-            detail: format!("Place, {detail}"),
+    let objects = editor.catalog.search_families(query).into_iter().take(SHOWN);
+    found.extend(objects.map(|family| {
+        let (layer, index) = (family.layer, editor.variant_of(family));
+        let kind = if layer == Layer::Triggers { "Trigger" } else { "Entity" };
+        Entry {
+            label: family.name.clone(),
+            detail: format!("Place, {kind}"),
             keys: String::new(),
             run: Box::new(move |editor, _| {
                 editor.library_layer = layer;
                 editor.place_entry(index);
             }),
-        }));
-    }
+        }
+    }));
     found
 }
 

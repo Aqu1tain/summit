@@ -3,6 +3,7 @@
 use eframe::egui::{vec2, Rect, Vec2};
 use serde_json::Value;
 
+use crate::app::families::Family;
 use crate::app::catalog::Shape;
 use crate::app::favorites::Favorite;
 use crate::app::groups;
@@ -14,6 +15,9 @@ use crate::map::items::{self, ItemId, Layer, Part};
 use crate::map::rooms;
 use crate::plugins::LuaArgument;
 use crate::ui::tools::{transformed_decal, Tool};
+
+/// Objects remembered as used lately, for both layers.
+const KEPT_PLACED: usize = 24;
 
 impl CelesteMapEditor {
     pub fn edit<R>(&mut self, label: &str, change: impl FnOnce(&mut Document) -> R) -> Option<R> {
@@ -297,6 +301,60 @@ impl CelesteMapEditor {
         self.tool = Tool::Place;
     }
 
+    /// Changes the direction or the look of what is being placed. What was set by hand is kept.
+    pub fn place_variant(&mut self, index: usize) {
+        let usual = self.placing_entry().map(|entry| self.catalog.entries[entry].item.clone());
+        let before = self.placing.take().zip(usual);
+        self.place_entry(index);
+        let Some(((old, usual), placing)) = before.zip(self.placing.as_mut()) else { return };
+        for (key, value) in old.item.as_object().into_iter().flatten() {
+            if usual[key] != *value && !placing.item[key].is_null() {
+                placing.item[key] = value.clone();
+            }
+        }
+    }
+
+    pub fn placing_entry(&self) -> Option<usize> {
+        let placing = self.placing.as_ref()?;
+        self.catalog.named(placing.layer, &placing.name)
+    }
+
+    pub fn placing_family(&self) -> Option<&Family> {
+        self.catalog.family_of(self.placing_entry()?)
+    }
+
+    fn placed_families(&self, layer: Layer) -> impl Iterator<Item = (usize, &Family)> {
+        let of_layer = self.placed.iter().filter(move |(element, _)| element == layer.element());
+        let entries = of_layer.filter_map(move |(_, name)| self.catalog.named(layer, name));
+        entries.filter_map(|entry| Some((entry, self.catalog.family_of(entry)?)))
+    }
+
+    pub fn recent_families(&self, layer: Layer) -> impl Iterator<Item = &Family> {
+        self.placed_families(layer).map(|(_, family)| family)
+    }
+
+    /// The variant being placed, or else the last one used.
+    pub fn variant_of(&self, family: &Family) -> usize {
+        let placing = self.placing_entry().filter(|entry| family.entries.contains(entry));
+        let used = || self.placed_families(family.layer).find(|(entry, _)| family.entries.contains(entry));
+        placing.or_else(|| Some(used()?.0)).unwrap_or(family.usual)
+    }
+
+    /// Puts an object among those used lately, where it was if it is already there.
+    pub fn remember_placed(&mut self) {
+        let Some(placing) = &self.placing else { return };
+        let now = (placing.layer.element().to_string(), placing.name.clone());
+        let Some(family) = self.placing_family() else { return };
+        let same = |(element, name): &(String, String)| {
+            *element == now.0 && self.catalog.named(family.layer, name).is_some_and(|e| family.entries.contains(&e))
+        };
+        match self.placed.iter().position(same) {
+            Some(at) => self.placed[at] = now,
+            None => self.placed.insert(0, now),
+        }
+        self.placed.truncate(KEPT_PLACED);
+    }
+
     pub fn use_favorite(&mut self, slot: usize) {
         let Some(favorite) = self.favorites.get(slot).cloned() else { return };
         let layer = Layer::ALL.into_iter().find(|layer| layer.element() == favorite.layer);
@@ -313,6 +371,11 @@ impl CelesteMapEditor {
         });
         let saved = self.favorites.set(slot, favorite);
         self.report("Favorite not saved", saved);
+    }
+
+    pub fn remove_favorite(&mut self, slot: usize) {
+        let saved = self.favorites.set(slot, None);
+        self.report("Favorite not removed", saved);
     }
 
     pub fn add_room(&mut self, bounds: Rect) {

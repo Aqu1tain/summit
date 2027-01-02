@@ -6,17 +6,15 @@ use eframe::egui::{
 };
 use serde_json::{json, Value};
 
-use crate::app::categories::Category;
-use crate::app::favorites::SLOTS;
 use crate::app::groups;
-use crate::app::{CelesteMapEditor, Placing};
+use crate::app::CelesteMapEditor;
 use crate::data::tile_xml::Tileset;
 use crate::map::arrange::Arrangement;
 use crate::map::items::{Layer, TileLayer};
 use crate::map::room::TILE_PX;
 use crate::plugins::Field;
 use crate::app::workspace::Dialog;
-use crate::ui::{decor, form, icons, texts};
+use crate::ui::{decor, picker, form, icons, texts};
 use crate::ui::paint::{paint_fitted, paint_preview};
 use crate::ui::theme::{HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::tools::{self, Tool};
@@ -24,7 +22,6 @@ use crate::ui::widgets::{icon_button, paint_text, row, search, section};
 
 const ROW_HEIGHT: f32 = 40.0;
 const CONTENTS_ROW: f32 = 32.0;
-const SETTING_HEIGHT: f32 = 36.0;
 const MANY_TILESETS: usize = 30;
 const THUMBNAIL: f32 = 32.0;
 const PREVIEW_BUDGET: Duration = Duration::from_millis(4);
@@ -32,7 +29,7 @@ const PREVIEW_BUDGET: Duration = Duration::from_millis(4);
 /// What goes with the current tool: tiles to draw, objects to place or settings to change.
 pub fn properties(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     match editor.tool {
-        Tool::Place => objects(editor, ui),
+        Tool::Place => picker::show(editor, ui),
         Tool::Rooms => room_settings(editor, ui),
         Tool::Select => selection(editor, ui),
         Tool::Area => area_panel(editor, ui),
@@ -133,194 +130,6 @@ fn list_row(ui: &mut Ui, selected: bool, name: &str, detail: &str) -> (Response,
         painter.text(below, Align2::LEFT_CENTER, detail, small, TEXT_MUTED);
     }
     (response, thumbnail)
-}
-
-fn objects(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    let decals = editor.library_layer.kind().is_none();
-    ui.horizontal(|ui| {
-        if ui.selectable_label(!decals, "Objects").clicked() {
-            editor.library_layer = Layer::Entities;
-        }
-        if ui.selectable_label(decals, "Decals").clicked() && !decals {
-            editor.library_layer = Layer::FgDecals;
-        }
-    });
-    if editor.library_layer.kind().is_none() {
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut editor.library_layer, Layer::FgDecals, "In front");
-            ui.selectable_value(&mut editor.library_layer, Layer::BgDecals, "Behind");
-        });
-    }
-    let search = search(ui, &mut editor.search, "Search, like spike ball or wind");
-    if std::mem::take(&mut editor.search_focus) {
-        search.request_focus();
-    }
-    favorites(editor, ui);
-    if editor.library_layer.kind().is_some() {
-        categories(editor, ui);
-    }
-    ui.add_space(4.0);
-
-    let found = placeable(editor);
-    if search.lost_focus() && ui.input().key_pressed(egui::Key::Enter) {
-        if let Some(&first) = found.first() {
-            editor.place_entry(first);
-        }
-    }
-    let settings = editor.placing.as_ref().map_or(Vec::new(), |placing| placing_fields(editor, placing));
-    let settings_height = match editor.placing {
-        Some(_) => 52.0 + settings.len() as f32 * SETTING_HEIGHT,
-        None => 0.0,
-    };
-    let room = ui.available_height();
-    let list_height = (room - settings_height.min(room / 2.0)).max(ROW_HEIGHT * 3.0);
-    if found.is_empty() {
-        ui.label("Nothing by that name");
-        return;
-    }
-    if let Some(index) = results(editor, ui, &found, list_height) {
-        // Chosen again, an object is put back.
-        match editor.is_placing(index) {
-            true => editor.placing = None,
-            false => editor.place_entry(index),
-        }
-    }
-    placing_settings(editor, ui, &settings);
-}
-
-/// Searching looks everywhere, as one may not know what an object is for.
-fn placeable(editor: &CelesteMapEditor) -> Vec<usize> {
-    if editor.library_layer.kind().is_none() {
-        return editor.catalog.search(editor.library_layer, &editor.search);
-    }
-    let mut found = editor.catalog.search_all(&[Layer::Entities, Layer::Triggers], &editor.search);
-    if let Some(category) = editor.category.filter(|_| editor.search.is_empty()) {
-        found.retain(|&index| editor.catalog.entries[index].category == Some(category));
-    }
-    found
-}
-
-fn categories(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    let current = editor.category.filter(|_| editor.search.is_empty());
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-        ui.spacing_mut().button_padding.x = 8.0;
-        let all = std::iter::once(None).chain(Category::ALL.into_iter().map(Some));
-        for category in all {
-            let label = category.map_or("All", Category::label);
-            if ui.selectable_label(current == category, label).clicked() {
-                editor.category = category;
-                editor.search.clear();
-            }
-        }
-    });
-}
-
-fn results(editor: &CelesteMapEditor, ui: &mut Ui, found: &[usize], height: f32) -> Option<usize> {
-    let started = Instant::now();
-    let mut chosen = None;
-    // Another search is another list, which starts from its top.
-    let list = ("results", editor.library_layer, editor.category.map(Category::label), &editor.search);
-    let area = egui::ScrollArea::vertical().id_source(list).max_height(height).auto_shrink([false; 2]);
-    area.show_rows(
-        ui,
-        ROW_HEIGHT - ui.spacing().item_spacing.y,
-        found.len(),
-        |ui, rows| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            // The rows are those of the last frame, when the list could be longer.
-            for &index in found.iter().skip(rows.start).take(rows.len()) {
-                let entry = &editor.catalog.entries[index];
-                let selected = editor.is_placing(index);
-                let kind = (entry.layer == Layer::Triggers).then_some("Trigger");
-                let detail = kind.into_iter().chain(entry.mods.iter().map(String::as_str));
-                let detail = detail.collect::<Vec<_>>().join(", ");
-                let (row, thumbnail) = list_row(ui, selected, &entry.name, &detail);
-                let known = editor.catalog.known_preview(index);
-                let preview = known.or_else(|| {
-                    let assets = editor.assets.as_ref()?;
-                    let in_time = started.elapsed() < PREVIEW_BUDGET;
-                    if !in_time {
-                        ui.ctx().request_repaint();
-                    }
-                    in_time.then(|| editor.catalog.preview(index, assets))
-                });
-                if let Some(preview) = preview {
-                    paint_preview(ui, &preview, selected || row.hovered(), thumbnail);
-                }
-                let row = match entry.description.is_empty() {
-                    true => row,
-                    false => row.on_hover_text(&entry.description),
-                };
-                if row.clicked() {
-                    chosen = Some(index);
-                }
-            }
-        },
-    );
-    chosen
-}
-
-fn favorites(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    let mut keep = None;
-    let mut use_slot = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        ui.spacing_mut().button_padding.x = 4.0;
-        let size = (ui.available_width() + 4.0) / SLOTS as f32 - 4.0;
-        for slot in 0..SLOTS {
-            let favorite = editor.favorites.get(slot);
-            let number = RichText::new((slot + 1).to_string());
-            let number = number.color(if favorite.is_some() { TEXT } else { TEXT_MUTED });
-            let help = match favorite {
-                Some(favorite) => format!("{}. Right click to replace", favorite.name),
-                None => "Click to keep the object being placed".to_string(),
-            };
-            let button = ui.add_sized([size, 24.0], egui::Button::new(number)).on_hover_text(help);
-            if button.secondary_clicked() || (button.clicked() && favorite.is_none()) {
-                keep = Some(slot);
-            } else if button.clicked() {
-                use_slot = Some(slot);
-            }
-        }
-    });
-    if let Some(slot) = keep.filter(|_| editor.placing.is_some()) {
-        editor.keep_favorite(slot);
-    }
-    if let Some(slot) = use_slot {
-        editor.use_favorite(slot);
-    }
-}
-
-/// Settings of the next objects, so that they come out right the first time.
-fn placing_settings(editor: &mut CelesteMapEditor, ui: &mut Ui, fields: &[Field]) {
-    let Some(placing) = &editor.placing else { return };
-    let item = placing.item.clone();
-    ui.separator();
-    let mut put_back = false;
-    ui.horizontal(|ui| {
-        title(ui, &placing.name);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            put_back = icon_button(ui, icons::CLOSE, "Place nothing", "Esc").clicked();
-        });
-    });
-    if put_back {
-        editor.placing = None;
-        return;
-    }
-    let change = egui::ScrollArea::vertical()
-        .id_source("placing")
-        .auto_shrink([false; 2])
-        .show(ui, |ui| form::show(ui, "placing", fields, &item))
-        .inner;
-    if let (Some((key, value)), Some(placing)) = (change, &mut editor.placing) {
-        placing.item[key] = value;
-    }
-}
-
-fn placing_fields(editor: &CelesteMapEditor, placing: &Placing) -> Vec<Field> {
-    let fields = fields_of(editor, placing.layer, &placing.item).into_iter();
-    fields.filter(|field| field.key != "x" && field.key != "y").collect()
 }
 
 pub fn fields_of(editor: &CelesteMapEditor, layer: Layer, item: &Value) -> Vec<Field> {

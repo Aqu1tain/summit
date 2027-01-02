@@ -7,8 +7,10 @@ use eframe::egui::Vec2;
 use serde_json::{json, Value};
 
 use crate::app::categories::Category;
+use crate::app::families::{self, Family};
 use crate::data::assets::CelesteAssets;
 use crate::data::celeste_atlas::Preview;
+use crate::map::document::children_mut;
 use crate::map::items::Layer;
 use crate::map::room::{decal_image, moving_decal, Painter};
 use crate::plugins::{Kind, PluginRoom};
@@ -19,6 +21,8 @@ const VOCABULARY: &str = include_str!("../../assets/vocabulary.txt");
 #[derive(Default)]
 pub struct Catalog {
     pub entries: Vec<Entry>,
+    /// The same without one line per direction or look.
+    pub families: Vec<Family>,
     previews: RefCell<HashMap<usize, Rc<Preview>>>,
     preview_room: Option<PluginRoom>,
 }
@@ -61,7 +65,34 @@ impl Catalog {
             "__name": "level", "name": "preview", "x": 0, "y": 0, "width": 320, "height": 184,
         });
         let preview_room = assets.plugins.as_ref().and_then(|p| p.room(&preview_level));
-        Self { entries, previews: RefCell::default(), preview_room }
+        Self { preview_room, ..Self::of(entries) }
+    }
+
+    fn of(entries: Vec<Entry>) -> Self {
+        Self { families: families::gather(&entries), entries, ..Self::default() }
+    }
+
+    pub fn family_of(&self, entry: usize) -> Option<&Family> {
+        self.families.iter().find(|family| family.entries.contains(&entry))
+    }
+
+    pub fn named(&self, layer: Layer, name: &str) -> Option<usize> {
+        self.entries.iter().position(|entry| entry.layer == layer && entry.name == name)
+    }
+
+    /// Families matching the query, best first, common ones before others that match as well.
+    pub fn search_families(&self, query: &str) -> Vec<&Family> {
+        let query = simplify(query);
+        let score = |family: &Family| {
+            let best = family.entries.iter().filter_map(|&index| self.entries[index].score(&query)).max()?;
+            let best = if simplify(&family.name) == query { 1000 } else { best };
+            let common = if family.rank.is_some() { 120 } else { 0 };
+            Some(best + common + if family.mods.is_empty() { 40 } else { 0 })
+        };
+        let mut found: Vec<(u32, &Family)> =
+            self.families.iter().filter_map(|family| Some((score(family)?, family))).collect();
+        found.sort_by_key(|(score, family)| (std::cmp::Reverse(*score), family.rank.unwrap_or(usize::MAX)));
+        found.into_iter().map(|(_, family)| family).collect()
     }
 
     /// Entries of the layer matching the query, best first. Everything when it is empty.
@@ -119,9 +150,22 @@ impl Catalog {
             return images;
         }
         let entry = &self.entries[index];
-        let images = Rc::new(self.draw(entry.layer, &entry.item, assets));
+        let images = Rc::new(self.draw(entry.layer, &self.in_picture(entry, assets), assets));
         self.previews.borrow_mut().insert(index, images.clone());
         images
+    }
+
+    /// Plugins expect the nodes that an object gets once placed.
+    fn in_picture(&self, entry: &Entry, assets: &CelesteAssets) -> Value {
+        let mut item = large_enough(&entry.item);
+        let plugins = assets.plugins.as_ref().zip(entry.layer.kind());
+        let nodes = plugins.map_or(0, |(plugins, kind)| plugins.node_limits(kind, &item).0);
+        // Sized objects hide their way, the others need some length to be seen.
+        let apart = if item["width"].is_number() { 0 } else { 24 };
+        for i in 1..=nodes {
+            children_mut(&mut item).push(json!({ "__name": "node", "x": i * apart, "y": 0 }));
+        }
+        item
     }
 
     /// Draws an object that is not in a room yet, relative to the room it would be in.
@@ -147,6 +191,20 @@ impl Catalog {
         sprites.sort_by(|a, b| b.0.total_cmp(&a.0));
         Preview(sprites.into_iter().map(|(_, image, moving)| (image, moving)).collect())
     }
+}
+
+/// Objects start as small as they can be, which does not show what they look like.
+fn large_enough(item: &Value) -> Value {
+    const SIDES: [&str; 2] = ["width", "height"];
+    let sized = SIDES.iter().filter(|side| item[**side].is_number()).count();
+    let least = if sized == 2 { 32.0 } else { 24.0 };
+    let mut item = item.clone();
+    for side in SIDES {
+        if item[side].as_f64().is_some_and(|length| length < least) {
+            item[side] = (least as i64).into();
+        }
+    }
+    item
 }
 
 /// `1-forsakencity\\sign_park.png` is a sign park.
@@ -281,8 +339,12 @@ fn is_one_typo_away(a: &str, b: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    pub fn named(id: &str, name: &str, layer: Layer) -> Entry {
+        Entry { name: name.into(), item: json!({ "__name": id }), ..decal(name.into(), layer) }
+    }
 
     fn catalog() -> Catalog {
         let vocabulary = parse_vocabulary(VOCABULARY);
@@ -367,6 +429,49 @@ mod tests {
     }
 
     #[test]
+    fn variants_keep_what_was_set_and_come_back_next_time() {
+        use crate::app::CelesteMapEditor;
+        let spikes = |id: &str, name: &str, kind: &str| {
+            let mut entry = named(id, name, Layer::Entities);
+            entry.item = json!({ "__name": id, "type": kind, "width": 8 });
+            entry
+        };
+        let entries = vec![
+            spikes("spikesDown", "Spikes (Down, Default)", "default"),
+            spikes("spikesUp", "Spikes (Up, Cliffside)", "cliffside"),
+            spikes("spikesUp", "Spikes (Up, Default)", "default"),
+        ];
+        let mut editor = CelesteMapEditor { catalog: Catalog::of(entries), ..Default::default() };
+        editor.place_entry(2);
+        editor.placing.as_mut().unwrap().item["width"] = json!(24);
+        editor.place_variant(1);
+        let item = &editor.placing.as_ref().unwrap().item;
+        assert_eq!(*item, json!({ "__name": "spikesUp", "type": "cliffside", "width": 24 }));
+
+        editor.remember_placed();
+        editor.placing = None;
+        let family = &editor.catalog.families[0];
+        assert_eq!(editor.variant_of(family), 1);
+        assert_eq!(editor.recent_families(Layer::Entities).count(), 1);
+        editor.place_entry(0);
+        editor.remember_placed();
+        assert_eq!(editor.placed.len(), 1, "variants of an object are remembered once");
+    }
+
+    #[test]
+    fn searches_find_an_object_once_and_common_ones_first() {
+        let mut entries = vec![
+            named("mod/spikes", "Spikes", Layer::Entities),
+            named("spikesDown", "Spikes (Down)", Layer::Entities),
+            named("spikesUp", "Spikes (Up)", Layer::Entities),
+        ];
+        entries[0].mods = vec!["Mod".to_string()];
+        let catalog = Catalog::of(entries);
+        let found = catalog.search_families("spikes");
+        assert_eq!(found.iter().map(|family| family.entries.len()).collect::<Vec<_>>(), [2, 1]);
+    }
+
+    #[test]
     fn searching_from_far_down_the_list_is_safe() {
         use crate::app::CelesteMapEditor;
         use crate::map::document::Document;
@@ -379,8 +484,9 @@ mod tests {
             Entry { name: name.clone(), ..decal(name, Layer::Entities) }
         };
         let mut editor = CelesteMapEditor {
-            catalog: Catalog { entries: (0..500).map(entry).collect(), ..Catalog::default() },
+            catalog: Catalog::of((0..500).map(entry).collect()),
             tool: Tool::Place,
+            search: "block".to_string(),
             ..Default::default()
         };
         editor.show_map(MapFile::new(std::path::Path::new("a.bin"), Document::empty("a"), None));
@@ -394,7 +500,7 @@ mod tests {
         for _ in 0..40 {
             frame(&mut editor, vec![Event::PointerMoved(list), Event::Scroll(vec2(0.0, -400.0))]);
         }
-        assert!(!frame(&mut editor, vec![]).contains("Spring 0"), "the list was not scrolled");
+        assert!(!frame(&mut editor, vec![]).contains("Block 1"), "the list was not scrolled");
         editor.search = "spring".to_string();
         assert!(frame(&mut editor, vec![]).contains("Spring 0"));
     }

@@ -368,6 +368,7 @@ fn start_place(editor: &mut CelesteMapEditor, response: &Response, p: Pos2) -> G
     let Some(id) = id else { return Gesture::Ignored };
     let part = Part { item: id, node: None };
     editor.selection.set(room, vec![part]);
+    editor.remember_placed();
     if modifiers(response).shift && placing.shape == Shape::Point {
         let size = editor.selected_item_rect(part).map_or(Vec2::splat(TILE_PX), |(_, rect)| rect.size());
         let step = (size / TILE_PX).round().max(Vec2::splat(1.0)) * TILE_PX;
