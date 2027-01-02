@@ -52,6 +52,8 @@ pub struct Scene<'a> {
     pub view: Rect,
     pub time: f32,
     pub wind: f32,
+    /// Where the player would be.
+    pub player: Pos2,
     pub atlas: &'a Atlas,
 }
 
@@ -75,19 +77,20 @@ pub fn quads(style: &Value, scene: &Scene) -> Vec<Quad> {
         "godrays" => scene.god_rays(),
         "bossStarField" => scene.boss_stars(),
         "blackhole" => scene.black_hole(),
+        "tentacles" => scene.tentacles(style),
         _ => Vec::new(),
     }
 }
 
 /// Always the same number between two bounds for a particle and one of its traits.
-fn chance(particle: u32, what: u32, [min, max]: [f32; 2]) -> f32 {
+pub fn chance(particle: u32, what: u32, [min, max]: [f32; 2]) -> f32 {
     let mut seed = particle.wrapping_mul(0x9E37_79B9) ^ what.wrapping_mul(0x85EB_CA6B);
     seed = (seed ^ (seed >> 15)).wrapping_mul(0x2C1B_3C6D);
     seed = (seed ^ (seed >> 12)).wrapping_mul(0x297A_2D39);
     min + (max - min) * ((seed ^ (seed >> 15)) as f32 / u32::MAX as f32)
 }
 
-fn pick<T: Copy>(particle: u32, what: u32, among: &[T]) -> T {
+pub fn pick<T: Copy>(particle: u32, what: u32, among: &[T]) -> T {
     let index = chance(particle, what, [0.0, among.len() as f32]) as usize;
     among[index.min(among.len() - 1)]
 }
@@ -380,6 +383,68 @@ impl Scene<'_> {
             self.dot(at, size, pick(i, 3, &BOSS))
         }));
         drawn
+    }
+
+    /// Arms side by side along an edge of the screen, which back away from the player.
+    fn tentacles(&self, style: &Value) -> Vec<Quad> {
+        let (view, player) = (self.view.size(), self.player - self.view.min);
+        let (outwards, origin, retreat) = match style["side"].as_str().unwrap_or("Right") {
+            "Left" => (vec2(1.0, 0.0), vec2(0.0, view.y / 2.0), 0.0),
+            "Top" => (vec2(0.0, 1.0), vec2(view.x / 2.0, 0.0), 0.0),
+            "Bottom" => (vec2(0.0, -1.0), vec2(view.x / 2.0, view.y), -player.y),
+            _ => (vec2(-1.0, 0.0), vec2(view.x, view.y / 2.0), view.x / 2.0 - player.x),
+        };
+        let retreat = retreat + number(style, "offset").unwrap_or_default();
+        let along = vec2(outwards.y, -outwards.x);
+        let width = (along * view).length();
+        let color = color_of(&style["color"]).unwrap_or(Color32::WHITE);
+
+        let mut drawn = Vec::new();
+        let mut place = origin - along * (width / 2.0 + 2.0);
+        let mut covered = 0.0;
+        for i in 0..100 {
+            if covered >= width + 40.0 {
+                break;
+            }
+            let wide = chance(i, 0, [6.0, 26.0]);
+            covered += wide;
+            place += along * wide * 0.5;
+            self.tentacle(i, [place, outwards, along * wide * 0.5], origin, retreat, |corners| {
+                let corners = corners.map(|corner| self.view.min + corner);
+                drawn.push(self.shape(corners, [color; 4]));
+            });
+            place += along * wide * 0.5;
+        }
+        drawn
+    }
+
+    fn tentacle(
+        &self,
+        i: u32,
+        [root, outwards, half]: [Vec2; 3],
+        origin: Vec2,
+        retreat: f32,
+        mut draw: impl FnMut([Vec2; 4]),
+    ) {
+        const JOINTS: u32 = 10;
+        let [length, offset, step] = [1, 2, 3].map(|what| chance(i, what, [0.0, 1.0]));
+        let length = 2.0 + length * 8.0;
+        let reach = retreat + (self.time + offset * 4.0).sin() * 8.0 + (origin - root).length() * 0.7;
+        let (mut from, mut side) = (root + outwards * reach, half);
+        draw([root + side, root - side, from - side, from + side]);
+        for joint in 1..JOINTS {
+            let n = joint as f32;
+            let wave = self.time * offset * 1.1_f32.powf(n) * 2.0
+                + offset * 3.0
+                + n * (0.1 + step * 0.2)
+                + length * n * 0.1;
+            let sway = half.normalized() * wave.sin() * (2.0 + 4.0 * n / JOINTS as f32);
+            let to = from + outwards * length + sway;
+            let back = (from - to).normalized();
+            let thinner = vec2(-back.y, back.x) * half.length() * (1.0 - n / JOINTS as f32);
+            draw([from + side, from - side, to - thinner, to + thinner]);
+            (from, side) = (to, thinner);
+        }
     }
 
     fn black_hole(&self) -> Vec<Quad> {

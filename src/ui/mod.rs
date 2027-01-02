@@ -4,6 +4,7 @@ pub mod decor;
 pub mod dialogs;
 pub mod docks;
 pub mod form;
+pub mod glowing;
 pub mod help;
 pub mod icons;
 pub mod library;

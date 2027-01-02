@@ -69,6 +69,16 @@ pub fn keep_rules(document: &mut Document, stem: &str) {
     }
 }
 
+/// A number the map sets for its looks, or the one of its chapter in maps of the game.
+pub fn look(map: &Value, chapter: Option<&str>, key: &str) -> Option<f32> {
+    let of_map = child(map, "meta").and_then(|meta| number(meta, key));
+    of_map.or_else(|| {
+        let (number_of, side, name) = parse_stem(chapter?);
+        let number_of = if name == "Lost Levels" { 10 } else { number_of };
+        number(&rules(number_of, side)?.1, key)
+    })
+}
+
 /// Where players appear in the first room: the spawn closest to the bottom left in chapters,
 /// the one marked or else the first of the list in mods.
 pub fn starting_spawn(level: &Value, of_game: bool) -> Option<usize> {

@@ -15,6 +15,7 @@ use crate::map::items::{ItemId, Layer, Part};
 use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
 use crate::map::rooms;
 use crate::map::styles::Side;
+use crate::map::tentacles::Hair;
 use crate::ui::{overlays, picture};
 use crate::ui::paint::Batch;
 use crate::ui::theme::{self, ACCENT, CANVAS, TEXT};
@@ -193,8 +194,10 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
         }
         let objects = ready.then(|| room.objects(editor.assets.as_ref()));
         let sliding = moving.filter(|_| *i == editor.selection.room);
+        let hair = if player_view { overlays::hair(editor, room, time) } else { Hair::default() };
         let time = player_view.then_some(time);
-        let slide = Slide { selection: &editor.selection, offset: sliding, time, hidden: &editor.groups.hidden };
+        let hidden = &editor.groups.hidden;
+        let slide = Slide { selection: &editor.selection, offset: sliding, time, hidden, hair };
         draw_room(&mut batch, room, objects, &editor.view, &slide);
     }
     batch.paint(painter);
@@ -281,6 +284,8 @@ struct Slide<'a> {
     /// Seconds passed, when what the game animates should move.
     time: Option<f32>,
     hidden: &'a BTreeSet<i64>,
+    /// Drawn behind other objects of about the same depth.
+    hair: Hair,
 }
 
 impl Slide<'_> {
@@ -331,7 +336,7 @@ impl Slide<'_> {
 pub fn draw_still(batch: &mut Batch, room: &Room, editor: &CelesteMapEditor) {
     let objects = Some(room.objects(editor.assets.as_ref()));
     let (selection, hidden) = (&editor.selection, &editor.groups.hidden);
-    let slide = Slide { selection, offset: None, time: None, hidden };
+    let slide = Slide { selection, offset: None, time: None, hidden, hair: Hair::default() };
     draw_room(batch, room, objects, &editor.view, &slide);
 }
 
@@ -349,14 +354,19 @@ fn draw_room(
     const FG_DECALS: f32 = -10500.0;
 
     let mut sprites = objects.filter(|_| view.entities).map_or(&[][..], |o| &o.sprites);
+    let mut front = f32::INFINITY;
     let mut draw_behind = |batch: &mut Batch, depth: f32| {
+        for (_, images) in slide.hair.layers.iter().filter(|(at, _)| (depth..front).contains(at)) {
+            batch.images(images);
+        }
+        front = depth;
         let count = sprites.partition_point(|sprite| sprite.depth > depth);
         match slide.is_plain() {
             true => batch.images(sprites[..count].iter().map(|sprite| &sprite.image)),
             false => {
                 for sprite in &sprites[..count] {
                     let id = ItemId { layer: Layer::Entities, index: sprite.entity };
-                    if !room.shows(id, slide.hidden) {
+                    if !room.shows(id, slide.hidden) || slide.hair.entities.contains(&sprite.entity) {
                         continue;
                     }
                     let image = slide.now(&sprite.image, sprite.animated.as_ref());

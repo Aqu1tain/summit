@@ -10,9 +10,12 @@ use crate::map::items::{position, ItemId, Layer};
 use crate::map::physics::{self, Hitbox};
 use crate::map::room::Room;
 use crate::map::styles::{self, Side};
-use crate::map::light;
+use crate::map::tentacles::{self, Hair};
+use crate::map::light::{self, Glow};
+use crate::map::file::MapFile;
 use crate::map::weather::{self, Quad, Scene};
 use crate::ui::blend::Blended;
+use crate::ui::glowing::Glowing;
 use crate::ui::theme::{counted, CANVAS, RAISED, TEXT};
 
 const HITBOX: Color32 = Color32::from_rgb(255, 92, 92);
@@ -192,10 +195,13 @@ pub fn decor(editor: &CelesteMapEditor, painter: &Painter, side: Side, time: f32
         painter.rect_filled(area, 0.0, Color32::BLACK);
     }
     let wind = weather::wind(&room.level);
-    let scene = Scene { view: frame, time, wind, atlas: &assets.atlas };
+    let player = editor.pointer.or(editor.last_pointer).unwrap_or_else(|| frame.center());
+    let scene = Scene { view: frame, time, wind, player, atlas: &assets.atlas };
     let mut layer = Blended::default();
     if side == Side::Foreground {
         layer.quads(&shadows(editor, room, frame, &scene), &editor.camera);
+        std::mem::take(&mut layer).paint(&painter, area);
+        glow(editor, room, &painter, &scene);
     }
     for style in styles::drawn(map.document(), side) {
         if styles::shows_at_first(&style) && styles::shows_in(&style, &room.name) {
@@ -207,11 +213,49 @@ pub fn decor(editor: &CelesteMapEditor, painter: &Painter, side: Side, time: f32
     layer.paint(&painter, area);
 }
 
+fn look(editor: &CelesteMapEditor, map: &MapFile, key: &str) -> Option<f32> {
+    let chapter = editor.is_game_map().then(|| map.name());
+    chapters::look(&map.document().root, chapter.as_deref(), key)
+}
+
+/// Light that spreads around what glows, or over the whole screen in maps that ask for it.
+fn glow(editor: &CelesteMapEditor, room: &Room, painter: &Painter, scene: &Scene) {
+    let Some(map) = &editor.map else { return };
+    let strength = look(editor, map, "BloomStrength").unwrap_or(1.0);
+    let everywhere = look(editor, map, "BloomBase").unwrap_or_default().clamp(0.0, 1.0);
+    let Some(halo) = scene.atlas.sprite("util/bloomgradient").filter(|_| strength > 0.0) else { return };
+    let near = |glow: &Glow| scene.view.expand(glow.radius).contains(glow.at);
+    let points = light::glows(&room.level, room.bounds.min).into_iter().filter(near);
+    let white = |strength: f32| Color32::WHITE.linear_multiply(strength);
+    let mut mask: Vec<Quad> = points
+        .map(|glow| {
+            let around = Rect::from_center_size(glow.at, Vec2::splat(glow.radius * 2.0));
+            Quad::from(halo.fitted(around).tinted(white(glow.strength)))
+        })
+        .collect();
+    if everywhere > 0.0 {
+        mask.push(scene.atlas.white().fitted(scene.view).tinted(white(everywhere)).into());
+    }
+    if !mask.is_empty() {
+        Glowing::new(&mask, scene.view, strength).paint(painter, &editor.camera);
+    }
+}
+
+/// Tentacles of the room the player would be in.
+pub fn hair(editor: &CelesteMapEditor, room: &Room, time: f32) -> Hair {
+    let Some((frame, _)) = player_frame(editor).filter(|(_, inside)| std::ptr::eq(*inside, room)) else {
+        return Hair::default();
+    };
+    let Some(assets) = editor.assets.as_ref().filter(|_| editor.view.entities) else { return Hair::default() };
+    let player = editor.pointer.or(editor.last_pointer).unwrap_or_else(|| frame.center());
+    tentacles::in_room(&room.level, room.bounds.min, player, frame, time, &assets.atlas)
+}
+
 /// The dark of a room, with holes where something shines and around the cursor.
 fn shadows(editor: &CelesteMapEditor, room: &Room, frame: Rect, scene: &Scene) -> Vec<Quad> {
     const CELL: f32 = 8.0;
     let Some(map) = &editor.map else { return Vec::new() };
-    let darkness = light::darkness(&room.level, &map.document().root);
+    let darkness = light::darkness(&room.level, look(editor, map, "DarknessAlpha"));
     if darkness < 0.02 {
         return Vec::new();
     }

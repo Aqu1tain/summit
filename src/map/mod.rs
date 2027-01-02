@@ -14,5 +14,6 @@ pub mod problems;
 pub mod room;
 pub mod rooms;
 pub mod styles;
+pub mod tentacles;
 pub mod transitions;
 pub mod weather;

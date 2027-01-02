@@ -24,11 +24,48 @@ pub fn of_player(at: Pos2) -> Light {
 }
 
 /// How dark a room is in the game, from 0 to 1.
-pub fn darkness(level: &Value, map: &Value) -> f32 {
+pub fn darkness(level: &Value, of_map: Option<f32>) -> f32 {
     if level["dark"] == true {
         return DARK_ROOM;
     }
-    child(map, "meta").and_then(|meta| number(meta, "DarknessAlpha")).unwrap_or(USUAL).clamp(0.0, 1.0)
+    of_map.unwrap_or(USUAL).clamp(0.0, 1.0)
+}
+
+/// Where what is on screen glows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Glow {
+    pub at: Pos2,
+    pub strength: f32,
+    pub radius: f32,
+}
+
+/// Objects that glow when nothing has been done with them yet, as set in the code of the game.
+pub fn glows(level: &Value, corner: Pos2) -> Vec<Glow> {
+    let glow = |entity: &Value| {
+        let (offset, strength, radius) = match entity["__name"].as_str()? {
+            "strawberry" | "goldenBerry" => {
+                (Vec2::ZERO, if entity["moon"] == true { 0.5 } else { 1.0 }, 12.0)
+            }
+            "bigSpinner" => (Vec2::ZERO, 0.5, 16.0),
+            "badelineBoost" => (Vec2::ZERO, 0.5, 12.0),
+            "infiniteStar" => (Vec2::ZERO, 0.5, 20.0),
+            "booster" => (Vec2::ZERO, 0.1, 16.0),
+            "resortLantern" => (Vec2::ZERO, 0.8, 8.0),
+            "payphone" => (vec2(-6.0, -45.0), 0.8, 8.0),
+            "torch" if entity["startLit"] == true => (Vec2::ZERO, 0.5, 8.0),
+            "hanginglamp" => (vec2(4.0, number(entity, "height")?.max(16.0) - 4.0), 1.0, 48.0),
+            "lamp" if entity["broken"] != true => (vec2(0.0, -66.0), 1.0, 16.0),
+            "refill" => (Vec2::ZERO, 0.8, 16.0),
+            "zipMover" => (vec2(number(entity, "width")? / 2.0, 4.0), 1.0, 6.0),
+            "bonfire" if entity["mode"] == "Lit" => (vec2(0.0, -6.0), 1.0, 32.0),
+            "cassette" => (Vec2::ZERO, 0.25, 16.0),
+            "blackGem" | "fakeHeart" => (Vec2::ZERO, 0.75, 16.0),
+            "dreamHeart" => (Vec2::ZERO, 0.5, 16.0),
+            _ => return None,
+        };
+        Some(Glow { at: corner + position(entity) + offset, strength, radius })
+    };
+    children(child(level, "entities")).iter().filter_map(glow).collect()
 }
 
 /// Objects that shine on their own, as set in the code of the game.
@@ -84,12 +121,21 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn only_what_is_lit_glows() {
+        let level = json!({ "__children": [{ "__name": "entities", "__children": [
+            { "__name": "torch", "x": 1, "y": 1 }, { "__name": "torch", "x": 8, "y": 0, "startLit": true },
+            { "__name": "spinner", "x": 0, "y": 0 },
+        ]}]});
+        let glow = Glow { at: pos2(108.0, 0.0), strength: 0.5, radius: 8.0 };
+        assert_eq!(glows(&level, pos2(100.0, 0.0)), [glow]);
+    }
+
+    #[test]
     fn torches_light_dark_rooms() {
         let level = json!({ "dark": true, "__children": [{ "__name": "entities", "__children": [
             { "__name": "torch", "x": 40, "y": 40 }, { "__name": "spinner", "x": 0, "y": 0 },
         ]}]});
-        let map = json!({});
-        let darkness = darkness(&level, &map);
+        let darkness = darkness(&level, Some(0.1));
         let lights = lights(&level, pos2(100.0, 0.0));
         assert_eq!(lights.len(), 1);
         assert_eq!(darkness_at(pos2(140.0, 40.0), darkness, &lights), 0.0);

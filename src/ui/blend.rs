@@ -149,6 +149,11 @@ fn with_renderer<R>(painter: &egui_glow::Painter, draw: impl FnOnce(&Renderer) -
     })
 }
 
+/// Draws now, on whatever is being drawn on.
+pub fn draw(layer: &Blended, size: [usize; 2], points: [f32; 2], painter: &egui_glow::Painter) {
+    with_renderer(painter, |renderer| renderer.draw(layer, size, points, [0.0; 2], painter));
+}
+
 struct Renderer {
     program: glow::Program,
     buffer: glow::Buffer,
@@ -159,9 +164,8 @@ struct Renderer {
 impl Renderer {
     fn new(gl: &glow::Context) -> Option<Self> {
         unsafe {
-            let version = gl.get_parameter_string(glow::SHADING_LANGUAGE_VERSION);
-            let modern = !(version.starts_with("1.1") || version.starts_with("1.2"));
-            let program = link(gl, modern).map_err(|e| warn!("Backgrounds are not drawn: {e}")).ok()?;
+            let modern = is_modern(gl);
+            let program = link(gl, modern, VERTEX, FRAGMENT).map_err(|e| warn!("Backgrounds are not drawn: {e}")).ok()?;
             let array = if modern { gl.create_vertex_array().ok() } else { None };
             Some(Self { program, buffer: gl.create_buffer().ok()?, array })
         }
@@ -272,7 +276,18 @@ impl Renderer {
     }
 }
 
-unsafe fn link(gl: &glow::Context, modern: bool) -> Result<glow::Program, String> {
+pub(super) unsafe fn is_modern(gl: &glow::Context) -> bool {
+    let version = gl.get_parameter_string(glow::SHADING_LANGUAGE_VERSION);
+    !(version.starts_with("1.1") || version.starts_with("1.2"))
+}
+
+/// Shaders are written once for old and recent graphics cards.
+pub(super) unsafe fn link(
+    gl: &glow::Context,
+    modern: bool,
+    vertex_source: &str,
+    fragment_source: &str,
+) -> Result<glow::Program, String> {
     let (vertex, fragment) = match modern {
         true => (
             "#version 140\n#define IN in\n#define OUT out\n",
@@ -285,8 +300,8 @@ unsafe fn link(gl: &glow::Context, modern: bool) -> Result<glow::Program, String
     };
     let program = gl.create_program()?;
     let parts = [
-        (glow::VERTEX_SHADER, format!("{vertex}{VERTEX}")),
-        (glow::FRAGMENT_SHADER, format!("{fragment}{FRAGMENT}")),
+        (glow::VERTEX_SHADER, format!("{vertex}{vertex_source}")),
+        (glow::FRAGMENT_SHADER, format!("{fragment}{fragment_source}")),
     ];
     for (kind, source) in parts {
         let shader = gl.create_shader(kind)?;
