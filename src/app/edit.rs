@@ -243,7 +243,7 @@ impl CelesteMapEditor {
         objects.iter_mut().for_each(|(_, item)| items::shift_with_nodes(item, from - to));
         let parts = self.selection.parts.clone();
         let added = self.edit("Change room", |document| {
-            document.level_mut(source).map(|level| items::remove(level, &parts));
+            items::remove(document.level_mut(source)?, &parts);
             let level = document.level_mut(target)?;
             Some(objects.into_iter().map(|(layer, item)| items::add(level, layer, item)).collect::<Vec<_>>())
         });
