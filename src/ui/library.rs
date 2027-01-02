@@ -125,7 +125,7 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     title(ui, &noun.map_or(name, |noun| format!("{count} {noun}")));
     if alike && count > 1 {
         ui.label(format!("{count} selected, changes apply to all"));
-    } else if alike {
+    } else if alike && !editor.simple {
         let key = if layer.kind().is_some() { "__name" } else { "texture" };
         let id = first[key].as_str().unwrap_or_default();
         ui.label(RichText::new(id).color(TEXT_MUTED).small());
@@ -185,8 +185,11 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         if layer.kind().is_none() && !same_texture {
             fields.retain(|field| field.key != "texture");
         }
+        // What shows on the map comes first, numbers and words that take some knowing are folded.
+        let (fields, more): (Vec<Field>, Vec<Field>) =
+            fields.into_iter().partition(|field| !editor.simple || form::is_plain(field, &completed));
         let (set, unset): (Vec<Field>, Vec<Field>) =
-            fields.into_iter().partition(|field| !item[&field.key].is_null());
+            fields.into_iter().partition(|field| editor.simple || !item[&field.key].is_null());
         let change = egui::ScrollArea::vertical()
             .auto_shrink([false; 2])
             .show(ui, |ui| {
@@ -194,10 +197,16 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
                 if count == 1 && !editor.read_only() {
                     texts::show(editor, ui, &completed);
                 }
-                let mut change = form::show(ui, "selection", &set, &item);
+                let shown = if editor.simple { &completed } else { &item };
+                let mut change = form::show(ui, "selection", &set, shown);
                 if !unset.is_empty() {
                     section(ui, "Not set yet", true, |ui| {
                         change = change.take().or(form::show(ui, "unset", &unset, &completed));
+                    });
+                }
+                if !more.is_empty() {
+                    section(ui, "More settings", false, |ui| {
+                        change = change.take().or(form::show(ui, "unset", &more, &completed));
                     });
                 }
                 if count == 1 && layer.kind().is_none() && !editor.read_only() {

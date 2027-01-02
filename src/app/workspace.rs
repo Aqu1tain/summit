@@ -188,6 +188,7 @@ impl CelesteMapEditor {
         let (kept, preferences) = Kept::load(folder.join("preferences.json"));
         (self.kept, self.view) = (kept, preferences.view);
         self.scroll_moves = preferences.scroll_moves;
+        self.simple = preferences.simple;
         self.drops_change_room = preferences.drops_change_room;
         self.placed = preferences.placed;
         self.layout = preferences.layout.repaired();

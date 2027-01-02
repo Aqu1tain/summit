@@ -77,6 +77,13 @@ pub fn show(ui: &mut Ui, id: &str, fields: &[Field], item: &Value) -> Change {
     change
 }
 
+/// Whether a setting is easy to grasp: a place, a size, a color or a choice.
+pub fn is_plain(field: &Field, item: &Value) -> bool {
+    let value = &item[&field.key];
+    let placed = PAIRS.iter().any(|(a, b, _)| [*a, *b].contains(&field.key.as_str()));
+    placed || value.is_boolean() || field.kind == "color" || field.options.as_ref().is_some_and(|options| !options.is_empty())
+}
+
 fn pair(first: &Field, second: &Field) -> Option<&'static str> {
     let (_, _, label) = PAIRS.iter().find(|(a, b, _)| *a == first.key && *b == second.key)?;
     let plain = [first, second].iter().all(|field| field.options.is_none());

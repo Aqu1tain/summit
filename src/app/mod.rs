@@ -199,6 +199,8 @@ pub struct CelesteMapEditor {
     pub notice: Option<(String, Instant)>,
     pub recent: Recent,
     pub scroll_moves: bool,
+    /// Only the tools and settings that most maps need are on display.
+    pub simple: bool,
     pub layout: Layout,
     pub docks: Docks,
     /// Leaves the whole window to the map and the tools.
@@ -273,6 +275,7 @@ impl Default for CelesteMapEditor {
             notice: None,
             recent: Recent::default(),
             scroll_moves: false,
+            simple: false,
             layout: Layout::default(),
             docks: Docks::default(),
             panels_hidden: false,
@@ -537,7 +540,8 @@ impl CelesteMapEditor {
         let layout = self.layout.clone();
         let (scroll_moves, drops_change_room) = (self.scroll_moves, self.drops_change_room);
         let placed = self.placed.clone();
-        self.kept.update(&Preferences { view, scroll_moves, drops_change_room, layout, placed });
+        let simple = self.simple;
+        self.kept.update(&Preferences { view, scroll_moves, drops_change_room, layout, simple, placed });
     }
 
     /// Notes the room being worked on, to come back to it.

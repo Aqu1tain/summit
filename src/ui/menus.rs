@@ -209,6 +209,7 @@ fn view(editor: &CelesteMapEditor) -> Vec<Entry> {
         option!(editor, "Links between objects", links),
         option!(editor, "Jumps from the selection", flights),
         Entry::Line,
+        check("Simple mode", editor.simple, |editor, _| editor.simple = !editor.simple),
         check("Scrolling moves the view", editor.scroll_moves, |editor, _| {
             editor.scroll_moves = !editor.scroll_moves;
         }),

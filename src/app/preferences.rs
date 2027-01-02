@@ -16,6 +16,8 @@ pub struct Preferences {
     pub scroll_moves: bool,
     pub drops_change_room: bool,
     pub layout: Layout,
+    /// Only what most maps need is on display.
+    pub simple: bool,
     pub placed: Vec<(String, String)>,
 }
 
@@ -28,7 +30,9 @@ pub struct Kept {
 impl Kept {
     pub fn load(file: PathBuf) -> (Self, Preferences) {
         let read = fs::read_to_string(&file).ok().and_then(|json| serde_json::from_str(&json).ok());
-        let preferences: Preferences = read.unwrap_or_default();
+        // Those who never opened Summit start with less in front of them.
+        let newcomer = || Preferences { simple: !file.exists(), ..Default::default() };
+        let preferences: Preferences = read.unwrap_or_else(newcomer);
         (Self { file: Some(file), last: preferences.clone() }, preferences)
     }
 
@@ -53,6 +57,7 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         let file = folder.join("preferences.json");
         let (mut kept, mut preferences) = Kept::load(file.clone());
+        assert!(preferences.simple, "newcomers see less");
         preferences.view.grid = false;
         preferences.scroll_moves = true;
         kept.update(&preferences);
@@ -60,7 +65,7 @@ mod tests {
 
         fs::write(&file, r#"{ "later": 1, "view": { "grid": false } }"#).unwrap();
         let read = Kept::load(file).1;
-        assert!(!read.view.grid && read.view.entities);
+        assert!(!read.view.grid && read.view.entities && !read.simple);
         fs::remove_dir_all(folder).unwrap();
     }
 }

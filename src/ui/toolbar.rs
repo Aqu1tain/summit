@@ -13,7 +13,12 @@ use crate::ui::tools::Tool;
 
 const WIDTH: f32 = 52.0;
 const BUTTON: f32 = 40.0;
+const NAMED_BUTTON: Vec2 = vec2(64.0, 52.0);
+const NAME_SIZE: f32 = 11.0;
 const GROUP_GAP: f32 = 17.0;
+
+/// Enough to make a map.
+const SIMPLE: [Tool; 6] = [Tool::Select, Tool::Place, Tool::Brush, Tool::Rectangle, Tool::Rooms, Tool::Plan];
 
 const GROUPS: [&[Tool]; 3] = [
     &[Tool::Select, Tool::Area, Tool::Place],
@@ -25,36 +30,57 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     if editor.map.is_none() {
         return;
     }
+    // With their names under them, tools need no learning.
+    let named = editor.simple;
+    let size = if named { NAMED_BUTTON } else { Vec2::splat(BUTTON) };
     let margin = Margin::symmetric((WIDTH - BUTTON) / 2.0, 12.0);
     let frame = Frame::none().fill(PANEL).inner_margin(margin);
     let panel = SidePanel::left("tools").frame(frame).resizable(false);
     // The margins are added to this width.
-    panel.width_range(BUTTON..=BUTTON).default_width(BUTTON).show(ctx, |ui| {
-        ui.set_width(BUTTON);
+    panel.width_range(size.x..=size.x).default_width(size.x).show(ctx, |ui| {
+        ui.set_width(size.x);
         ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
         for (i, group) in GROUPS.iter().enumerate() {
             if i > 0 {
                 divider(ui);
             }
             for &tool in *group {
-                let button = tool_button(ui, tool, editor.tool == tool);
+                if editor.simple && !SIMPLE.contains(&tool) && editor.tool != tool {
+                    continue;
+                }
+                let button = tool_button(ui, tool, editor.tool == tool, size);
                 if button.clicked() {
                     editor.cancel_gesture();
                     editor.tool = tool;
                 }
             }
         }
+        divider(ui);
+        let (rect, button) = ui.allocate_exact_size(vec2(size.x, 28.0), Sense::click());
+        let pointed = button.hovered() || button.has_focus();
+        if pointed {
+            ui.painter().rect_filled(rect, Rounding::same(8.0), HOVERED);
+        }
+        let (text, help) = match editor.simple {
+            true => ("More", "Every tool and setting"),
+            false => ("Less", "Only the tools and settings that most maps need"),
+        };
+        let color = if pointed { TEXT } else { TEXT_MUTED };
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(NAME_SIZE), color);
+        if button.on_hover_text(help).clicked() {
+            editor.simple = !editor.simple;
+        }
     });
 }
 
 fn divider(ui: &mut Ui) {
-    let (rect, _) = ui.allocate_exact_size(vec2(BUTTON, GROUP_GAP), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), GROUP_GAP), Sense::hover());
     let line = rect.shrink2(vec2(8.0, 0.0)).x_range();
     ui.painter().hline(line, rect.center().y, Stroke::new(1.0, HAIRLINE));
 }
 
-fn tool_button(ui: &mut Ui, tool: Tool, active: bool) -> Response {
-    let (rect, button) = ui.allocate_exact_size(Vec2::splat(BUTTON), Sense::click());
+fn tool_button(ui: &mut Ui, tool: Tool, active: bool, size: Vec2) -> Response {
+    let (rect, button) = ui.allocate_exact_size(size, Sense::click());
     let pointed = button.hovered() || button.has_focus();
     let (fill, color) = match (active, pointed) {
         (true, _) => (TEXT, PANEL),
@@ -62,7 +88,13 @@ fn tool_button(ui: &mut Ui, tool: Tool, active: bool) -> Response {
         (false, false) => (Color32::TRANSPARENT, TEXT_SECONDARY),
     };
     ui.painter().rect_filled(rect, Rounding::same(8.0), fill);
-    icons::paint(ui.painter(), icon(tool), rect.center(), color);
+    if size == NAMED_BUTTON {
+        icons::paint(ui.painter(), icon(tool), rect.center() - vec2(0.0, 8.0), color);
+        let below = rect.center_bottom() - vec2(0.0, 5.0);
+        ui.painter().text(below, Align2::CENTER_BOTTOM, tool.label(), FontId::proportional(NAME_SIZE), color);
+    } else {
+        icons::paint(ui.painter(), icon(tool), rect.center(), color);
+    }
     if pointed {
         describe(ui.ctx(), tool, rect.right_center() + vec2(12.0, 0.0));
     }

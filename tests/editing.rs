@@ -996,3 +996,16 @@ fn a_setting_under_the_mouse_is_shown_on_the_map() {
     session.frame(vec![Event::PointerMoved(canvas)]);
     assert!(!session.frame(vec![]).contains("Underwater: on"));
 }
+
+#[test]
+fn simple_mode_shows_less_and_more_is_a_click_away() {
+    let mut session = Session::with_tool("simple", Tool::Select);
+    session.editor.simple = true;
+    let shown = session.frame(vec![]);
+    assert!(shown.contains("Brush") && !shown.contains("Ellipse"));
+    session.press(Key::O, Modifiers::default());
+    assert!(session.frame(vec![]).contains("Ellipse"), "a tool in use is always there");
+    let more = session.place_of("More");
+    session.click(more);
+    assert!(!session.editor.simple);
+}
