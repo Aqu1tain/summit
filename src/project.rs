@@ -146,7 +146,7 @@ fn with_dependency(yaml: &str, name: &str, version: &str) -> String {
 }
 
 /// Letters, digits and a few safe signs, as the game reads folder names as identifiers.
-fn file_name(text: &str) -> String {
+pub fn file_name(text: &str) -> String {
     text.trim()
         .chars()
         .filter(|c| c.is_alphanumeric() || " -_".contains(*c))

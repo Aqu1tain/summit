@@ -630,6 +630,10 @@ impl TileGrid {
         self.tiles[y][x]
     }
 
+    pub fn count(&self, tile: char) -> usize {
+        self.tiles.iter().flatten().filter(|other| **other == tile).count()
+    }
+
     pub fn size(&self) -> (usize, usize) {
         (self.tiles.first().map_or(0, Vec::len), self.tiles.len())
     }

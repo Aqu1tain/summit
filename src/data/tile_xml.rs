@@ -51,6 +51,13 @@ impl Tileset {
         words
     }
 
+    /// Pixels that the image must have for its rules.
+    pub fn size(&self) -> [usize; 2] {
+        let tiles = || self.rules.iter().flat_map(|rule| &rule.tiles);
+        let side = |tile: fn(&TileCoord) -> u32| tiles().map(|t| tile(t) as usize + 1).max().unwrap_or(1) * 8;
+        [side(|tile| tile.0), side(|tile| tile.1)]
+    }
+
     fn connects_to(&self, tile: char) -> bool {
         let ignored = || self.ignores.contains(&'*') || self.ignores.contains(&tile);
         tile == self.id || (tile != EMPTY_TILE && !ignored())

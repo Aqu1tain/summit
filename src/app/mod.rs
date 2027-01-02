@@ -1,3 +1,4 @@
+pub mod art;
 pub mod camera;
 pub mod catalog;
 pub mod categories;
@@ -31,6 +32,7 @@ use crate::app::camera::Camera;
 use crate::app::catalog::{Catalog, Shape};
 use crate::app::categories::Category;
 use crate::app::contents::Contents;
+use crate::app::art::Watch;
 use crate::app::flights::Known;
 use crate::app::shots::Shots;
 use crate::app::favorites::Favorites;
@@ -57,7 +59,7 @@ use crate::ui::transitions::Gallery;
 #[cfg(target_os = "macos")]
 use crate::ui::system_menus::{self, SystemMenus};
 use crate::ui::docks::{self, Docks};
-use crate::ui::{canvas, dialogs, panels, start, theme, toolbar};
+use crate::ui::{canvas, dialogs, panels, start, theme, tilesets, toolbar};
 
 const ZOOM_STEP: f32 = 1.2;
 
@@ -127,6 +129,7 @@ pub struct CelesteMapEditor {
     pub groups: Groups,
     pub contents: Contents,
     pub shots: Shots,
+    watch: Watch,
     pub flights: Known,
     pub assets: Option<CelesteAssets>,
     pub catalog: Catalog,
@@ -206,6 +209,7 @@ impl Default for CelesteMapEditor {
             groups: Groups::default(),
             contents: Contents::default(),
             shots: Shots::default(),
+            watch: Watch::default(),
             flights: Known::default(),
             assets: None,
             catalog: Catalog::default(),
@@ -358,6 +362,9 @@ impl CelesteMapEditor {
             self.safety.forget_unsaved();
             self.remember_room();
             self.preview_due = true;
+            if let Some(path) = self.map.as_ref().map(|map| map.path.clone()) {
+                self.work_in_project_of(&path);
+            }
             self.tell("Saved");
         }
         self.report("Map not saved", result)
@@ -429,16 +436,30 @@ impl CelesteMapEditor {
         }
     }
 
-    /// Opens a map dropped on the window.
+    /// Opens a map dropped on the window. Images become a tileset when drawing tiles, or else decals.
     fn open_dropped(&mut self, ctx: &egui::Context) {
-        let dropped = ctx.input().raw.dropped_files.first().and_then(|file| file.path.clone());
-        if let Some(path) = dropped.filter(|path| path.extension().is_some_and(|e| e == "bin")) {
+        let dropped = ctx.input().raw.dropped_files.clone().into_iter().filter_map(|file| file.path);
+        let (maps, others): (Vec<PathBuf>, Vec<PathBuf>) =
+            dropped.partition(|path| path.extension().is_some_and(|e| e == "bin"));
+        if let Some(path) = maps.into_iter().next() {
             self.request(Action::Open(path));
+            return;
+        }
+        let is_image = |path: &PathBuf| path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+        let images: Vec<PathBuf> = others.into_iter().filter(is_image).collect();
+        if images.is_empty() || self.map.is_none() {
+            return;
+        }
+        if self.tool.paints_tiles() {
+            tilesets::make_from(self, &images[0]);
+        } else if let Some(name) = self.import_decals(&images) {
+            self.place_decal(&name);
         }
     }
 
     fn open(&mut self, path: &Path) {
         let opened = read_map(path).map(|data| {
+            self.work_in_project_of(path);
             let tilesets = self.assets.as_mut().map_or(Ok(()), |a| a.use_tilesets_of(&data));
             self.show_map(MapFile::opened(path, data, self.assets.as_ref()));
             let last = self.recent.room_of(path).map(String::from);

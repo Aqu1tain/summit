@@ -8,21 +8,18 @@ use serde_json::{json, Value};
 
 use crate::app::groups;
 use crate::app::CelesteMapEditor;
-use crate::data::tile_xml::Tileset;
 use crate::map::arrange::Arrangement;
-use crate::map::items::{Layer, TileLayer};
-use crate::map::room::TILE_PX;
+use crate::map::items::Layer;
 use crate::plugins::Field;
 use crate::app::workspace::Dialog;
-use crate::ui::{decor, picker, form, icons, texts};
-use crate::ui::paint::{paint_fitted, paint_preview};
+use crate::ui::{decor, effects_of_decals, picker, tilesets, form, icons, texts};
+use crate::ui::paint::paint_preview;
 use crate::ui::theme::{HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::tools::{self, Tool};
-use crate::ui::widgets::{icon_button, paint_text, row, search, section};
+use crate::ui::widgets::{icon_button, paint_text, row, section};
 
 const ROW_HEIGHT: f32 = 40.0;
 const CONTENTS_ROW: f32 = 32.0;
-const MANY_TILESETS: usize = 30;
 const THUMBNAIL: f32 = 32.0;
 const PREVIEW_BUDGET: Duration = Duration::from_millis(4);
 
@@ -34,7 +31,7 @@ pub fn properties(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         Tool::Select => selection(editor, ui),
         Tool::Area => area_panel(editor, ui),
         Tool::Decor => decor::panel(editor, ui),
-        _ => tilesets(editor, ui),
+        _ => tilesets::panel(editor, ui),
     }
 }
 
@@ -51,57 +48,8 @@ pub fn title(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).color(TEXT));
 }
 
-fn tilesets(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    ui.horizontal(|ui| {
-        ui.selectable_value(&mut editor.tile_layer, TileLayer::Foreground, "Foreground");
-        ui.selectable_value(&mut editor.tile_layer, TileLayer::Background, "Background");
-    });
-    if matches!(editor.tool, Tool::Brush | Tool::Line) {
-        ui.add(egui::Slider::new(&mut editor.brush_size, 1..=9).text("Brush size"));
-    }
-    ui.add_space(8.0);
-
-    let current = editor.tile();
-    let wanted_id = ui.id().with("tileset search");
-    let mut wanted = ui.data().get_temp::<String>(wanted_id).unwrap_or_default();
-    let Some(assets) = &editor.assets else {
-        ui.label("Tiles need the Celeste folder");
-        return;
-    };
-    let tilesets = match editor.tile_layer {
-        TileLayer::Foreground => &assets.fg_tilesets,
-        TileLayer::Background => &assets.bg_tilesets,
-    };
-    let mut sorted: Vec<&Tileset> = tilesets.values().filter(|t| t.id != 'z').collect();
-    sorted.sort_by_key(|tileset| tileset.name());
-    if sorted.len() > MANY_TILESETS {
-        search(ui, &mut wanted, "Search tiles");
-        ui.data().insert_temp(wanted_id, wanted.clone());
-        sorted.retain(|tileset| tileset.name().to_lowercase().contains(&wanted.to_lowercase()));
-    }
-
-    let mut chosen = None;
-    egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
-        for tileset in sorted {
-            let (row, thumbnail) = list_row(ui, tileset.id == current, &tileset.name(), "");
-            if let Some(sprite) = assets.atlas.sprite(&tileset.sprite_path) {
-                let corner = Rect::from_min_size(Default::default(), Vec2::splat(TILE_PX * 4.0));
-                let region = corner.intersect(Rect::from_min_size(Default::default(), sprite.size));
-                paint_fitted(ui.painter(), &[sprite.region_image(region, region)], thumbnail);
-            }
-            if row.clicked() {
-                chosen = Some(tileset.id);
-            }
-        }
-    });
-    if let Some(tile) = chosen {
-        editor.set_tile(tile);
-    }
-}
-
 /// A list entry with room for a picture. Returns where to draw it.
-fn list_row(ui: &mut Ui, selected: bool, name: &str, detail: &str) -> (Response, Rect) {
+pub fn list_row(ui: &mut Ui, selected: bool, name: &str, detail: &str) -> (Response, Rect) {
     let size = vec2(ui.available_width(), ROW_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let fill = match (selected, response.hovered() || response.has_focus()) {
@@ -247,6 +195,9 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
                     section(ui, "Not set yet", true, |ui| {
                         change = change.take().or(form::show(ui, "unset", &unset, &completed));
                     });
+                }
+                if count == 1 && layer.kind().is_none() && !editor.read_only() {
+                    effects_of_decals::show(editor, ui, &item);
                 }
                 change
             })

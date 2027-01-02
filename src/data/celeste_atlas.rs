@@ -320,6 +320,39 @@ impl Atlas {
         }
     }
 
+    /// An image as it was drawn, with the empty space that the game cuts around it.
+    pub fn pixels(&self, path: &str) -> Option<ColorImage> {
+        if let Some(png) = self.mods.read(&format!("{MOD_SPRITES}{path}.png")) {
+            return decode_png(&png);
+        }
+        let sprite = self.sprite(path)?;
+        let sheet = self.store.borrow().sheets.get(&sprite.texture_id)?.clone();
+        let mut sheet = PackedImage::new(BufReader::new(File::open(sheet).ok()?)).ok()?;
+        let part = sheet.part(sprite.atlas_pos, sprite.size).ok()?;
+        let [width, height] = [sprite.frame_size.x, sprite.frame_size.y].map(|side| side as usize);
+        let mut whole = ColorImage::new([width, height], Color32::TRANSPARENT);
+        let [left, top] = [sprite.trim.x, sprite.trim.y].map(|side| side.max(0.0) as usize);
+        for (y, row) in part.pixels.chunks(part.size[0]).enumerate().take(height.saturating_sub(top)) {
+            let count = row.len().min(width.saturating_sub(left));
+            let at = (top + y) * width + left;
+            whole.pixels[at..at + count].copy_from_slice(&row[..count]);
+        }
+        Some(whole)
+    }
+
+    /// Reads an image again the next time it is needed, as its file changed.
+    pub fn forget(&self, path: &str) {
+        self.store.borrow_mut().ids.remove(path);
+    }
+
+    /// Adds decals made since the start, by their paths without `decals/`.
+    pub fn know_decals(&self, names: impl IntoIterator<Item = String>) {
+        let store = &mut *self.store.borrow_mut();
+        store.decals.extend(names);
+        store.decals.sort();
+        store.decals.dedup();
+    }
+
     /// Dust is drawn over a line that the game makes while playing, and that plugins ask for.
     fn outline(&self, path: &str) -> Option<usize> {
         let name = path.trim_start_matches("@Internal@/").strip_prefix(OUTLINES)?;
@@ -418,7 +451,7 @@ fn decal_name(path: &str) -> Option<String> {
     (digits < 2 || is_first_frame).then(|| name.to_string())
 }
 
-fn decode_png(png: &[u8]) -> Option<ColorImage> {
+pub fn decode_png(png: &[u8]) -> Option<ColorImage> {
     let image = image::load_from_memory(png).ok()?.to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     Some(ColorImage::from_rgba_unmultiplied(size, image.as_raw()))

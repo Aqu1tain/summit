@@ -13,6 +13,8 @@ const MANIFESTS: [&str; 2] = ["everest.yaml", "everest.yml"];
 #[derive(Default)]
 pub struct Mods {
     mods: Vec<Mod>,
+    /// The mod being worked on, which may be newer than the list and goes before it.
+    own: RefCell<Option<PathBuf>>,
 }
 
 pub struct Mod {
@@ -54,7 +56,7 @@ impl Mods {
                 None
             }
         };
-        Self { mods: paths.into_iter().filter_map(open).collect() }
+        Self { mods: paths.into_iter().filter_map(open).collect(), own: RefCell::default() }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Mod> {
@@ -67,7 +69,12 @@ impl Mods {
 
     /// First mod providing the file, as the game would resolve it.
     pub fn read(&self, file: &str) -> Option<Vec<u8>> {
-        self.mods.iter().find_map(|m| m.read(file))
+        let own = self.own.borrow().as_ref().and_then(|folder| fs::read(folder.join(file)).ok());
+        own.or_else(|| self.mods.iter().find_map(|m| m.read(file)))
+    }
+
+    pub fn work_in(&self, folder: Option<PathBuf>) {
+        *self.own.borrow_mut() = folder;
     }
 
     /// The mod containing a path on disk, such as an opened map.

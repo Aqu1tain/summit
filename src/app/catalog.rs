@@ -141,6 +141,10 @@ impl Catalog {
         entry.map_or_else(|| name.to_string(), |entry| entry.name.clone())
     }
 
+    pub fn forget_previews(&self) {
+        self.previews.borrow_mut().clear();
+    }
+
     pub fn known_preview(&self, index: usize) -> Option<Rc<Preview>> {
         self.previews.borrow().get(&index).cloned()
     }

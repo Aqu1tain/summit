@@ -71,9 +71,17 @@ impl CelesteMapEditor {
         if self.read_only() {
             return;
         }
+        let tiles = |editor: &Self| {
+            let settings = editor.map_settings();
+            ["ForegroundTiles", "BackgroundTiles"].map(|key| settings[key].clone())
+        };
+        let tiles_before = tiles(self);
         let Some(map) = &mut self.map else { return };
         let before = map.document().levels.clone();
         travel(map, self.assets.as_ref());
+        if tiles(self) != tiles_before {
+            self.reload_tilesets();
+        }
         self.forget_missing();
         self.show_changes(&before);
     }

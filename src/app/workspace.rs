@@ -28,6 +28,7 @@ use crate::play::recording::{self, Recording};
 use crate::play::{find_game, Playtest, Start, Status};
 use crate::project::Project;
 use crate::ui::tools::Tool;
+use crate::ui::tilesets;
 use crate::ui::transitions::Draft;
 
 const CHECK_AFTER: Duration = Duration::from_millis(600);
@@ -47,6 +48,8 @@ pub enum Dialog {
     PickBackground,
     /// The gallery of transitions, or the one being made.
     Transition(Option<Box<Draft>>),
+    /// A tileset being made or changed.
+    Tileset(Box<tilesets::Draft>),
 }
 
 #[derive(Default)]
@@ -195,6 +198,9 @@ impl CelesteMapEditor {
         let assets = self.assets.as_ref();
         if self.map.as_mut().is_some_and(|map| map.review(assets, REVIEW_TIME)) {
             ctx.request_repaint();
+        }
+        if self.watch_images() {
+            ctx.request_repaint_after(Duration::from_secs(1));
         }
         let Some(map) = &self.map else { return };
         if self.checks.update(map.document(), self.assets.as_ref()) {
@@ -373,6 +379,14 @@ impl CelesteMapEditor {
 
     pub fn project(&self) -> Option<Project> {
         Project::of_map(&self.map.as_ref()?.path, &self.assets.as_ref()?.mods_dir())
+    }
+
+    /// Files of the mod of the map go before those of other mods.
+    pub fn work_in_project_of(&mut self, map: &Path) {
+        let Some(assets) = &self.assets else { return };
+        let project = Project::of_map(map, &assets.mods_dir());
+        assets.mods.work_in(project.map(|project| project.folder));
+        self.watch = Default::default();
     }
 
     /// Dependencies the manifest lacks, with the versions installed here.

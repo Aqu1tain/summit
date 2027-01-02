@@ -11,7 +11,7 @@ use crate::ui::dialogs::{
     save_picture,
 };
 use crate::ui::theme::{HAIRLINE, HOVERED, TEXT, TEXT_MUTED};
-use crate::ui::tools;
+use crate::ui::{tilesets, tools};
 use crate::ui::widgets::paint_keys;
 
 const ZOOM_STEP: f32 = 1.2;
@@ -107,6 +107,7 @@ fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
         item("Picture of the map…", has_map, |editor, _| save_picture(editor, true)),
         Entry::Line,
         item("Map settings…", has_map, |editor, _| editor.dialog = Some(Dialog::MapSettings)),
+        item("New tileset…", has_map, |editor, _| tilesets::make(editor)),
         item("Transition…", has_map, |editor, _| editor.dialog = Some(Dialog::Transition(None))),
         item("Earlier versions…", has_map, |editor, _| editor.dialog = Some(Dialog::Versions)),
         item("Reference map…", has_map, |editor, _| pick_reference(editor)),

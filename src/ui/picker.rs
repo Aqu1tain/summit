@@ -57,6 +57,12 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.selectable_value(&mut editor.library_layer, Layer::FgDecals, "In front");
             ui.selectable_value(&mut editor.library_layer, Layer::BgDecals, "Behind");
+            if ui.button("Import…").on_hover_text("Your images, several with a number for one that moves").clicked() {
+                let picked = rfd::FileDialog::new().add_filter("Image", &["png"]).pick_files();
+                if let Some(name) = picked.and_then(|files| editor.import_decals(&files)) {
+                    editor.place_decal(&name);
+                }
+            }
         });
     }
     let first = input.lost_focus() && ui.input().key_pressed(egui::Key::Enter);
@@ -265,15 +271,16 @@ impl Shelf {
         for index in editor.catalog.search(layer, "") {
             folders.entry(folder(&editor.catalog.entries[index].name)).or_default().push(index);
         }
-        // Chapters by number, then mods.
+        // Those of the mod, then chapters by number, then other mods.
+        let own = editor.project().map(|project| project.name()).unwrap_or_default();
         let game_first = |name: &&str| {
             let number = name.split('-').next().and_then(|number| number.parse::<u32>().ok());
-            (*name != "generic", number.unwrap_or(u32::MAX), name.to_lowercase())
+            (*name != own, *name != "generic", number.unwrap_or(u32::MAX), name.to_lowercase())
         };
         let mut names: Vec<&str> = folders.keys().copied().collect();
         names.sort_by_key(game_first);
         for name in names {
-            let open = used.iter().any(|used| used == name);
+            let open = name == own || used.iter().any(|used| used == name);
             let label = if name.is_empty() { "Others" } else { name };
             section(ui, label, open, |ui| self.pictures(editor, ui, &folders[name]));
         }
