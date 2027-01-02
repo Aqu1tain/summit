@@ -16,7 +16,7 @@ Priorities come from what mapmakers report on r/celestegame, on the issue tracke
 | P1 | One key playtest | Done, checked with Celeste 1.4 and Everest on macOS. Everest does not support Celeste 1.5 yet |
 | P1 | Diagnostics and dependencies | Done |
 | P1 | Visual styleground editor | Done, images, effects, dark rooms, glow and tentacles look and move as in the game |
-| P1 | Project manager | Done |
+| P1 | Project manager | Done: chapters, sides, names of chapters and checkpoints, images, version, texts in every language of the game. Chapters are not reordered nor deleted yet |
 | P2 | Reference mode | Done, one map at a time |
 | P2 | Prefabs | Done |
 | P2 | Plans and ready made passages | Done: 166 passages cover every object that matters to play, and the techniques that players name outside of tool-assisted runs. 124 of them are crossed by a solver in the tests, from both sides, the others depend on time, on a scene or on something carried |
