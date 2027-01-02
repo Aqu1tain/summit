@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use crate::app::camera::Camera;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
+use crate::app::layout::Panel;
 use crate::app::preferences::Kept;
 use crate::app::recent::Recent;
 use crate::app::clipboard::placed_at;
@@ -270,6 +271,13 @@ impl CelesteMapEditor {
         }
         self.load_recordings();
         self.view.tests = true;
+        self.layout.show(Panel::Test);
+        let last = test.recording.samples.last().map(|sample| sample.room.clone());
+        let room = self.map.iter().flat_map(|map| &map.rooms).position(|room| Some(&room.name) == last.as_ref());
+        if let Some(room) = room {
+            self.go_to_room(room);
+            self.focus_requested = true;
+        }
     }
 
     fn recordings_folder(&self) -> Option<PathBuf> {

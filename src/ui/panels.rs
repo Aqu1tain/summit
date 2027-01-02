@@ -157,6 +157,56 @@ pub fn history_list(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     }
 }
 
+/// How the last try went, room by room. A click goes to the room.
+pub fn last_test(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(recording) = editor.playing.recordings.first() else {
+        ui.label(RichText::new("Play the map to see how it goes").color(TEXT_MUTED));
+        if explain(ui.button("Play"), "Play this room", "F5").clicked() {
+            editor.play(PlayFrom::Room);
+        }
+        return;
+    };
+    let rooms = recording.rooms();
+    let deaths: usize = rooms.iter().map(|(_, report)| report.deaths.len()).sum();
+    let seconds: f32 = rooms.iter().map(|(_, report)| report.seconds).sum();
+    let total = format!("{}, {}, {}", clock(seconds), counted(deaths, "death"), counted(rooms.len(), "room"));
+    ui.label(RichText::new(total).color(TEXT));
+    ui.checkbox(&mut editor.view.tests, "Show paths and deaths on the map");
+
+    let mut chosen = None;
+    egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (name, report) in &rooms {
+            let (rect, line) = row(ui, false, ROOM_ROW_HEIGHT);
+            let font = TextStyle::Monospace.resolve(ui.style());
+            let right = rect.right_center() - vec2(8.0, 0.0);
+            let time = ui.painter().text(right, Align2::RIGHT_CENTER, clock(report.seconds), font, TEXT_MUTED);
+            let (count, color) = match report.deaths.len() {
+                0 => (String::new(), TEXT_MUTED),
+                count => (counted(count, "death"), ACCENT),
+            };
+            let body = TextStyle::Body.resolve(ui.style());
+            let middle = time.left_center() - vec2(12.0, 0.0);
+            let count = ui.painter().text(middle, Align2::RIGHT_CENTER, count, body, color);
+            let left = rect.left_center() + vec2(8.0, 0.0);
+            paint_text(ui, left, count.left() - left.x - 8.0, name, TextStyle::Monospace, TEXT_SECONDARY);
+            if line.clicked() {
+                chosen = Some(name.clone());
+            }
+        }
+    });
+    let room = editor.map.iter().flat_map(|map| &map.rooms).position(|room| Some(&room.name) == chosen.as_ref());
+    if let Some(room) = room {
+        open_room(editor, room);
+    }
+}
+
+/// `1:05` for 65 seconds.
+fn clock(seconds: f32) -> String {
+    let seconds = seconds.round() as u32;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
 /// Returns the first room shown.
 fn room_rows(editor: &mut CelesteMapEditor, ui: &mut Ui) -> Option<usize> {
     let map = editor.map.as_ref()?;

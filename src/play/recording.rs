@@ -74,6 +74,13 @@ impl Recording {
         rooms
     }
 
+    /// Rooms in the order they were first entered.
+    pub fn rooms(&self) -> Vec<(String, RoomReport)> {
+        let mut reports = self.report();
+        let order = self.samples.iter().filter_map(|sample| reports.remove_entry(&sample.room));
+        order.collect()
+    }
+
     pub fn save(&self, folder: &Path) -> io::Result<PathBuf> {
         fs::create_dir_all(folder)?;
         let path = folder.join(format!("{}-{}.json", self.map, self.started));
@@ -125,6 +132,13 @@ mod tests {
         .report();
         assert_eq!(report["a"].deaths, [[60.0, 80.0]]);
         assert_eq!(report["a"].paths.len(), 2);
+    }
+
+    #[test]
+    fn rooms_come_in_the_order_of_the_visit() {
+        let tried = recording(&[(0.0, "b", 1.0, 1.0), (1.0, "a", 1.0, 1.0), (2.0, "b", 1.0, 1.0)]);
+        let rooms: Vec<String> = tried.rooms().into_iter().map(|(name, _)| name).collect();
+        assert_eq!(rooms, ["b", "a"]);
     }
 
     #[test]

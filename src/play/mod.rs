@@ -23,9 +23,28 @@ use crate::play::remote::Remote;
 const MOD_NAME: &str = "SummitPlaytest";
 const STEAM_APP_ID: &str = "504230";
 const EVEREST_FILE: &str = "Celeste.Mod.mm.dll";
+/// Adds a button to the pause menu of tests that closes the game.
+const MOD_CODE: &[u8] = include_bytes!("../../assets/playtest/SummitPlaytest.dll");
+const MANIFEST: &str = "- Name: SummitPlaytest
+  Version: 1.1.0
+  DLL: SummitPlaytest.dll
+  Dependencies:
+    - Name: EverestCore
+      Version: 1.4465.0
+";
+const BACK: [(&str, &str); 6] = [
+    ("English", "Back to Summit"),
+    ("French", "Revenir à Summit"),
+    ("German", "Zurück zu Summit"),
+    ("Spanish", "Volver a Summit"),
+    ("Italian", "Torna a Summit"),
+    ("Brazilian Portuguese", "Voltar ao Summit"),
+];
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(90);
 const SAMPLING: Duration = Duration::from_millis(100);
 const MISSES_BEFORE_END: usize = 30;
+/// A closed game refuses to answer, a busy one is only slow to.
+const REFUSALS_BEFORE_END: usize = 3;
 /// Longer than any loading screen between two rooms or tries.
 const AWAY_BEFORE_END: usize = 25;
 
@@ -128,10 +147,25 @@ pub fn deploy(document: &Document, map_name: &str, mods_dir: &Path) -> io::Resul
     let folder = mods_dir.join(MOD_NAME);
     let maps = folder.join("Maps").join(MOD_NAME);
     let file_name = plain_name(map_name);
+    let dialog = folder.join("Dialog");
     fs::create_dir_all(&maps)?;
-    fs::write(folder.join("everest.yaml"), format!("- Name: {MOD_NAME}\n  Version: 1.0.0\n"))?;
+    fs::create_dir_all(&dialog)?;
+    for (language, text) in BACK {
+        let text = format!("SUMMIT_BACK= {text}\n");
+        write_if_new(&dialog.join(format!("{language}.txt")), text.as_bytes())?;
+    }
+    write_if_new(&folder.join("SummitPlaytest.dll"), MOD_CODE)?;
+    write_if_new(&folder.join("everest.yaml"), MANIFEST.as_bytes())?;
     write_map(&document.to_value(), &maps.join(format!("{file_name}.bin")))?;
     Ok(format!("{MOD_NAME}/{file_name}"))
+}
+
+/// A game that is open loads again any file of a mod that is written.
+fn write_if_new(path: &Path, content: &[u8]) -> io::Result<()> {
+    match fs::read(path) {
+        Ok(known) if known == content => Ok(()),
+        _ => fs::write(path, content),
+    }
 }
 
 /// The console of the game cuts names at spaces and commas.
@@ -189,17 +223,22 @@ impl Follower {
     fn follow(&self) {
         let started = Instant::now();
         let mut log = self.log.clone().map(LogReader::at_end);
-        let (mut misses, mut away, mut entered) = (0, 0, false);
-        while !self.is_stopped() && misses < MISSES_BEFORE_END && away < AWAY_BEFORE_END {
+        let (mut misses, mut refusals, mut away, mut entered) = (0, 0, 0, false);
+        let closed = |misses, refusals| misses >= MISSES_BEFORE_END || refusals >= REFUSALS_BEFORE_END;
+        while !self.is_stopped() && !closed(misses, refusals) && away < AWAY_BEFORE_END {
             thread::sleep(SAMPLING);
             for line in log.as_mut().map(LogReader::new_errors).unwrap_or_default() {
                 let _ = self.events.send(Event::GameError(line));
             }
-            let Ok(session) = self.remote.session() else {
-                misses += 1;
-                continue;
+            let session = match self.remote.session() {
+                Ok(session) => session,
+                Err(e) => {
+                    misses += 1;
+                    refusals += usize::from(e.kind() == io::ErrorKind::ConnectionRefused);
+                    continue;
+                }
             };
-            misses = 0;
+            (misses, refusals) = (0, 0);
             let Some(session) = session.filter(|session| session.area == self.area) else {
                 away += usize::from(entered);
                 continue;
@@ -306,6 +345,10 @@ mod tests {
         let mods = temporary("deploy");
         let area = deploy(&Document::empty("x"), "My map", &mods).unwrap();
         assert_eq!(area, "SummitPlaytest/My-map");
+        let code = mods.join("SummitPlaytest/SummitPlaytest.dll");
+        let written = fs::metadata(&code).unwrap().modified().unwrap();
+        deploy(&Document::empty("x"), "My map", &mods).unwrap();
+        assert_eq!(fs::metadata(&code).unwrap().modified().unwrap(), written);
         let map = mods.join("SummitPlaytest/Maps/SummitPlaytest/My-map.bin");
         assert_eq!(read_map(&map).unwrap()["__name"], "Map");
         fs::remove_dir_all(mods).unwrap();

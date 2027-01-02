@@ -13,11 +13,12 @@ pub enum Panel {
     Properties,
     Objects,
     History,
+    Test,
 }
 
 impl Panel {
-    pub const ALL: [Self; 5] =
-        [Self::Rooms, Self::Map, Self::Properties, Self::Objects, Self::History];
+    pub const ALL: [Self; 6] =
+        [Self::Rooms, Self::Map, Self::Properties, Self::Objects, Self::History, Self::Test];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -26,6 +27,7 @@ impl Panel {
             Self::Properties => "Properties",
             Self::Objects => "Objects",
             Self::History => "History",
+            Self::Test => "Last test",
         }
     }
 }
@@ -101,7 +103,8 @@ pub struct Layout {
 impl Default for Layout {
     fn default() -> Self {
         let group = |panels: &[Panel], side, share| Group {
-            tabs: panels.iter().map(|&panel| Tab { panel, open: true }).collect(),
+            // The last test shows itself when there is one.
+            tabs: panels.iter().map(|&panel| Tab { panel, open: panel != Panel::Test }).collect(),
             front: panels[0],
             place: Place::Side(side),
             folded: false,
@@ -111,7 +114,7 @@ impl Default for Layout {
             group(&[Panel::Rooms], Side::Left, 3.0),
             group(&[Panel::Map], Side::Left, 1.0),
             group(&[Panel::Properties], Side::Right, 1.0),
-            group(&[Panel::Objects, Panel::History], Side::Right, 1.0),
+            group(&[Panel::Objects, Panel::History, Panel::Test], Side::Right, 1.0),
         ];
         Self { groups, widths: [224.0, 320.0] }
     }
@@ -315,8 +318,8 @@ mod tests {
         layout.groups.truncate(2);
         layout.groups.push(layout.groups[0].clone());
         let repaired = layout.repaired();
-        let panels: Vec<Panel> = repaired.groups.iter().flat_map(Group::open).collect();
-        assert_eq!(panels, Panel::ALL);
+        let tabs = repaired.groups.iter().flat_map(|group| &group.tabs);
+        assert_eq!(tabs.map(|tab| tab.panel).collect::<Vec<_>>(), Panel::ALL);
     }
 
     #[test]

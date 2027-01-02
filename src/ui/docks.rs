@@ -142,6 +142,7 @@ fn show_panel(editor: &mut CelesteMapEditor, ui: &mut Ui, panel: Panel, rect: Re
         Panel::Properties => library::properties(editor, &mut inside),
         Panel::Objects => library::objects_of_room(editor, &mut inside),
         Panel::History => panels::history_list(editor, &mut inside),
+        Panel::Test => panels::last_test(editor, &mut inside),
     }
 }
 
