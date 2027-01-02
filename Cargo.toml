@@ -1,7 +1,7 @@
 [package]
 name = "summit"
-version = "0.1.0-dev"
-description = "Summit is a pre-release Celeste map editor, currently in development."
+version = "1.0.0"
+description = "A map editor for Celeste."
 license = "MIT"
 edition = "2021"
 authors = ["Akitain"]

@@ -1,7 +1,5 @@
 # Summit
 
-![Static Badge](https://img.shields.io/badge/still_in_dev-pre--release-blue)
-
 Summit is a graphical editor for Celeste maps. It reads and writes the game's binary format through [Cairn](https://github.com/Aqu1tain/cairn).
 
 ## Features
@@ -36,13 +34,20 @@ Summit is a graphical editor for Celeste maps. It reads and writes the game's bi
 - Offers what can be done on a right click, and shows on the map what the setting under the mouse would change
 - Speaks the ten languages of Celeste, and starts in the one the game is in. Help > Language changes it
 
+## Download
+
+The [latest version](https://github.com/Aqu1tain/summit/releases/latest) is there for macOS, Windows and Linux.
+
+The app is not signed. On macOS, open it once, then allow it in System Settings > Privacy & Security. On Windows, choose More info, then Run anyway.
+
 ## Requirements
 
-- Rust, to build from source
 - Celeste, for tiles and sprites. Steam installs are detected, any other folder can be chosen from File > Celeste folder
 - [Everest](https://everestapi.github.io/), to play maps from the editor
 
 ## Building from Source
+
+With [Rust](https://www.rust-lang.org/tools/install) installed:
 
 ```bash
 git clone https://github.com/Aqu1tain/summit.git
