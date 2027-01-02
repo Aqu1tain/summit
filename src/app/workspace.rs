@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Rect};
 use serde_json::{json, Value};
 
+use crate::language::say;
 use crate::app::camera::Camera;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
@@ -41,6 +42,7 @@ pub enum Dialog {
     Shortcuts,
     NewProject(NewProject),
     Palette(Palette),
+    Language,
     Versions,
     MapSettings,
     Recover(Unsaved),
@@ -189,6 +191,7 @@ impl CelesteMapEditor {
         (self.kept, self.view) = (kept, preferences.view);
         self.scroll_moves = preferences.scroll_moves;
         self.simple = preferences.simple;
+        self.language = preferences.language;
         self.drops_change_room = preferences.drops_change_room;
         self.placed = preferences.placed;
         self.layout = preferences.layout.repaired();
@@ -631,7 +634,7 @@ impl CelesteMapEditor {
 
     pub fn set_style_attribute(&mut self, key: &str, value: Value) {
         let Some((side, index)) = self.style else { return };
-        let label = format!("Change background {key}");
+        let label = say("Change background {}", &[&key]);
         if let Some(map) = self.map.as_mut() {
             map.begin(&label);
             map.history.merge_with_previous();

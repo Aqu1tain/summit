@@ -1037,7 +1037,7 @@ fn a_first_room_is_made_step_by_step() {
     session.editor.pointer = Some(pos2(20.0, 140.0));
     session.editor.add_spawn_here();
     assert_eq!(step(&mut session), Some(Step::Spikes));
-    assert_eq!((session.editor.tool, session.editor.search.as_str()), (Tool::Place, "spikes"));
+    assert_eq!((session.editor.tool, session.editor.search.as_str()), (Tool::Place, "Spikes"));
 
     for _ in [Step::Spikes, Step::Strawberry, Step::Passage, Step::Play] {
         session.editor.next_step();

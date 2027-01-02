@@ -3,6 +3,7 @@
 use eframe::egui::{vec2, Rect, Vec2};
 use serde_json::{json, Value};
 
+use crate::language::say;
 use crate::app::families::Family;
 use crate::app::catalog::Shape;
 use crate::app::favorites::Favorite;
@@ -177,7 +178,7 @@ impl CelesteMapEditor {
     /// Sets an attribute on every selected object that has it. Typing counts as one step.
     pub fn set_attribute(&mut self, key: &str, value: Value) {
         let ids: Vec<ItemId> = self.selection.items().collect();
-        let label = format!("Change {key}");
+        let label = say("Change {}", &[&key]);
         if let Some(map) = &mut self.map {
             map.begin(&label);
             map.history.merge_with_previous();
@@ -534,7 +535,7 @@ impl CelesteMapEditor {
     pub fn set_room_attribute(&mut self, key: &str, value: Value) {
         let own = ["name", "x", "y", "width", "height"].contains(&key);
         let rooms = if own { vec![self.current_room] } else { self.selected_rooms() };
-        let label = format!("Change room {key}");
+        let label = say("Change room {}", &[&key]);
         if let Some(map) = &mut self.map {
             map.begin(&label);
             map.history.merge_with_previous();

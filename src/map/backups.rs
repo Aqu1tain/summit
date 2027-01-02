@@ -9,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::language::{self, n, t};
 use crate::map::file::MapFile;
 
 const KEPT: usize = 60;
@@ -93,13 +94,12 @@ pub fn now() -> u64 {
 pub fn age(time: u64, now: u64) -> String {
     let seconds = now.saturating_sub(time);
     let (count, unit) = match seconds {
-        0..=59 => return "just now".to_string(),
-        60..=3599 => (seconds / 60, "minute"),
-        3600..=86399 => (seconds / 3600, "hour"),
-        _ => (seconds / 86400, "day"),
+        0..=59 => return t("just now").to_string(),
+        60..=3599 => (seconds / 60, n("{} minute ago|{} minutes ago")),
+        3600..=86399 => (seconds / 3600, n("{} hour ago|{} hours ago")),
+        _ => (seconds / 86400, n("{} day ago|{} days ago")),
     };
-    let plural = if count == 1 { "" } else { "s" };
-    format!("{count} {unit}{plural} ago")
+    language::count(unit, count as usize)
 }
 
 #[cfg(test)]

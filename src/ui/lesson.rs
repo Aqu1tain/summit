@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, vec2, Color32, RichText, Ui, Vec2};
 
+use crate::language::t;
 use crate::app::guide::{Guide, Step};
 use crate::app::CelesteMapEditor;
 use crate::ui::icons;
@@ -42,7 +43,7 @@ fn card(editor: &mut CelesteMapEditor, ui: &mut Ui, step: Step, done: bool) {
         });
     });
     let color = if done { DONE } else { TEXT };
-    ui.label(RichText::new(if done { "Done" } else { step.title() }).heading().color(color));
+    ui.label(RichText::new(if done { t("Done") } else { step.title() }).heading().color(color));
     ui.label(RichText::new(step.text()).color(if done { TEXT_MUTED } else { TEXT_SECONDARY }));
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -50,15 +51,15 @@ fn card(editor: &mut CelesteMapEditor, ui: &mut Ui, step: Step, done: bool) {
             if ui.add(primary_button("Make it my mod…")).clicked() {
                 editor.keep_first_room();
             }
-            if ui.button("Keep drawing").clicked() {
+            if ui.button(t("Keep drawing")).clicked() {
                 editor.guide = None;
             }
             return;
         }
-        if step.tool().is_some_and(|tool| tool != editor.tool) && ui.button("Show me").clicked() {
+        if step.tool().is_some_and(|tool| tool != editor.tool) && ui.button(t("Show me")).clicked() {
             editor.show_step();
         }
-        if ui.button("Skip").clicked() {
+        if ui.button(t("Skip")).clicked() {
             editor.next_step();
         }
     });

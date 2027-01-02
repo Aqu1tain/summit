@@ -3,6 +3,7 @@
 use eframe::egui::{self, RichText, Ui, Vec2};
 use serde_json::{json, Value};
 
+use crate::language::t;
 use crate::app::CelesteMapEditor;
 use crate::data::art_files::Property;
 use crate::plugins::Field;
@@ -83,8 +84,8 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui, decal: &Value) {
             return;
         }
         let Some(path) = editor.own_decal(&texture) else {
-            ui.label(RichText::new("Decals of the mod can glow, move or be solid").color(TEXT_MUTED));
-            if ui.button("Copy in the mod").on_hover_text("And use the copy here").clicked() {
+            ui.label(RichText::new(t("Decals of the mod can glow, move or be solid")).color(TEXT_MUTED));
+            if ui.button(t("Copy in the mod")).on_hover_text(t("And use the copy here")).clicked() {
                 if let Some(name) = editor.copy_decal(&texture) {
                     editor.set_attribute("texture", format!("{name}.png").into());
                 }
@@ -106,9 +107,9 @@ fn properties(editor: &mut CelesteMapEditor, ui: &mut Ui, path: &str, texture: &
         let effect = effects.iter().find(|effect| effect.name == property.name);
         ui.horizontal(|ui| {
             let label = effect.map_or(property.name.as_str(), |effect| effect.label);
-            let label = ui.label(RichText::new(label).color(TEXT));
+            let label = ui.label(RichText::new(t(label)).color(TEXT));
             if let Some(effect) = effect {
-                label.on_hover_text(effect.help);
+                label.on_hover_text(t(effect.help));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if icon_button(ui, icons::DELETE, "Remove", "").clicked() {
@@ -124,15 +125,15 @@ fn properties(editor: &mut CelesteMapEditor, ui: &mut Ui, path: &str, texture: &
     if let Some(index) = removed {
         now.remove(index);
     }
-    egui::ComboBox::from_id_source("effects").width(160.0).selected_text("Add…").show_ui(ui, |ui| {
+    egui::ComboBox::from_id_source("effects").width(160.0).selected_text(t("Add…")).show_ui(ui, |ui| {
         for effect in effects.iter().filter(|effect| !before.iter().any(|known| known.name == effect.name)) {
-            if ui.selectable_label(false, effect.label).on_hover_text(effect.help).clicked() {
+            if ui.selectable_label(false, t(effect.label)).on_hover_text(t(effect.help)).clicked() {
                 let start = effect.settings.iter().flat_map(|(key, _, value)| written(key, &text(value)));
                 now.push(Property { name: effect.name.to_string(), attributes: start.collect() });
             }
         }
     });
-    if ui.button("Open image").on_hover_text("Draw over it in any program, the map follows").clicked() {
+    if ui.button(t("Open image")).on_hover_text(t("Draw over it in any program, the map follows")).clicked() {
         editor.open_image("decals", name);
     }
     if now != before {

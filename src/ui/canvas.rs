@@ -5,6 +5,7 @@ use eframe::egui::{
     self, Color32, CursorIcon, FontId, Painter, Pos2, Rect, Response, Sense, Stroke, Vec2,
 };
 
+use crate::language::{say, t};
 use crate::app::camera::Camera;
 use crate::app::selection::Selection;
 use crate::app::shots::Shot;
@@ -95,10 +96,10 @@ fn ask_for_room(editor: &mut CelesteMapEditor, response: &Response) {
     area.current_pos(corner).show(&response.ctx, |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
             ui.horizontal(|ui| {
-                moves = ui.add(theme::primary_button(&format!("Move to {}", names[0]))).clicked();
-                stays = ui.button(format!("Keep in {}", names[1])).clicked();
+                moves = ui.add(theme::primary_button(&say("Move to {}", &[&names[0]]))).clicked();
+                stays = ui.button(say("Keep in {}", &[&names[1]])).clicked();
             });
-            ui.checkbox(&mut editor.drops_change_room, "Always move");
+            ui.checkbox(&mut editor.drops_change_room, t("Always move"));
         });
     });
     if moves || editor.drops_change_room {
@@ -238,7 +239,7 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     draw_gesture(editor, painter);
     trying::draw(editor, painter);
     if editor.read_only() {
-        let text = "Reference, nothing changes here. Copy what you need, Tab goes back to your map";
+        let text = t("Reference, nothing changes here. Copy what you need, Tab goes back to your map");
         overlays::banner(painter, text);
     }
 }

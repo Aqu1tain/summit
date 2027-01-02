@@ -2,6 +2,7 @@
 
 use eframe::egui::{vec2, Frame, RichText, TextEdit, Ui};
 
+use crate::language::t;
 use crate::app::characters;
 use crate::app::texts::name_of_setting;
 use crate::app::workspace::{Dialog, NewProject};
@@ -19,8 +20,8 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui, item: &serde_json::Value
     let Some(setting) = name_of_setting(item) else { return };
     section(ui, "Text", true, |ui| {
         if editor.project().is_none() {
-            ui.label(RichText::new("Texts are kept in a mod, and this map is in none").color(TEXT_MUTED));
-            if ui.button("Put in a mod…").clicked() {
+            ui.label(RichText::new(t("Texts are kept in a mod, and this map is in none")).color(TEXT_MUTED));
+            if ui.button(t("Put in a mod…")).clicked() {
                 editor.dialog = Some(Dialog::NewProject(NewProject { with_map: true, ..Default::default() }));
             }
             return;
@@ -28,7 +29,7 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui, item: &serde_json::Value
         // Some objects pick one of several names, the first is the one written here.
         let key = item[setting].as_str().unwrap_or_default().split(',').next().unwrap_or_default().trim();
         if key.is_empty() {
-            if ui.button("Write a text").clicked() {
+            if ui.button(t("Write a text")).clicked() {
                 editor.name_text(setting);
             }
             return;
@@ -80,7 +81,7 @@ fn spoken(editor: &mut CelesteMapEditor, ui: &mut Ui) -> bool {
                         removed = Some(index);
                     }
                 });
-                let typed = ui.add(text_box(&mut line.text).desired_rows(2).hint_text("What is said"));
+                let typed = ui.add(text_box(&mut line.text).desired_rows(2).hint_text(t("What is said")));
                 writing.changed |= typed.changed();
                 left |= typed.lost_focus();
             });
@@ -89,7 +90,7 @@ fn spoken(editor: &mut CelesteMapEditor, ui: &mut Ui) -> bool {
     if let Some(index) = removed {
         writing.lines.remove(index);
     }
-    if ui.button("Add line").clicked() {
+    if ui.button(t("Add line")).clicked() {
         let speaker = writing.lines.last().and_then(|line| line.speaker.clone());
         writing.lines.push(Line { speaker, text: String::new() });
     }

@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use eframe::egui::Rect;
 use serde_json::Value;
 
+use crate::language::{say, t};
 use crate::data::assets::CelesteAssets;
 use crate::map::document::{child, children, number, Document};
 use crate::map::items::{item_mut, ItemId, Layer};
@@ -40,11 +41,11 @@ pub enum Fix {
 impl Fix {
     pub fn label(&self) -> &'static str {
         match self {
-            Self::AddSpawn => "Add spawn",
-            Self::Renumber => "Renumber",
-            Self::RenameRoom => "Rename",
-            Self::RemoveItem => "Remove",
-            Self::AddDependency { .. } => "Add dependency",
+            Self::AddSpawn => t("Add spawn"),
+            Self::Renumber => t("Renumber"),
+            Self::RenameRoom => t("Rename"),
+            Self::RemoveItem => t("Remove"),
+            Self::AddDependency { .. } => t("Add dependency"),
         }
     }
 }
@@ -91,7 +92,7 @@ fn check_room(
     };
     let entities = children(child(level, "entities"));
     if !entities.iter().any(|entity| entity["__name"] == "player") {
-        let message = format!("{name} has no spawn, entering it crashes the game");
+        let message = say("{} has no spawn, entering it crashes the game", &[&name]);
         report(Severity::Error, message, None, Some(Fix::AddSpawn));
     }
 
@@ -107,15 +108,15 @@ fn check_room(
             if !known.knows(layer, object) {
                 let (severity, message) = match object.split_once('/') {
                     Some((owner, _)) => {
-                        (Severity::Error, format!("{object} in {name} needs the mod {owner}"))
+                        (Severity::Error, say("{0} in {1} needs the mod {2}", &[&object, &name, &owner]))
                     }
-                    None => (Severity::Warning, format!("{object} in {name} has no plugin")),
+                    None => (Severity::Warning, say("{0} in {1} has no plugin", &[&object, &name])),
                 };
                 report(severity, message, Some(id), Some(Fix::RemoveItem));
             }
         }
         if duplicates > 0 {
-            let message = format!("{duplicates} {} in {name} share an identifier", layer.element());
+            let message = say("{0} {1} in {2} share an identifier", &[&duplicates, &layer.label(), &name]);
             report(Severity::Warning, message, None, Some(Fix::Renumber));
         }
     }
@@ -125,7 +126,7 @@ fn check_room(
         for (index, decal) in children(child(level, layer.element())).iter().enumerate() {
             let texture = decal["texture"].as_str().unwrap_or_default();
             if atlas.sprite(&decal_path(texture)).is_none() {
-                let message = format!("Decal {texture} in {name} has no image");
+                let message = say("Decal {0} in {1} has no image", &[&texture, &name]);
                 let id = ItemId { layer, index };
                 report(Severity::Warning, message, Some(id), Some(Fix::RemoveItem));
             }
@@ -139,7 +140,7 @@ fn check_names(document: &Document, problems: &mut Vec<Problem>) {
         let name = room_label(level);
         if !seen.insert(name) {
             problems.push(Problem {
-                message: format!("Two rooms are named {name}"),
+                message: say("Two rooms are named {}", &[&name]),
                 severity: Severity::Error,
                 room: Some(room),
                 item: None,
@@ -161,7 +162,7 @@ fn check_reach(document: &Document, problems: &mut Vec<Problem>) {
         });
         if !touched {
             problems.push(Problem {
-                message: format!("{} touches no other room", room_label(&document.levels[room])),
+                message: say("{} touches no other room", &[&room_label(&document.levels[room])]),
                 severity: Severity::Warning,
                 room: Some(room),
                 item: None,

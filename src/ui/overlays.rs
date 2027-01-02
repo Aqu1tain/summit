@@ -4,6 +4,7 @@ use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Pos2, Rect, Response, RichText, Shape, Stroke, TextStyle, Vec2,
 };
 
+use crate::language::{say, t};
 use crate::app::CelesteMapEditor;
 use crate::map::chapters;
 use crate::map::links;
@@ -147,7 +148,7 @@ pub fn start(editor: &CelesteMapEditor, painter: &Painter) {
     let Some(spawn) = chapters::starting_spawn(&room.level, editor.is_game_map()) else { return };
     let Some(spawn) = children(child(&room.level, Layer::Entities.element())).get(spawn) else { return };
     let above = editor.camera.to_screen(room.bounds.min + position(spawn) - Vec2::new(0.0, 20.0));
-    let galley = painter.layout_no_wrap("Start".to_string(), FontId::proportional(12.0), CANVAS);
+    let galley = painter.layout_no_wrap(t("Start").to_string(), FontId::proportional(12.0), CANVAS);
     let plate = galley.size() + Vec2::new(12.0, 6.0);
     let plate = Rect::from_min_size(above - Vec2::new(plate.x / 2.0, plate.y + 6.0), plate);
     let tip = [Vec2::new(-5.0, -7.0), Vec2::new(5.0, -7.0), Vec2::ZERO].map(|corner| above + corner);
@@ -323,13 +324,13 @@ pub fn test_summary(editor: &mut CelesteMapEditor, response: &Response) {
         .filter_map(|recording| recording.report().remove(&room.name))
         .collect();
     let text = if reports.is_empty() {
-        format!("No test went through {}", room.name)
+        say("No test went through {}", &[&room.name])
     } else {
         let deaths: usize = reports.iter().map(|report| report.deaths.len()).sum();
         let seconds: f32 = reports.iter().map(|report| report.seconds).sum();
         let average = seconds / reports.len() as f32;
         let (tests, deaths) = (counted(reports.len(), "test"), counted(deaths, "death"));
-        format!("Room {}: {tests}, {average:.0} s on average, {deaths}", room.name)
+        say("Room {0}: {1}, {2} s on average, {3}", &[&room.name, &tests, &average.round(), &deaths])
     };
     let ctx = &response.ctx;
     let font = TextStyle::Body.resolve(&ctx.style());
@@ -340,7 +341,7 @@ pub fn test_summary(editor: &mut CelesteMapEditor, response: &Response) {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(text).color(TEXT));
-                if ui.button("Hide").clicked() {
+                if ui.button(t("Hide")).clicked() {
                     editor.view.tests = false;
                 }
             });

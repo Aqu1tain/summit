@@ -31,6 +31,8 @@ use log::warn;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::language::{self, t};
+use crate::play::profile;
 use crate::app::camera::Camera;
 use crate::app::catalog::{Catalog, Shape};
 use crate::app::categories::Category;
@@ -206,6 +208,8 @@ pub struct CelesteMapEditor {
     pub scroll_moves: bool,
     /// Only the tools and settings that most maps need are on display.
     pub simple: bool,
+    /// The language chosen in Summit, the one of the game otherwise.
+    pub language: Option<String>,
     pub layout: Layout,
     pub docks: Docks,
     /// Leaves the whole window to the map and the tools.
@@ -282,6 +286,7 @@ impl Default for CelesteMapEditor {
             recent: Recent::default(),
             scroll_moves: false,
             simple: false,
+            language: None,
             layout: Layout::default(),
             docks: Docks::default(),
             panels_hidden: false,
@@ -306,7 +311,15 @@ impl CelesteMapEditor {
         };
         editor.use_assets(CelesteAssets::load_installed(&cc.egui_ctx));
         editor.use_folder(config_dir());
+        editor.speak(&cc.egui_ctx);
         editor
+    }
+
+    /// Uses the chosen language, or else the one that the game is in.
+    pub fn speak(&self, ctx: &egui::Context) {
+        let of_game = || profile::language(&profile::player_saves(self.assets.as_ref()?.content_dir.parent()?));
+        language::choose(&self.language.clone().or_else(of_game).unwrap_or_default());
+        theme::use_fonts(ctx, &[language::current().id]);
     }
 
     fn use_assets(&mut self, assets: Option<CelesteAssets>) {
@@ -548,8 +561,8 @@ impl CelesteMapEditor {
         let layout = self.layout.clone();
         let (scroll_moves, drops_change_room) = (self.scroll_moves, self.drops_change_room);
         let placed = self.placed.clone();
-        let simple = self.simple;
-        self.kept.update(&Preferences { view, scroll_moves, drops_change_room, layout, simple, placed });
+        let (simple, language) = (self.simple, self.language.clone());
+        self.kept.update(&Preferences { view, scroll_moves, drops_change_room, layout, simple, language, placed });
     }
 
     /// Notes the room being worked on, to come back to it.
@@ -561,13 +574,13 @@ impl CelesteMapEditor {
     }
 
     pub fn tell(&mut self, notice: &str) {
-        self.notice = Some((notice.to_string(), Instant::now()));
+        self.notice = Some((t(notice).to_string(), Instant::now()));
     }
 
     pub fn report(&mut self, failure: &str, result: std::io::Result<()>) -> bool {
         self.error = result.err().map(|e| {
             warn!("{failure}: {e}");
-            format!("{failure}: {e}")
+            format!("{}: {}", t(failure), t(&e.to_string()))
         });
         self.error.is_none()
     }

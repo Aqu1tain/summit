@@ -4,6 +4,8 @@ use eframe::egui::{
     self, Button, Color32, FontData, FontDefinitions, FontFamily, FontId, Frame, RichText, Rounding, Stroke, TextStyle, Vec2,
 };
 
+use crate::language::{self, t};
+
 pub const CANVAS: Color32 = Color32::from_rgb(20, 20, 22);
 pub const PANEL: Color32 = Color32::from_rgb(27, 27, 30);
 /// Header of a panel, which can be grabbed.
@@ -25,30 +27,80 @@ pub const ACCENT: Color32 = Color32::from_rgb(226, 88, 76);
 const CONTROL_ROUNDING: f32 = 6.0;
 const WINDOW_ROUNDING: f32 = 12.0;
 
-/// Where systems keep a font made for interfaces.
-const SYSTEM_FONTS: [&str; 2] =
-    ["/System/Library/Fonts/HelveticaNeue.ttc", "C:\\Windows\\Fonts\\segoeui.ttf"];
+/// Where systems keep a font made for interfaces, and letters that it has to draw.
+const SYSTEM_FONTS: (&str, &[&str]) = (
+    "aZ8жщ",
+    &[
+        "/System/Library/Fonts/HelveticaNeue.ttc",
+        "C:\\Windows\\Fonts\\segoeui.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ],
+);
+/// The same for the languages with letters of their own.
+const OTHER_FONTS: [(&str, &str, &[&str]); 3] = [
+    ("japanese", "あ開", &[
+        "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc",
+        "C:\\Windows\\Fonts\\YuGothM.ttc",
+        "C:\\Windows\\Fonts\\meiryo.ttc",
+        "C:\\Windows\\Fonts\\msgothic.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    ]),
+    ("korean", "한글", &[
+        "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+        "C:\\Windows\\Fonts\\malgun.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    ]),
+    ("schinese", "开图", &[
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "C:\\Windows\\Fonts\\msyh.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    ]),
+];
 
-/// Reads like the other apps of the computer, with the font of egui where there is none.
-fn use_system_font(ctx: &egui::Context) {
-    let read = SYSTEM_FONTS.iter().filter_map(|path| std::fs::read(path).ok());
-    let Some(font) = read.into_iter().find(|font| draws_letters(font)) else { return };
+/// The first font there that draws all of these letters. Some only have outlines in formats
+/// that are not read here.
+fn find_font(letters: &str, paths: &[&str]) -> Option<Vec<u8>> {
+    let draws = |data: &Vec<u8>| {
+        let Ok(font) = FontRef::try_from_slice(data) else { return false };
+        letters.chars().all(|letter| font.outline(font.glyph_id(letter)).is_some())
+    };
+    paths.iter().filter_map(|path| std::fs::read(path).ok()).find(draws)
+}
+
+/// Reads like the other apps of the computer, with what these languages need. Nothing happens
+/// when that is already so.
+pub fn use_fonts(ctx: &egui::Context, languages: &[&str]) {
+    let wanted = languages.join(" ");
+    let id = egui::Id::new("languages that can be drawn");
+    if ctx.data().get_temp::<String>(id).as_ref() == Some(&wanted) {
+        return;
+    }
+    ctx.data().insert_temp(id, wanted);
     let mut fonts = FontDefinitions::default();
-    fonts.font_data.insert("system".to_string(), FontData::from_owned(font));
-    if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
-        family.insert(0, "system".to_string());
+    let others = OTHER_FONTS.iter().filter(|(language, ..)| languages.contains(language));
+    let others = others.map(|(language, letters, paths)| (*language, *letters, *paths));
+    let (letters, paths) = SYSTEM_FONTS;
+    let all = std::iter::once(("system", letters, paths)).chain(others);
+    for (place, (name, letters, paths)) in all.enumerate() {
+        let Some(font) = find_font(letters, paths) else { continue };
+        fonts.font_data.insert(name.to_string(), FontData::from_owned(font));
+        for (family, first) in [(FontFamily::Proportional, 0), (FontFamily::Monospace, 1)] {
+            if name == "system" && family == FontFamily::Monospace {
+                continue;
+            }
+            let Some(family) = fonts.families.get_mut(&family) else { continue };
+            family.insert((first + place).min(family.len()), name.to_string());
+        }
     }
     ctx.set_fonts(fonts);
 }
 
-/// Some system fonts only have outlines in formats that are not read here.
-fn draws_letters(font: &[u8]) -> bool {
-    let Ok(font) = FontRef::try_from_slice(font) else { return false };
-    ['a', 'Z', '8'].into_iter().all(|letter| font.outline(font.glyph_id(letter)).is_some())
-}
-
 pub fn apply(ctx: &egui::Context) {
-    use_system_font(ctx);
+    use_fonts(ctx, &[]);
     let mut style = (*ctx.style()).clone();
 
     style.text_styles = [
@@ -103,10 +155,10 @@ pub fn window_frame(ctx: &egui::Context) -> Frame {
 }
 
 pub fn primary_button(text: &str) -> Button {
-    Button::new(RichText::new(text).color(CANVAS)).fill(TEXT)
+    Button::new(RichText::new(t(text)).color(CANVAS)).fill(TEXT)
 }
 
 /// `1 test`, `2 tests`.
 pub fn counted(count: usize, noun: &str) -> String {
-    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+    language::count(&format!("{{}} {noun}|{{}} {noun}s"), count)
 }

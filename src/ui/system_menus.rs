@@ -8,6 +8,7 @@ use muda::accelerator::{Accelerator, Code, Modifiers};
 use muda::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 
 use crate::app::{Action, CelesteMapEditor};
+use crate::language::t;
 use crate::ui::menus::{self, Entry, Item};
 
 const QUIT: &str = "quit";
@@ -83,13 +84,13 @@ fn build(menus: &[menus::Menu]) -> muda::Result<Menu> {
         "Summit",
         true,
         &[
-            &PredefinedMenuItem::about(None, None),
+            &PredefinedMenuItem::about(Some(t("About Summit")), None),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::hide(None),
-            &PredefinedMenuItem::hide_others(None),
-            &PredefinedMenuItem::show_all(None),
+            &PredefinedMenuItem::hide(Some(t("Hide Summit"))),
+            &PredefinedMenuItem::hide_others(Some(t("Hide others"))),
+            &PredefinedMenuItem::show_all(Some(t("Show all"))),
             &PredefinedMenuItem::separator(),
-            &MenuItem::with_id(QUIT, "Quit Summit", true, Some(quit)),
+            &MenuItem::with_id(QUIT, t("Quit Summit"), true, Some(quit)),
         ],
     )?)?;
     for menu in menus {

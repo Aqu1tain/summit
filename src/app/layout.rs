@@ -1,6 +1,8 @@
 //! Where the panels are: on a side of the window, floating over the map or closed.
 
 use eframe::egui::{pos2, vec2, Pos2, Rect, Vec2};
+
+use crate::language::t;
 use serde::{Deserialize, Serialize};
 
 const SMALLEST_SHARE: f32 = 0.05;
@@ -22,12 +24,12 @@ impl Panel {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::Rooms => "Rooms",
-            Self::Map => "Map",
-            Self::Properties => "Properties",
-            Self::Objects => "Objects",
-            Self::History => "History",
-            Self::Test => "Last test",
+            Self::Rooms => t("Rooms"),
+            Self::Map => t("Map"),
+            Self::Properties => t("Properties"),
+            Self::Objects => t("Objects"),
+            Self::History => t("History"),
+            Self::Test => t("Last test"),
         }
     }
 }

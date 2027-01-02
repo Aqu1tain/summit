@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use eframe::egui::{Color32, ColorImage};
 
+use crate::language::say;
 use crate::app::art::{write_file, write_png};
 use crate::app::CelesteMapEditor;
 use crate::data::art_files::with_element;
@@ -60,7 +61,7 @@ impl CelesteMapEditor {
         let id = format!("{}{name}", prefix(&project.name()));
         let taken = self.assets.as_ref().is_some_and(|assets| assets.portraits.contains_key(&id));
         if taken {
-            return Err(format!("{} already exists", character.name.trim()));
+            return Err(say("{} already exists", &[&character.name.trim()]));
         }
         let folder = format!("{}/{name}/", project.name());
         let (voice, _, words) = VOICES[character.voice.min(VOICES.len() - 1)];

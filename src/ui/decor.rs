@@ -1,6 +1,7 @@
 use eframe::egui::{self, vec2, Align, Button, Layout, Rect, RichText, Sense, TextEdit, Ui, Vec2};
 use serde_json::{json, Value};
 
+use crate::language::t;
 use crate::app::workspace::Dialog;
 use crate::app::CelesteMapEditor;
 use crate::map::styles::{self, Side};
@@ -20,7 +21,7 @@ enum Change {
 
 /// Layers behind and in front of the rooms, first drawn first.
 pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    if ui.button("Take from another map…").clicked() {
+    if ui.button(t("Take from another map…")).clicked() {
         editor.dialog = Some(Dialog::PickBackground);
     }
     ui.add_space(4.0);
@@ -30,7 +31,7 @@ pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     egui::ScrollArea::vertical().id_source("styles").max_height(height).show(ui, |ui| {
         for (side, title) in [(Side::Foreground, "In front"), (Side::Background, "Behind")] {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(title).color(TEXT));
+                ui.label(RichText::new(t(title)).color(TEXT));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     add_menu(editor, ui, side, &mut change);
                 });
@@ -47,7 +48,7 @@ fn layers(editor: &CelesteMapEditor, ui: &mut Ui, side: Side, change: &mut Optio
     let Some(map) = &editor.map else { return };
     let list = styles::list(map.document(), side);
     if list.is_empty() {
-        ui.label(RichText::new("No layer yet").color(TEXT_MUTED));
+        ui.label(RichText::new(t("No layer yet")).color(TEXT_MUTED));
     }
     ui.spacing_mut().item_spacing.y = 2.0;
     let room = editor.current_room().map(|room| room.name.clone()).unwrap_or_default();
@@ -100,10 +101,10 @@ fn layers(editor: &CelesteMapEditor, ui: &mut Ui, side: Side, change: &mut Optio
 }
 
 fn add_menu(editor: &CelesteMapEditor, ui: &mut Ui, side: Side, change: &mut Option<Change>) {
-    ui.menu_button("Add", |ui| {
+    ui.menu_button(t("Add"), |ui| {
         let filter_id = ui.id().with("filter");
         let mut filter = ui.data().get_temp::<String>(filter_id).unwrap_or_default();
-        ui.add(TextEdit::singleline(&mut filter).hint_text("Search"));
+        ui.add(TextEdit::singleline(&mut filter).hint_text(t("Search")));
         ui.data().insert_temp(filter_id, filter.clone());
         let wanted = filter.to_lowercase();
 
@@ -114,7 +115,7 @@ fn add_menu(editor: &CelesteMapEditor, ui: &mut Ui, side: Side, change: &mut Opt
             Side::Background => effect.background,
         };
         egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-            ui.label(RichText::new("Effects").color(TEXT_MUTED));
+            ui.label(RichText::new(t("Effects")).color(TEXT_MUTED));
             let shown = effects.iter().filter(fits).filter(|e| e.name.to_lowercase().contains(&wanted));
             for effect in shown {
                 if ui.button(&effect.name).clicked() {
@@ -124,7 +125,7 @@ fn add_menu(editor: &CelesteMapEditor, ui: &mut Ui, side: Side, change: &mut Opt
                     ui.close_menu();
                 }
             }
-            ui.label(RichText::new("Images").color(TEXT_MUTED));
+            ui.label(RichText::new(t("Images")).color(TEXT_MUTED));
             for texture in assets.atlas.backgrounds() {
                 if !texture.to_lowercase().contains(&wanted) {
                     continue;
@@ -173,7 +174,7 @@ fn settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(styles::label(&style)).color(TEXT));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            remove = ui.add(Button::new("Remove")).clicked();
+            remove = ui.add(Button::new(t("Remove"))).clicked();
         });
     });
     if remove {

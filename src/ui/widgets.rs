@@ -5,15 +5,19 @@ use eframe::egui::{
     Rounding, Sense, Stroke, TextEdit, TextStyle, Ui, Vec2,
 };
 
+use crate::language::t;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{window_frame, EDGE, HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 
 const CAP: f32 = 20.0;
 const CAP_GAP: f32 = 4.0;
+const SMALLEST_TEXT: f32 = 8.0;
 const ICON_BUTTON: Vec2 = vec2(28.0, 28.0);
 
 /// Shortcuts are written for macOS, other systems use Ctrl.
 pub fn keys(text: &str) -> String {
+    // Elsewhere, `Delete` is something to do rather than a key.
+    let text = if text == "Delete" { text } else { t(text) };
     if cfg!(target_os = "macos") { text.to_string() } else { text.replace("Cmd", "Ctrl") }
 }
 
@@ -49,12 +53,20 @@ pub fn show_keys(ui: &mut Ui, text: &str) {
 pub fn explain(response: Response, label: &str, shortcut: &str) -> Response {
     response.on_hover_ui(|ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(label).color(TEXT));
+            ui.label(RichText::new(t(label)).color(TEXT));
             if !shortcut.is_empty() {
                 show_keys(ui, shortcut);
             }
         });
     })
+}
+
+/// Smaller when a word is too long for the width, as in German or Russian. Asian words can be cut anywhere.
+pub fn font_for_words(ui: &Ui, text: &str, width: f32, size: f32) -> FontId {
+    let words = text.split([' ', '-']).filter(|word| word.chars().all(|letter| letter < '\u{2e80}'));
+    let font = FontId::proportional(size);
+    let widths = words.map(|word| ui.painter().layout_no_wrap(word.to_string(), font.clone(), TEXT).size().x);
+    FontId::proportional((size * width / widths.fold(width, f32::max)).max(SMALLEST_TEXT))
 }
 
 pub fn icon_button(ui: &mut Ui, icon: Icon, label: &str, shortcut: &str) -> Response {
@@ -80,7 +92,7 @@ pub fn section(ui: &mut Ui, title: &str, open: bool, contents: impl FnOnce(&mut 
     let color = if pointed { TEXT } else { TEXT_MUTED };
     let icon = if shown { icons::UNFOLDED } else { icons::FOLDED };
     icons::paint_scaled(ui.painter(), icon, rect.right_center() - vec2(10.0, 0.0), color, 1.0);
-    paint_text(ui, rect.left_center(), rect.width() - 24.0, title, TextStyle::Body, TEXT);
+    paint_text(ui, rect.left_center(), rect.width() - 24.0, t(title), TextStyle::Body, TEXT);
     if header.clicked() {
         shown = !shown;
         ui.data().insert_temp(id, shown);
@@ -97,7 +109,7 @@ pub fn field(text: &mut String) -> TextEdit<'_> {
 
 /// A box to type in, with what to look for. Escape empties it.
 pub fn search(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
-    let field = ui.add(field(text).hint_text(hint));
+    let field = ui.add(field(text).hint_text(t(hint)));
     if text.is_empty() {
         return field;
     }
@@ -177,7 +189,7 @@ fn window(
         .show(ctx, |ui| {
             ui.set_width(width);
             ui.horizontal(|ui| {
-                ui.label(RichText::new(title).heading().color(TEXT));
+                ui.label(RichText::new(t(title)).heading().color(TEXT));
                 beside_title(ui);
             });
             ui.add_space(8.0);

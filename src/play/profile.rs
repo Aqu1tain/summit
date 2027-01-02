@@ -17,6 +17,13 @@ pub fn player_saves(game_folder: &Path) -> PathBuf {
     dirs::data_dir().unwrap_or_default().join("Celeste/Saves")
 }
 
+/// The language that the player chose in the game.
+pub fn language(player_saves: &Path) -> Option<String> {
+    let settings = fs::read_to_string(player_saves.join("settings.celeste")).ok()?;
+    let (_, after) = settings.split_once("<Language>")?;
+    Some(after.split_once("</Language>")?.0.trim().to_lowercase())
+}
+
 /// Brings the settings of the player in the profile, with debug mode on.
 pub fn prepare(player_saves: &Path, profile: &Path) -> io::Result<()> {
     let saves = profile.join("Saves");

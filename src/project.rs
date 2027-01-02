@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
+use crate::language::say;
 use crate::data::mods::{parse_manifest, Module};
 use crate::map::document::Document;
 use crate::map::file::write_map;
@@ -30,7 +31,7 @@ impl Project {
         }
         let folder = mods_dir.join(&title);
         if folder.exists() {
-            return Err(io::Error::other(format!("{title} already exists in the Mods folder")));
+            return Err(io::Error::other(say("{} already exists in the Mods folder", &[&title])));
         }
         let maps = folder.join("Maps").join(&author).join(&title);
         fs::create_dir_all(&maps)?;

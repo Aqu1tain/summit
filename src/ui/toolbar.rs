@@ -4,6 +4,7 @@ use eframe::egui::{
     Sense, SidePanel, Stroke, Ui, Vec2,
 };
 
+use crate::language::t;
 use crate::app::guide::Guide;
 use crate::app::CelesteMapEditor;
 use crate::ui::lesson::DONE;
@@ -12,6 +13,7 @@ use crate::ui::theme::{
 };
 use crate::ui::icons::{self, Icon};
 use crate::ui::tools::Tool;
+use crate::ui::widgets::font_for_words;
 
 const WIDTH: f32 = 52.0;
 const BUTTON: f32 = 40.0;
@@ -68,8 +70,8 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
             ui.painter().rect_filled(rect, Rounding::same(8.0), HOVERED);
         }
         let (text, help) = match editor.simple {
-            true => ("More", "Every tool and setting"),
-            false => ("Less", "Only the tools and settings that most maps need"),
+            true => (t("More"), t("Every tool and setting")),
+            false => (t("Less"), t("Only the tools and settings that most maps need")),
         };
         let color = if pointed { TEXT } else { TEXT_MUTED };
         ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(NAME_SIZE), color);
@@ -97,7 +99,8 @@ fn tool_button(ui: &mut Ui, tool: Tool, active: bool, size: Vec2) -> Response {
     if size == NAMED_BUTTON {
         icons::paint(ui.painter(), icon(tool), rect.center() - vec2(0.0, 8.0), color);
         let below = rect.center_bottom() - vec2(0.0, 5.0);
-        ui.painter().text(below, Align2::CENTER_BOTTOM, tool.label(), FontId::proportional(NAME_SIZE), color);
+        let font = font_for_words(ui, tool.label(), rect.width() - 6.0, NAME_SIZE);
+        ui.painter().text(below, Align2::CENTER_BOTTOM, tool.label(), font, color);
     } else {
         icons::paint(ui.painter(), icon(tool), rect.center(), color);
     }

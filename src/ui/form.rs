@@ -3,6 +3,7 @@ use eframe::egui::{
 };
 use serde_json::{json, Value};
 
+use crate::language::{say, t};
 use crate::map::room::color_of;
 use crate::plugins::{Field, FieldOption};
 use crate::ui::theme::{TEXT_MUTED, TEXT_SECONDARY};
@@ -47,7 +48,7 @@ pub fn tried(ctx: &Context) -> Option<Tried> {
 }
 
 fn try_out(ui: &Ui, form: &str, field: &Field, value: Value, name: &str) {
-    let says = format!("{}: {name}", field.label);
+    let says = format!("{}: {}", t(&field.label), t(name));
     let tried = Tried { form: form.to_string(), key: field.key.clone(), value, says };
     ui.data().insert_temp(tried_id(), tried);
 }
@@ -110,7 +111,7 @@ fn pair_row(ui: &mut Ui, label: &str, fields: [&Field; 2], item: &Value) -> Chan
 pub fn row<R>(ui: &mut Ui, label: &str, help: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
     let line = ui.horizontal(|ui| {
         let font = TextStyle::Body.resolve(ui.style());
-        let text = ui.painter().layout(label.to_string(), font, TEXT_SECONDARY, LABEL_WIDTH);
+        let text = ui.painter().layout(t(label).to_string(), font, TEXT_SECONDARY, LABEL_WIDTH);
         let size = vec2(LABEL_WIDTH, text.size().y.max(ROW_HEIGHT));
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
         let corner = pos2(rect.left(), rect.center().y - text.size().y / 2.0);
@@ -118,7 +119,7 @@ pub fn row<R>(ui: &mut Ui, label: &str, help: &str, contents: impl FnOnce(&mut U
         contents(ui)
     });
     if !help.is_empty() {
-        line.response.on_hover_text(help);
+        line.response.on_hover_text(t(help));
     }
     line.inner
 }
@@ -194,9 +195,9 @@ fn choice(
     value: &Value,
 ) -> Option<Value> {
     let current = options.iter().find(|option| same(&option.value, value));
-    let shown = current.map_or_else(|| plain(value), |option| option.label.clone());
+    let shown = current.map_or_else(|| plain(value), |option| t(&option.label).to_string());
     let shown = match shown.is_empty() {
-        true => RichText::new("Not set").color(TEXT_MUTED),
+        true => RichText::new(t("Not set")).color(TEXT_MUTED),
         false => RichText::new(shown),
     };
     let filter_id = ui.id().with(id).with("filter");
@@ -206,13 +207,13 @@ fn choice(
     egui::ComboBox::from_id_source(id).width(width).selected_text(shown).show_ui(ui, |ui| {
         let mut filter = ui.data().get_temp::<String>(filter_id).unwrap_or_default();
         if options.len() > LONG_LIST || field.editable {
-            ui.add(TextEdit::singleline(&mut filter).hint_text("Search"));
+            ui.add(TextEdit::singleline(&mut filter).hint_text(t("Search")));
             ui.data().insert_temp(filter_id, filter.clone());
         }
         let wanted = filter.to_lowercase();
-        let shown = options.iter().filter(|o| o.label.to_lowercase().contains(&wanted));
+        let shown = options.iter().filter(|o| t(&o.label).to_lowercase().contains(&wanted));
         for option in shown {
-            let label = if option.label.is_empty() { "Not set" } else { &option.label };
+            let label = if option.label.is_empty() { t("Not set") } else { t(&option.label) };
             let line = ui.selectable_label(same(&option.value, value), label);
             if line.hovered() {
                 try_out(ui, id.0, field, option.value.clone(), label);
@@ -223,7 +224,7 @@ fn choice(
             }
         }
         if field.editable && !filter.is_empty() {
-            let custom = RichText::new(format!("Use “{filter}”")).color(TEXT_MUTED);
+            let custom = RichText::new(say("Use “{}”", &[&filter])).color(TEXT_MUTED);
             if ui.selectable_label(false, custom).clicked() {
                 change = Some(typed_like(value, &filter));
                 ui.data().remove::<String>(filter_id);

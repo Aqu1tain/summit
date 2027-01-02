@@ -5,6 +5,7 @@ use eframe::egui::{
     Stroke, TextStyle, Ui, Vec2,
 };
 
+use crate::language::t;
 use crate::app::recent;
 use crate::app::workspace::Dialog;
 use crate::app::{Action, CelesteMapEditor};
@@ -56,7 +57,7 @@ fn header(editor: &mut CelesteMapEditor, ui: &mut Ui) {
             if ui.add(primary_button("New project…")).clicked() {
                 editor.dialog = Some(Dialog::NewProject(Default::default()));
             }
-            if ui.button("Open map…").clicked() {
+            if ui.button(t("Open map…")).clicked() {
                 pick_map(editor);
             }
         });
@@ -71,8 +72,8 @@ fn first_steps(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     egui::Frame::none().fill(PANEL).rounding(8.0).inner_margin(20.0).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(RichText::new("New to making maps?").heading().color(TEXT));
-                ui.label("Draw a first room and play it in Celeste, one step at a time");
+                ui.label(RichText::new(t("New to making maps?")).heading().color(TEXT));
+                ui.label(t("Draw a first room and play it in Celeste, one step at a time"));
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.add(primary_button("Make a first room")).clicked() {
@@ -141,7 +142,7 @@ fn chapters(editor: &mut CelesteMapEditor, ui: &mut Ui, columns: usize) {
         return;
     }
     let mut chosen = None;
-    ui.label(RichText::new("Chapters").color(TEXT));
+    ui.label(RichText::new(t("Chapters")).color(TEXT));
     ui.spacing_mut().item_spacing = vec2(GAP, 0.0);
     ui.horizontal_top(|ui| {
         for column in assets.chapters.chunks(lines) {
@@ -159,7 +160,7 @@ fn chapters(editor: &mut CelesteMapEditor, ui: &mut Ui, columns: usize) {
 }
 
 fn missing_celeste(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    ui.label("Tiles and sprites need the Celeste folder");
+    ui.label(t("Tiles and sprites need the Celeste folder"));
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         if ui.add(primary_button("Choose folder…")).clicked() {
@@ -171,7 +172,7 @@ fn missing_celeste(editor: &mut CelesteMapEditor, ui: &mut Ui) {
 fn chapter_row(ui: &mut Ui, chapter: &Chapter) -> Option<Action> {
     let (line, _) = ui.allocate_exact_size(vec2(CARD.x, ROW_HEIGHT), Sense::hover());
     let sides = 3.0 * (SIDE_BUTTON.x + 4.0);
-    paint_text(ui, line.left_center(), CARD.x - sides, &chapter.name, TextStyle::Body, TEXT_SECONDARY);
+    paint_text(ui, line.left_center(), CARD.x - sides, t(&chapter.name), TextStyle::Body, TEXT_SECONDARY);
     ui.spacing_mut().button_padding.x = 4.0;
     let mut chosen = None;
     for (side, path) in &chapter.sides {

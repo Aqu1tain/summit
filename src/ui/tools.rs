@@ -1,6 +1,7 @@
 use eframe::egui::{self, vec2, Key, Modifiers, Pos2, Rect, Response, Vec2};
 use serde_json::{json, Value};
 
+use crate::language::{self, say, t};
 use crate::app::catalog::Shape;
 use crate::app::clipboard::{placed_at, Clipping};
 use crate::app::groups;
@@ -54,17 +55,17 @@ impl Tool {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Select => "Select",
-            Self::Area => "Area",
-            Self::Brush => "Brush",
-            Self::Rectangle => "Rectangle",
-            Self::Ellipse => "Ellipse",
-            Self::Line => "Line",
-            Self::Fill => "Fill",
-            Self::Place => "Place",
-            Self::Rooms => "Rooms",
-            Self::Plan => "Plans",
-            Self::Decor => "Backgrounds",
+            Self::Select => t("Select"),
+            Self::Area => t("Area"),
+            Self::Brush => t("Brush"),
+            Self::Rectangle => t("Rectangle"),
+            Self::Ellipse => t("Ellipse"),
+            Self::Line => t("Line"),
+            Self::Fill => t("Fill"),
+            Self::Place => t("Place"),
+            Self::Rooms => t("Rooms"),
+            Self::Plan => t("Plans"),
+            Self::Decor => t("Backgrounds"),
         }
     }
 
@@ -93,17 +94,17 @@ impl Tool {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Select => "Drag to move, Alt copies, Cmd moves by pixels, double click takes all alike",
-            Self::Area => "Drag to take tiles and objects, drag inside to move them, Alt copies, Delete empties it",
-            Self::Brush => "Hold to paint, right drag erases, I picks a tile, - and + change size",
-            Self::Rectangle => "Drag to fill, right drag erases, Shift draws the outline, Alt makes a square",
-            Self::Ellipse => "Drag to fill, right drag erases, Shift draws the outline, Alt makes a circle",
-            Self::Line => "Drag to draw, right drag erases",
-            Self::Fill => "Click to fill what is connected, Alt replaces the tile in the whole room, right click to empty it",
-            Self::Place => "Click to place, drag to size, Shift paints a trail",
-            Self::Rooms => "Drag a room or its edges, drag on empty space for a new one, Shift selects several",
-            Self::Plan => "Drag to plan, drag a plan to move it, Delete removes it, build it from the panel",
-            Self::Decor => "Move the mouse to see the decor as the game frames it",
+            Self::Select => t("Drag to move, Alt copies, Cmd moves by pixels, double click takes all alike"),
+            Self::Area => t("Drag to take tiles and objects, drag inside to move them, Alt copies, Delete empties it"),
+            Self::Brush => t("Hold to paint, right drag erases, I picks a tile, - and + change size"),
+            Self::Rectangle => t("Drag to fill, right drag erases, Shift draws the outline, Alt makes a square"),
+            Self::Ellipse => t("Drag to fill, right drag erases, Shift draws the outline, Alt makes a circle"),
+            Self::Line => t("Drag to draw, right drag erases"),
+            Self::Fill => t("Click to fill what is connected, Alt replaces the tile in the whole room, right click to empty it"),
+            Self::Place => t("Click to place, drag to size, Shift paints a trail"),
+            Self::Rooms => t("Drag a room or its edges, drag on empty space for a new one, Shift selects several"),
+            Self::Plan => t("Drag to plan, drag a plan to move it, Delete removes it, build it from the panel"),
+            Self::Decor => t("Move the mouse to see the decor as the game frames it"),
         }
     }
 }
@@ -378,7 +379,7 @@ fn start_place(editor: &mut CelesteMapEditor, response: &Response, p: Pos2) -> G
         let x = tidy_number(at.x + (i + 1) as f32 * TILE_PX * 2.0);
         children_mut(&mut item).push(json!({ "__name": "node", "x": x, "y": tidy_number(at.y) }));
     }
-    map.begin(&format!("Place {}", placing.name));
+    map.begin(&say("Place {}", &[&language::name(&placing.name)]));
     let assets = editor.assets.as_ref();
     let id = map.edit("Place", assets, |document| {
         document.level_mut(room).map(|level| items::add(level, placing.layer, item))

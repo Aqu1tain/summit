@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{pos2, Rect};
 
+use crate::language::t;
 use crate::app::workspace::{Dialog, NewProject};
 use crate::app::CelesteMapEditor;
 use crate::data::tile_xml::EMPTY_TILE;
@@ -36,25 +37,25 @@ impl Step {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::Ground => "Draw the ground",
-            Self::Spawn => "Choose where to start",
-            Self::Spikes => "Make it dangerous",
-            Self::Strawberry => "Give a reason to go further",
-            Self::Passage => "Use a ready made passage",
-            Self::Play => "Play it",
-            Self::End => "That is a room",
+            Self::Ground => t("Draw the ground"),
+            Self::Spawn => t("Choose where to start"),
+            Self::Spikes => t("Make it dangerous"),
+            Self::Strawberry => t("Give a reason to go further"),
+            Self::Passage => t("Use a ready made passage"),
+            Self::Play => t("Play it"),
+            Self::End => t("That is a room"),
         }
     }
 
     pub fn text(self) -> &'static str {
         match self {
-            Self::Ground => "Drag to draw a floor on the left, then another on the right. Leave a gap to jump over.",
-            Self::Spawn => "Right click just above the floor on the left, then choose Add a spawn here.",
-            Self::Spikes => "Choose Spikes in the list, then drag at the bottom of the gap.",
-            Self::Strawberry => "Choose Strawberry in the list, then click where it is a little hard to reach.",
-            Self::Passage => "Choose a passage in the list, click in the room, then press Build.",
-            Self::Play => "Press Play. Celeste opens on this very room, and comes back here when you leave.",
-            Self::End => "Keep going, or turn it into a mod of your own to add rooms and share it.",
+            Self::Ground => t("Drag to draw a floor on the left, then another on the right. Leave a gap to jump over."),
+            Self::Spawn => t("Right click just above the floor on the left, then choose Add a spawn here."),
+            Self::Spikes => t("Choose Spikes in the list, then drag at the bottom of the gap."),
+            Self::Strawberry => t("Choose Strawberry in the list, then click where it is a little hard to reach."),
+            Self::Passage => t("Choose a passage in the list, click in the room, then press Build."),
+            Self::Play => t("Press Play. Celeste opens on this very room, and comes back here when you leave."),
+            Self::End => t("Keep going, or turn it into a mod of your own to add rooms and share it."),
         }
     }
 
@@ -71,8 +72,8 @@ impl Step {
     /// What to look for among the objects to place.
     fn object(self) -> &'static str {
         match self {
-            Self::Spikes => "spikes",
-            Self::Strawberry => "strawberry",
+            Self::Spikes => t("Spikes"),
+            Self::Strawberry => t("Strawberry"),
             _ => "",
         }
     }

@@ -2,6 +2,8 @@
 
 use eframe::egui::{vec2, Rect, Vec2};
 
+use crate::language::t;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Arrangement {
     Left,
@@ -28,14 +30,14 @@ impl Arrangement {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Left => "Align left",
-            Self::Center => "Align centers",
-            Self::Right => "Align right",
-            Self::Top => "Align top",
-            Self::Middle => "Align middles",
-            Self::Bottom => "Align bottom",
-            Self::SpreadAcross => "Same gaps across",
-            Self::SpreadDown => "Same gaps down",
+            Self::Left => t("Align left"),
+            Self::Center => t("Align centers"),
+            Self::Right => t("Align right"),
+            Self::Top => t("Align top"),
+            Self::Middle => t("Align middles"),
+            Self::Bottom => t("Align bottom"),
+            Self::SpreadAcross => t("Same gaps across"),
+            Self::SpreadDown => t("Same gaps down"),
         }
     }
 }

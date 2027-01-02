@@ -6,6 +6,7 @@ use eframe::egui::{
 };
 use serde_json::{json, Value};
 
+use crate::language::{self, say, t};
 use crate::app::groups;
 use crate::app::CelesteMapEditor;
 use crate::map::arrange::Arrangement;
@@ -14,7 +15,7 @@ use crate::plugins::Field;
 use crate::app::workspace::Dialog;
 use crate::ui::{decor, effects_of_decals, picker, plans, tilesets, form, icons, texts};
 use crate::ui::paint::paint_preview;
-use crate::ui::theme::{HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
+use crate::ui::theme::{counted, HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::tools::{self, Tool};
 use crate::ui::widgets::{icon_button, paint_text, row, section};
 
@@ -46,7 +47,7 @@ pub fn objects_of_room(editor: &mut CelesteMapEditor, ui: &mut Ui) {
 }
 
 pub fn title(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).color(TEXT));
+    ui.label(RichText::new(t(text)).color(TEXT));
 }
 
 /// A list entry with room for a picture. Returns where to draw it.
@@ -110,21 +111,21 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let same_texture = selected.iter().all(|(_, item)| item["texture"] == first["texture"]);
     let count = selected.len();
     let (layer, mut item) = (first_id.layer, first.clone());
-    let name = editor.catalog.name_of(layer, &item);
+    let name = language::name(&editor.catalog.name_of(layer, &item));
 
     let grouped = selected.iter().any(|(_, item)| groups::of(item) != 0);
     let has_decals = selected.iter().any(|(id, _)| id.layer.kind().is_none());
     let prefab = editor.selected_prefab();
     let noun = if !alike {
-        Some("objects")
+        Some("object")
     } else if layer.kind().is_none() && !same_texture {
-        Some("decals")
+        Some("decal")
     } else {
         None
     };
-    title(ui, &noun.map_or(name, |noun| format!("{count} {noun}")));
+    title(ui, &noun.map_or(name, |noun| counted(count, noun)));
     if alike && count > 1 {
-        ui.label(format!("{count} selected, changes apply to all"));
+        ui.label(say("{} selected, changes apply to all", &[&count]));
     } else if alike && !editor.simple {
         let key = if layer.kind().is_some() { "__name" } else { "texture" };
         let id = first[key].as_str().unwrap_or_default();
@@ -158,14 +159,14 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         add(icons::DELETE, "Delete", "Delete", tools::delete_selection);
     });
     let update = "Changes the other copies of the prefab like this one";
-    if prefab.is_some() && ui.button("Update copies").on_hover_text(update).clicked() {
+    if prefab.is_some() && ui.button(t("Update copies")).on_hover_text(update).clicked() {
         run = Some(CelesteMapEditor::update_prefab);
     }
     if count > 1 {
         arrange_buttons(editor, ui);
     }
     if editor.selection_throws() {
-        ui.checkbox(&mut editor.view.flights, "Show where Madeline can go from it");
+        ui.checkbox(&mut editor.view.flights, t("Show where Madeline can go from it"));
     }
     ui.add_space(4.0);
 
@@ -228,12 +229,12 @@ fn area_panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let Some(area) = editor.area else {
         title(ui, "Area");
         ui.add_space(4.0);
-        ui.label("Drag over a part of the room to take its tiles and objects together");
+        ui.label(t("Drag over a part of the room to take its tiles and objects together"));
         ui.add_space(4.0);
-        ui.label("Hide a layer in the View menu to leave it out");
+        ui.label(t("Hide a layer in the View menu to leave it out"));
         return;
     };
-    title(ui, &format!("Area of {} × {}", area.cells.width, area.cells.height));
+    title(ui, &say("Area of {} × {}", &[&area.cells.width, &area.cells.height]));
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -248,7 +249,7 @@ fn area_panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         }
     });
     ui.add_space(8.0);
-    ui.label("Drag inside to move it, hold Alt to leave a copy behind");
+    ui.label(t("Drag inside to move it, hold Alt to leave a copy behind"));
 }
 
 /// Buttons that line up what is selected, drawn as what they do.
@@ -273,7 +274,7 @@ fn prefab_list(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         for name in names {
             let (rect, line) = row(ui, false, CONTENTS_ROW);
             paint_text(ui, rect.left_center() + vec2(8.0, 0.0), rect.width(), &name, TextStyle::Body, TEXT_SECONDARY);
-            if line.on_hover_text("Adds a copy in the middle of the view").clicked() {
+            if line.on_hover_text(t("Adds a copy in the middle of the view")).clicked() {
                 editor.place_prefab(&name);
             }
         }
@@ -309,7 +310,7 @@ fn room_contents(editor: &mut CelesteMapEditor, ui: &mut Ui) {
                     TEXT_MUTED,
                 );
                 let left = rect.left_center() + vec2(40.0, 0.0);
-                paint_text(ui, left, count.left() - left.x - 8.0, &kind.name, TextStyle::Body, TEXT_SECONDARY);
+                paint_text(ui, left, count.left() - left.x - 8.0, &language::name(&kind.name), TextStyle::Body, TEXT_SECONDARY);
                 if line.clicked() {
                     editor.selection.set(editor.current_room, kind.parts.clone());
                 }
@@ -338,11 +339,11 @@ fn group_list(editor: &mut CelesteMapEditor, ui: &mut Ui) {
                     editor.show_group(group, !shown);
                 }
                 group_name(editor, ui, group);
-                if ui.button(count.to_string()).on_hover_text("Selects the group").clicked() {
+                if ui.button(count.to_string()).on_hover_text(t("Selects the group")).clicked() {
                     editor.select_group(group);
                 }
-                let pin = ui.selectable_label(active, "Add here");
-                if pin.on_hover_text("New objects go in this group").clicked() {
+                let pin = ui.selectable_label(active, t("Add here"));
+                if pin.on_hover_text(t("New objects go in this group")).clicked() {
                     editor.groups.active = if active { None } else { Some(group) };
                 }
             });
@@ -368,17 +369,17 @@ fn group_name(editor: &mut CelesteMapEditor, ui: &mut Ui, group: i64) {
 
 fn room_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let Some(room) = editor.current_room() else {
-        ui.label("Drag on the canvas to draw a room");
+        ui.label(t("Drag on the canvas to draw a room"));
         return;
     };
     let count = editor.selected_rooms().len();
-    title(ui, &if count > 1 { format!("{count} rooms") } else { format!("Room {}", room.name) });
+    title(ui, &if count > 1 { counted(count, "room") } else { say("Room {}", &[&room.name]) });
     let level = room.level.clone();
     if editor.tool == Tool::Rooms {
         room_actions(editor, ui);
     }
     if count > 1 {
-        ui.label("Changes apply to every selected room");
+        ui.label(t("Changes apply to every selected room"));
     }
 
     let item = with_room_defaults(&level);
@@ -442,7 +443,7 @@ fn room_sections() -> Vec<(&'static str, bool, Vec<Field>)> {
         "LeftOnOffFast", "RightOnOffFast", "Alternating", "LeftGemsOnly", "RightCrazy", "Down",
         "Up", "Space",
     ]
-    .map(|wind| (wind, json!(wind)));
+    .map(|wind| (if wind == "Space" { "In space" } else { wind }, json!(wind)));
     let color = |i: i32| json!(i);
     let colors = [
         ("White", color(0)),
@@ -468,7 +469,7 @@ fn room_sections() -> Vec<(&'static str, bool, Vec<Field>)> {
         ("Rules", true, vec![
             form::field("windPattern", "Wind", "", "Blows through the whole room", &winds),
             toggle("dark", "Dark", "Only lights show what is around"),
-            toggle("space", "Space", "Low gravity, and the room wraps around"),
+            toggle("space", "In space", "Low gravity, and the room wraps around"),
             toggle("underwater", "Underwater", "The whole room is filled with water"),
             toggle("disableDownTransition", "Closed below", "Falling out is deadly"),
             form::field("cameraOffsetX", "Camera X", "number", "Shifts what the camera looks at", &[]),

@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, vec2, RichText, Ui};
 
+use crate::language::t;
 use crate::app::workspace::Dialog;
 use crate::app::CelesteMapEditor;
 use crate::ui::theme::{TEXT, TEXT_SECONDARY};
@@ -103,7 +104,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
 }
 
 fn title(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).color(TEXT));
+    ui.label(RichText::new(t(text)).color(TEXT));
     ui.add_space(4.0);
 }
 
@@ -111,7 +112,7 @@ fn line(ui: &mut Ui, keys: &str, what: &str) {
     ui.allocate_ui(vec2(COLUMN, LINE), |ui| {
         ui.set_min_size(vec2(COLUMN, LINE));
         ui.horizontal(|ui| {
-            ui.label(RichText::new(what).color(TEXT_SECONDARY));
+            ui.label(RichText::new(t(what)).color(TEXT_SECONDARY));
             ui.add_space((ui.available_width() - keys_width(ui, keys) - GAP).max(0.0));
             show_keys(ui, keys);
         });

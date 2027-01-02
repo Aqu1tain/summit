@@ -8,6 +8,7 @@ use std::time::{Instant, SystemTime};
 
 use eframe::egui::{Color32, ColorImage};
 
+use crate::language::say;
 use crate::app::catalog::Catalog;
 use crate::app::CelesteMapEditor;
 use crate::data::art_files::{self, Property, TilesetLine};
@@ -59,7 +60,7 @@ impl CelesteMapEditor {
         let assets = self.assets.as_ref().ok_or_else(|| io::Error::other("The Celeste folder is needed"))?;
         let xml = match used.is_empty() {
             true => fs::read(assets.content_dir.join("Graphics").join(name))?,
-            false => assets.mods.read(&used).ok_or_else(|| io::Error::other(format!("{used} was not found")))?,
+            false => assets.mods.read(&used).ok_or_else(|| io::Error::other(say("{} was not found", &[&used])))?,
         };
         let own = format!("Graphics/{}/{name}", project.name());
         let xml = String::from_utf8_lossy(&xml).into_owned();
@@ -104,7 +105,7 @@ impl CelesteMapEditor {
         let path = format!("{}/{name}", project.name());
         let picture = project.folder.join(IMAGES).join("tilesets").join(format!("{path}.png"));
         if picture.exists() {
-            return Err(format!("{name} already exists"));
+            return Err(say("{} already exists", &[&name]));
         }
         let xml = art_files::with_tileset(&xml, &TilesetLine { id, path, ..line });
         write_png(&picture, image)
@@ -179,7 +180,7 @@ impl CelesteMapEditor {
         for file in files {
             let read = fs::read(file).ok().and_then(|png| decode_png(&png));
             let Some(image) = read else {
-                self.error = Some(format!("{} is not an image", file.display()));
+                self.error = Some(say("{} is not an image", &[&file.display()]));
                 continue;
             };
             let name = file_name(&file.file_stem().unwrap_or_default().to_string_lossy());

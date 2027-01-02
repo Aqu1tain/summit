@@ -10,6 +10,7 @@ use crate::app::categories::Category;
 use crate::app::families::{self, Family};
 use crate::data::assets::CelesteAssets;
 use crate::data::celeste_atlas::Preview;
+use crate::language;
 use crate::map::document::children_mut;
 use crate::map::items::Layer;
 use crate::map::room::{decal_image, moving_decal, Painter};
@@ -301,19 +302,20 @@ impl Entry {
 
     fn score(&self, query: &str) -> Option<u32> {
         let name = simplify(&self.name);
-        if name == query {
+        let shown = simplify(&language::name(&self.name));
+        if name == query || shown == query {
             return Some(1000);
         }
-        if name.starts_with(query) {
+        if name.starts_with(query) || shown.starts_with(query) {
             return Some(800);
         }
         if let Some(alias) = self.aliases.iter().filter(|a| a.contains(query)).map(String::len).min() {
             return Some(700 - alias.min(100) as u32);
         }
         let words: Vec<&str> = query.split(' ').collect();
-        let haystack = format!("{} {}", self.words, self.aliases.join(" "));
+        let haystack = format!("{} {} {shown}", self.words, self.aliases.join(" "));
         if words.iter().all(|word| haystack.contains(word)) {
-            let in_name = words.iter().filter(|word| name.contains(**word)).count() as u32;
+            let in_name = words.iter().filter(|word| name.contains(**word) || shown.contains(**word)).count() as u32;
             return Some(400 + in_name * 50);
         }
         let close = |word: &&str| {
@@ -343,12 +345,16 @@ pub(super) fn simplify(text: &str) -> String {
         }
         previous_is_lower = c.is_lowercase();
         match c.to_lowercase().next().unwrap_or(c) {
-            'à' | 'â' | 'ä' => simple.push('a'),
-            'é' | 'è' | 'ê' | 'ë' => simple.push('e'),
-            'î' | 'ï' => simple.push('i'),
-            'ô' | 'ö' => simple.push('o'),
-            'ù' | 'û' | 'ü' => simple.push('u'),
+            'à' | 'á' | 'â' | 'ã' | 'ä' => simple.push('a'),
+            'è' | 'é' | 'ê' | 'ë' => simple.push('e'),
+            'ì' | 'í' | 'î' | 'ï' => simple.push('i'),
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => simple.push('o'),
+            'ù' | 'ú' | 'û' | 'ü' => simple.push('u'),
             'ç' => simple.push('c'),
+            'ñ' => simple.push('n'),
+            'œ' => simple.push_str("oe"),
+            'ß' => simple.push_str("ss"),
+            'ё' => simple.push('е'),
             c if c.is_alphanumeric() => simple.push(c),
             _ => simple.push(' '),
         }

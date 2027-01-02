@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
+use crate::language::say;
 use crate::app::CelesteMapEditor;
 use crate::map::document::{child, children, Document};
 use crate::map::items::{self, ItemId, Layer, Part};
@@ -95,7 +96,7 @@ impl CelesteMapEditor {
 
     pub fn group_name(&self, group: i64) -> String {
         let named = self.groups.names.get(&self.map_key()).and_then(|names| names.get(&group));
-        named.cloned().unwrap_or_else(|| format!("Group {group}"))
+        named.cloned().unwrap_or_else(|| say("Group {}", &[&group]))
     }
 
     pub fn name_group(&mut self, group: i64, name: &str) {

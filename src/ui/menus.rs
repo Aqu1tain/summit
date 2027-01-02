@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, vec2, Align2, Rounding, Sense, Stroke, TextStyle, Ui, Vec2};
 
+use crate::language::{self, t};
 use crate::app::layout::{Layout, Panel};
 use crate::app::recent;
 use crate::app::workspace::{Dialog, PlayFrom};
@@ -45,18 +46,18 @@ pub struct Menu {
 }
 
 pub fn all(editor: &CelesteMapEditor) -> Vec<Menu> {
-    let mut menus = vec![Menu { title: "File", entries: file(editor) }];
+    let mut menus = vec![Menu { title: t("File"), entries: file(editor) }];
     if editor.map.is_some() {
-        menus.push(Menu { title: "Edit", entries: edit(editor) });
+        menus.push(Menu { title: t("Edit"), entries: edit(editor) });
     }
-    menus.push(Menu { title: "View", entries: view(editor) });
+    menus.push(Menu { title: t("View"), entries: view(editor) });
     if editor.map.is_some() {
-        menus.push(Menu { title: "Play", entries: play(editor) });
+        menus.push(Menu { title: t("Play"), entries: play(editor) });
     }
     if editor.map.is_some() {
-        menus.push(Menu { title: "Window", entries: window(editor) });
+        menus.push(Menu { title: t("Window"), entries: window(editor) });
     }
-    menus.push(Menu { title: "Help", entries: help() });
+    menus.push(Menu { title: t("Help"), entries: help() });
     menus
 }
 
@@ -66,7 +67,8 @@ pub fn item(
     run: impl Fn(&mut CelesteMapEditor, &egui::Context) + 'static,
 ) -> Entry {
     let keys = String::new();
-    Entry::Item(Item { label: label.into(), keys, enabled, checked: None, run: Box::new(run) })
+    let label = t(&label.into()).to_string();
+    Entry::Item(Item { label, keys, enabled, checked: None, run: Box::new(run) })
 }
 
 /// Shows how to do the same from the keyboard.
@@ -83,7 +85,7 @@ fn check(
     run: impl Fn(&mut CelesteMapEditor, &egui::Context) + 'static,
 ) -> Entry {
     let (keys, run) = (String::new(), Box::new(run));
-    Entry::Item(Item { label: label.to_string(), keys, enabled: true, checked: Some(checked), run })
+    Entry::Item(Item { label: t(label).to_string(), keys, enabled: true, checked: Some(checked), run })
 }
 
 fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
@@ -139,7 +141,7 @@ fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
 fn edit(editor: &CelesteMapEditor) -> Vec<Entry> {
     let history = editor.map.as_ref().map(|map| &map.history);
     let named = |verb: &str, label: Option<&str>, run: fn(&mut CelesteMapEditor, &egui::Context)| match label {
-        Some(label) => item(format!("{verb} {}", label.to_lowercase()), true, run),
+        Some(label) => item(language::with_step(verb, label), true, run),
         None => item(verb, false, run),
     };
     let selected = !editor.selection.is_empty();
@@ -268,6 +270,7 @@ fn help() -> Vec<Entry> {
         with("Cmd K", item("Command palette", true, |editor, _| {
             editor.dialog = Some(Dialog::Palette(Default::default()));
         })),
+        item("Language…", true, |editor, _| editor.dialog = Some(Dialog::Language)),
         item("Key bindings…", true, |editor, _| editor.dialog = Some(Dialog::KeyBindings)),
     ]
 }

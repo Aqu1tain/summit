@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, vec2, Align2, Color32, FontId, Rect, Response, RichText, Sense, Stroke, TextStyle, Ui, Vec2};
 
+use crate::language::{self, say, t};
 use crate::app::categories::Category;
 use crate::app::families::{choices, tells_variants, with_option, Family};
 use crate::app::favorites::SLOTS;
@@ -15,7 +16,7 @@ use crate::plugins::Field;
 use crate::ui::library::{fields_of, title};
 use crate::ui::paint::paint_preview;
 use crate::ui::theme::{EDGE, HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
-use crate::ui::widgets::{icon_button, paint_text, row, search, section};
+use crate::ui::widgets::{font_for_words, icon_button, paint_text, row, search, section};
 use crate::ui::{form, icons};
 
 /// Time spent per frame on objects seen for the first time.
@@ -38,7 +39,7 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     ui.horizontal(|ui| {
         for (layer, label) in TABS {
             let current = editor.library_layer == layer || (decals && layer == Layer::FgDecals);
-            if ui.selectable_label(current, label).clicked() && !current {
+            if ui.selectable_label(current, t(label)).clicked() && !current {
                 editor.library_layer = layer;
                 editor.category = None;
             }
@@ -55,9 +56,9 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     }
     if decals {
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut editor.library_layer, Layer::FgDecals, "In front");
-            ui.selectable_value(&mut editor.library_layer, Layer::BgDecals, "Behind");
-            if ui.button("Import…").on_hover_text("Your images, several with a number for one that moves").clicked() {
+            ui.selectable_value(&mut editor.library_layer, Layer::FgDecals, t("In front"));
+            ui.selectable_value(&mut editor.library_layer, Layer::BgDecals, t("Behind"));
+            if ui.button(t("Import…")).on_hover_text(t("Your images, several with a number for one that moves")).clicked() {
                 let picked = rfd::FileDialog::new().add_filter("Image", &["png"]).pick_files();
                 if let Some(name) = picked.and_then(|files| editor.import_decals(&files)) {
                     editor.place_decal(&name);
@@ -133,7 +134,7 @@ impl Shelf {
             paint_text(ui, rect.left_center(), rect.width(), category.label(), TextStyle::Body, TEXT);
             let font = TextStyle::Small.resolve(ui.style());
             let color = if line.hovered() { TEXT } else { TEXT_MUTED };
-            let more = format!("All {}", all.len());
+            let more = say("All {}", &[&all.len()]);
             ui.painter().text(rect.right_center() - vec2(4.0, 0.0), Align2::RIGHT_CENTER, more, font, color);
             if line.clicked() {
                 self.page = Some(Some(category));
@@ -145,7 +146,7 @@ impl Shelf {
 
     fn category(&mut self, editor: &CelesteMapEditor, ui: &mut Ui, category: Category) {
         ui.horizontal(|ui| {
-            if ui.button("Back").clicked() {
+            if ui.button(t("Back")).clicked() {
                 self.page = Some(None);
             }
             title(ui, category.label());
@@ -173,7 +174,7 @@ impl Shelf {
         if any_trigger {
             triggers = editor.catalog.families.iter().filter(|family| family.layer == Layer::Triggers).collect();
             sort(&mut triggers);
-            objects.retain(|family| family.name.to_lowercase().contains(&query));
+            objects.retain(|family| language::name(&family.name).to_lowercase().contains(&query) || family.name.to_lowercase().contains(&query));
         }
         let best = found.first().map(|family| family.layer);
         let triggers_first = any_trigger || editor.library_layer == Layer::Triggers || best == Some(Layer::Triggers);
@@ -182,7 +183,7 @@ impl Shelf {
             groups.reverse();
         }
         if groups.iter().all(|(_, families)| families.is_empty()) {
-            ui.label("Nothing by that name");
+            ui.label(t("Nothing by that name"));
             return;
         }
         if take_first {
@@ -217,7 +218,8 @@ impl Shelf {
                     let picture = Rect::from_center_size(rect.center_top() + vec2(0.0, 24.0), Vec2::splat(PICTURE));
                     self.picture(editor, ui, index, picture, selected || card.hovered());
                     let color = if selected || card.hovered() { TEXT } else { TEXT_SECONDARY };
-                    let font = FontId::proportional(SMALL_TEXT);
+                    let shown = language::name(&family.name);
+                    let font = font_for_words(ui, &shown, rect.width() - 2.0, SMALL_TEXT);
                     let name = egui::text::LayoutJob {
                         halign: egui::Align::Center,
                         wrap: egui::epaint::text::TextWrapping {
@@ -225,7 +227,7 @@ impl Shelf {
                             max_rows: 2,
                             ..Default::default()
                         },
-                        ..egui::text::LayoutJob::simple(family.name.clone(), font, color, rect.width() - 2.0)
+                        ..egui::text::LayoutJob::simple(shown, font, color, rect.width() - 2.0)
                     };
                     let name = ui.fonts().layout_job(name);
                     ui.painter().galley(rect.center_top() + vec2(0.0, 45.0), name);
@@ -251,8 +253,8 @@ impl Shelf {
         let color = if selected || line.hovered() { TEXT } else { TEXT_SECONDARY };
         let help = if family.help.is_empty() { &family.mods } else { &family.help };
         let up = if help.is_empty() { 0.0 } else { 8.0 };
-        paint_text(ui, left - vec2(0.0, up), width, &family.name, TextStyle::Body, color);
-        paint_text(ui, left + vec2(0.0, 9.0), width, help, TextStyle::Small, TEXT_MUTED);
+        paint_text(ui, left - vec2(0.0, up), width, &language::name(&family.name), TextStyle::Body, color);
+        paint_text(ui, left + vec2(0.0, 9.0), width, t(help), TextStyle::Small, TEXT_MUTED);
         if about(line, family).clicked() {
             self.chosen = Some(index);
         }
@@ -289,7 +291,7 @@ impl Shelf {
     fn found_decals(&mut self, editor: &CelesteMapEditor, ui: &mut Ui) {
         let found = editor.catalog.search(editor.library_layer, &editor.search);
         if found.is_empty() {
-            ui.label("Nothing by that name");
+            ui.label(t("Nothing by that name"));
         }
         self.pictures(editor, ui, &found);
     }
@@ -352,7 +354,7 @@ fn folder(decal: &str) -> &str {
 
 fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(4.0);
-    ui.label(RichText::new(text).color(TEXT_MUTED));
+    ui.label(RichText::new(t(text)).color(TEXT_MUTED));
 }
 
 /// As many cards as fit, which share the width evenly.
@@ -377,12 +379,12 @@ fn about(response: Response, family: &Family) -> Response {
         return response;
     }
     response.on_hover_ui(|ui| {
-        ui.label(RichText::new(&family.name).color(TEXT));
+        ui.label(RichText::new(language::name(&family.name)).color(TEXT));
         if !family.help.is_empty() {
-            ui.label(&family.help);
+            ui.label(t(&family.help));
         }
         if !family.mods.is_empty() {
-            ui.label(RichText::new(format!("From {}", family.mods)).color(TEXT_MUTED));
+            ui.label(RichText::new(say("From {}", &[&family.mods])).color(TEXT_MUTED));
         }
     })
 }
@@ -413,7 +415,7 @@ fn favorites(editor: &mut CelesteMapEditor, ui: &mut Ui) {
             let corner = rect.left_top() + vec2(4.0, 2.0);
             let font = FontId::proportional(SMALL_TEXT);
             ui.painter().text(corner, Align2::LEFT_TOP, slot + 1, font, TEXT_SECONDARY);
-            let button = button.on_hover_text(format!("{name}, key {}. Right click to remove", slot + 1));
+            let button = button.on_hover_text(say("{}, key {}. Right click to remove", &[&language::name(&name), &(slot + 1)]));
             if button.secondary_clicked() {
                 removed = Some(slot);
             } else if button.clicked() {
@@ -483,7 +485,7 @@ fn variants(editor: &CelesteMapEditor, ui: &mut Ui) -> Option<usize> {
             ui.spacing_mut().button_padding.x = 8.0;
             for option in &choice.options {
                 let chosen = *option == choice.chosen;
-                if ui.selectable_label(chosen, *option).clicked() && !chosen {
+                if ui.selectable_label(chosen, t(option)).clicked() && !chosen {
                     other = Some(with_option(family, entries, current, choice.chosen, option));
                 }
             }
@@ -497,7 +499,9 @@ fn height_of_settings(editor: &CelesteMapEditor, ui: &Ui, fields: usize) -> f32 
     let options = editor.placing_family().zip(editor.placing_entry()).map(|(family, current)| {
         let choices = choices(family, &editor.catalog.entries, current);
         let lines = |choice: &crate::app::families::Choice| {
-            let letters: usize = choice.options.iter().map(|option| option.len() + 4).sum();
+            // Letters of Asian languages are twice as wide.
+            let width = |letter: char| if letter > '\u{2e80}' { 2 } else { 1 };
+            let letters: usize = choice.options.iter().map(|option| t(option).chars().map(width).sum::<usize>() + 4).sum();
             (letters as f32 * 6.5 / ui.available_width()).ceil()
         };
         choices.iter().map(|choice| lines(choice) * 30.0 + 4.0).sum::<f32>()

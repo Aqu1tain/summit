@@ -7,6 +7,7 @@ use eframe::egui::{
     TextStyle, TextureFilter, TextureHandle, Ui, Vec2,
 };
 
+use crate::language::t;
 use crate::app::transitions::Made;
 use crate::app::workspace::{Dialog, NewProject};
 use crate::app::CelesteMapEditor;
@@ -109,9 +110,9 @@ fn gallery(editor: &mut CelesteMapEditor, ui: &mut Ui) -> Option<Draft> {
     let help = "Plays when Madeline dies, and when entering or leaving the map";
     let possible = editor.can_make_transitions();
     ui.horizontal(|ui| {
-        ui.label(RichText::new(help).color(TEXT_MUTED));
+        ui.label(RichText::new(t(help)).color(TEXT_MUTED));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if possible.is_ok() && ui.button("New transition").clicked() {
+            if possible.is_ok() && ui.button(t("New transition")).clicked() {
                 draft = Some(Draft::new(String::new(), Design::default()));
             }
         });
@@ -134,21 +135,21 @@ fn gallery(editor: &mut CelesteMapEditor, ui: &mut Ui) -> Option<Draft> {
             }
         });
         if !made.is_empty() {
-            ui.label(RichText::new("From the game").color(TEXT));
+            ui.label(RichText::new(t("From the game")).color(TEXT));
         }
         let game = GAME.iter().map(|(value, label, _)| (value.to_string(), *label, Shown::Film(value)));
         let usual = (String::new(), "Not set", Shown::Nothing);
         let cards: Vec<_> = std::iter::once(usual).chain(game).collect();
         grid(ui, cards, |ui, (value, label, shown)| {
-            if card(editor, ui, &shown, label, current == value).clicked() {
+            if card(editor, ui, &shown, t(label), current == value).clicked() {
                 chosen = Some(value);
             }
         });
     });
     if let Err(reason) = possible {
         ui.add_space(8.0);
-        ui.label(RichText::new(reason).color(TEXT_MUTED));
-        if editor.project().is_none() && ui.button("Put in a mod…").clicked() {
+        ui.label(RichText::new(t(reason)).color(TEXT_MUTED));
+        if editor.project().is_none() && ui.button(t("Put in a mod…")).clicked() {
             let form = NewProject { with_map: true, ..Default::default() };
             editor.dialog = Some(Dialog::NewProject(form));
         }
@@ -258,7 +259,7 @@ fn maker(editor: &mut CelesteMapEditor, ui: &mut Ui, mut draft: Draft) -> Option
         ui.add_space(GAP);
         ui.vertical(|ui| {
             let design = &mut draft.design;
-            form::row(ui, "Name", "", |ui| ui.add(field(&mut draft.name).hint_text("Star fall")));
+            form::row(ui, "Name", "", |ui| ui.add(field(&mut draft.name).hint_text(t("Star fall"))));
             form::row(ui, "Shape", "", |ui| {
                 pick(ui, "motif", &mut design.motif, &Motif::ALL, |motif| format!("{motif:?}"))
             });
@@ -300,10 +301,10 @@ fn pick<T: PartialEq + Copy>(
     label: impl Fn(T) -> String,
 ) {
     let width = ui.available_width() - ui.spacing().button_padding.x * 2.0;
-    let list = egui::ComboBox::from_id_source(id).width(width).selected_text(label(*value));
+    let list = egui::ComboBox::from_id_source(id).width(width).selected_text(t(&label(*value)));
     list.show_ui(ui, |ui| {
         for &option in all {
-            ui.selectable_value(value, option, label(option));
+            ui.selectable_value(value, option, t(&label(option)));
         }
     });
 }
@@ -311,9 +312,9 @@ fn pick<T: PartialEq + Copy>(
 /// Name to show for what a map has.
 pub fn label(value: &str) -> String {
     if value.is_empty() {
-        return "Not set".to_string();
+        return t("Not set").to_string();
     }
-    let game = GAME.iter().find(|(name, _, _)| *name == value).map(|(_, label, _)| label.to_string());
+    let game = GAME.iter().find(|(name, _, _)| *name == value).map(|(_, label, _)| t(label).to_string());
     game.unwrap_or_else(|| value.rsplit(['/', ':']).next().unwrap_or(value).to_string())
 }
 

@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::app::catalog::{is_one_typo_away, simplify};
 use crate::app::CelesteMapEditor;
 use crate::data::assets::CelesteAssets;
+use crate::language::{self, t};
 use crate::map::areas::{alone, Cells, Piece};
 use crate::map::blueprints::{self, Blueprint};
 use crate::map::items::TileLayer;
@@ -38,7 +39,8 @@ pub struct Plans {
     pictures: RefCell<BTreeMap<usize, Rc<Room>>>,
     pages: RefCell<BTreeMap<usize, Page>>,
     /// What was last looked for, and what came of it.
-    found: RefCell<(String, Rc<Vec<usize>>)>,
+    /// The last search, and the language it was made in.
+    found: RefCell<(String, &'static str, Rc<Vec<usize>>)>,
 }
 
 impl Default for Plans {
@@ -116,10 +118,11 @@ impl CelesteMapEditor {
     /// Passages that match, those with that name first. Nicknames, names of objects and typos count.
     pub fn found_blueprints(&self, query: &str) -> Rc<Vec<usize>> {
         let mut last = self.plans.found.borrow_mut();
-        if last.0 != query {
-            *last = (query.to_string(), Rc::new(self.look_for(query)));
+        let language = language::current().id;
+        if (last.0.as_str(), last.1) != (query, language) {
+            *last = (query.to_string(), language, Rc::new(self.look_for(query)));
         }
-        last.1.clone()
+        last.2.clone()
     }
 
     fn look_for(&self, query: &str) -> Vec<usize> {
@@ -127,18 +130,20 @@ impl CelesteMapEditor {
         let together = query.replace(' ', "");
         let score = |plan: &Blueprint| {
             let (name, also) = (simplify(plan.name), simplify(plan.also));
+            let shown = simplify(t(plan.name));
             let called = |text: &str| text.contains(&query) || text.replace(' ', "").contains(&together);
-            if name.starts_with(&query) {
+            if name.starts_with(&query) || shown.starts_with(&query) {
                 return Some(0);
             }
-            if called(&name) {
+            if called(&name) || called(&shown) {
                 return Some(1);
             }
             if called(&also) {
                 return Some(2);
             }
             let objects: String = plan.ids().map(|id| self.catalog.words_for(id) + " ").collect();
-            let known = [name, also, simplify(plan.help), simplify(plan.category), objects].join(" ");
+            let said = [plan.help, plan.category].map(|text| simplify(&format!("{text} {}", t(text)))).join(" ");
+            let known = [name, shown, also, said, objects].join(" ");
             let known: Vec<&str> = known.split(' ').collect();
             let has = |word: &str| known.iter().any(|other| other.starts_with(word));
             let close = |word: &str| word.len() > 3 && known.iter().any(|other| is_one_typo_away(word, other));
@@ -155,7 +160,7 @@ impl CelesteMapEditor {
 
     pub fn hold_blueprint(&mut self, index: usize, flipped: bool) {
         let blueprint = &self.plans.library[index];
-        let plan = plans::of_piece(blueprint.name, &self.piece_of(blueprint, flipped), &blueprint.room);
+        let plan = plans::of_piece(t(blueprint.name), &self.piece_of(blueprint, flipped), &blueprint.room);
         let room = drawn(&plan, self.assets.as_ref());
         self.plans.held = Some(Held { plan, room, index, flipped });
         self.plans.chosen = None;

@@ -3,6 +3,7 @@ use std::time::Instant;
 use eframe::egui::{self, vec2, Rect, RichText, Sense, TextStyle};
 use serde_json::{json, Value};
 
+use crate::language::{self, say, t};
 use crate::app::workspace::{Dialog, NewProject};
 use crate::app::{Action, CelesteMapEditor};
 use crate::config::keybindings::{InputBinding, KeyBindings, KEYS, MOUSE_BUTTONS};
@@ -11,7 +12,7 @@ use crate::map::document::child_or_insert;
 use crate::plugins::Field;
 use crate::ui::panels::{LARGE_PICTURE, SHOT_BUDGET};
 use crate::ui::picture::Picture;
-use crate::ui::theme::{primary_button, TEXT, TEXT_MUTED};
+use crate::ui::theme::{self, primary_button, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::widgets::{dialog, field, keys, paint_text, question, row, section};
 use crate::ui::{canvas, faces, form, help, palette, tilesets, transitions};
 
@@ -55,19 +56,19 @@ pub fn unsaved_changes(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         return;
     }
     let name = editor.map.as_ref().map(|m| m.name()).unwrap_or_default();
-    let open = dialog(ctx, &format!("Save changes to {name}?"), 320.0, |ui| {
+    let open = dialog(ctx, &say("Save changes to {}?", &[&name]), 320.0, |ui| {
         if editor.is_game_map() {
-            ui.label("Game maps are saved as a copy");
+            ui.label(t("Game maps are saved as a copy"));
             ui.add_space(8.0);
         }
         ui.horizontal(|ui| {
             if ui.add(primary_button("Save")).clicked() && save_map(editor) {
                 editor.resume_pending();
             }
-            if ui.button("Discard").clicked() {
+            if ui.button(t("Discard")).clicked() {
                 editor.resume_pending();
             }
-            if ui.button("Cancel").clicked() {
+            if ui.button(t("Cancel")).clicked() {
                 editor.pending = None;
             }
         });
@@ -131,6 +132,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         }
         Dialog::Shortcuts => help::show(editor, ctx),
         Dialog::NewProject(form) => new_project(editor, ctx, form),
+        Dialog::Language => languages(editor, ctx),
         Dialog::Palette(state) => palette::show(editor, ctx, state),
         Dialog::Versions => versions(editor, ctx),
         Dialog::MapSettings => map_settings(editor, ctx),
@@ -138,14 +140,14 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
             let name = unsaved.map.file_stem().unwrap_or_default().to_string_lossy().into_owned();
             let mut keep = true;
             question(ctx, "Unsaved work found", 320.0, |ui| {
-                ui.label(format!("{name} was not saved last time"));
+                ui.label(say("{} was not saved last time", &[&name]));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui.add(primary_button("Recover")).clicked() {
                         editor.recover(&unsaved);
                         keep = false;
                     }
-                    if ui.button("Discard").clicked() {
+                    if ui.button(t("Discard")).clicked() {
                         editor.safety.forget_unsaved();
                         keep = false;
                     }
@@ -163,6 +165,37 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     }
 }
 
+fn languages(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
+    let mut chosen = None;
+    let open = dialog(ctx, "Language", 320.0, |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for language in &language::LANGUAGES {
+            let current = language.id == language::current().id;
+            let (rect, line) = row(ui, current, 32.0);
+            let left = rect.left_center() + egui::vec2(10.0, 0.0);
+            let color = if current { TEXT } else { TEXT_SECONDARY };
+            paint_text(ui, left, rect.width() * 0.5, language.own_name, TextStyle::Body, color);
+            let middle = left + egui::vec2(rect.width() * 0.5, 0.0);
+            paint_text(ui, middle, rect.width() * 0.45, language.name, TextStyle::Body, TEXT_MUTED);
+            if line.clicked() {
+                chosen = Some(language.id);
+            }
+        }
+        ui.add_space(8.0);
+        ui.label(RichText::new(t("Translated without a native reader yet. Corrections are welcome")).color(TEXT_MUTED));
+    });
+    if let Some(id) = chosen {
+        editor.language = Some(id.to_string());
+        editor.speak(ctx);
+        return;
+    }
+    // Each name is written in its own letters.
+    theme::use_fonts(ctx, &if open { language::LANGUAGES.each_ref().map(|language| language.id).to_vec() } else { vec![language::current().id] });
+    if open {
+        editor.dialog = Some(Dialog::Language);
+    }
+}
+
 fn new_project(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut form: NewProject) {
     let mut done = false;
     let open = dialog(ctx, "New project", 360.0, |ui| {
@@ -170,14 +203,14 @@ fn new_project(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut form: New
             [("Title", "Night Climb", &mut form.title), ("Author", "Your name", &mut form.author)]
         {
             form::row(ui, label, "", |ui| {
-                ui.add(field(text).hint_text(hint));
+                ui.add(field(text).hint_text(t(hint)));
             });
         }
         let what = match form.with_map {
             true => "Creates a mod with a copy of this map",
             false => "Creates a mod with a first room, ready to play",
         };
-        ui.label(RichText::new(what).color(TEXT_MUTED));
+        ui.label(RichText::new(t(what)).color(TEXT_MUTED));
         ui.add_space(8.0);
         let ready = !form.title.trim().is_empty() && !form.author.trim().is_empty();
         if ui.add_enabled(ready, primary_button("Create project")).clicked() {
@@ -199,7 +232,7 @@ fn versions(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let mut chosen = None;
     let open = dialog(ctx, "Earlier versions", 320.0, |ui| {
         if versions.is_empty() {
-            ui.label("None yet, one is kept every minute of work");
+            ui.label(t("None yet, one is kept every minute of work"));
         }
         egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -218,8 +251,8 @@ fn versions(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 let width = rect.right() - left.x;
                 let detail = match earlier.as_ref().map(|earlier| earlier.changed_rooms) {
                     Some(0) => "Same as now".to_string(),
-                    Some(1) => "1 room differs".to_string(),
-                    Some(count) => format!("{count} rooms differ"),
+                    Some(1) => language::count("{} room differs|{} rooms differ", 1).to_string(),
+                    Some(count) => language::count("{} room differs|{} rooms differ", count),
                     None => String::new(),
                 };
                 paint_text(ui, left - vec2(0.0, 9.0), width, &age(version.time, now()), TextStyle::Body, TEXT);
@@ -252,7 +285,7 @@ fn versions(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
 fn save_prefab(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut name: String) {
     let mut done = false;
     let open = dialog(ctx, "Save prefab", 280.0, |ui| {
-        ui.add(field(&mut name).hint_text("Name"));
+        ui.add(field(&mut name).hint_text(t("Name")));
         ui.add_space(8.0);
         let ready = !name.trim().is_empty();
         if ui.add_enabled(ready, primary_button("Save prefab")).clicked() {
@@ -278,7 +311,7 @@ fn pick_background(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 }
             });
         }
-        if ui.button("Other map…").clicked() {
+        if ui.button(t("Other map…")).clicked() {
             chosen = map_picker().pick_file();
         }
     });
@@ -295,7 +328,7 @@ fn map_settings(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let mut change = None;
     let meta = with_meta_defaults(&editor.map_settings());
     let open = dialog(ctx, "Map settings", 440.0, |ui| {
-        ui.label(RichText::new("Empty settings keep those of the game").color(TEXT_MUTED));
+        ui.label(RichText::new(t("Empty settings keep those of the game")).color(TEXT_MUTED));
         form::row(ui, "Transition", "When Madeline dies, and around the map", |ui| {
             if ui.button(transitions::label(&editor.transition())).clicked() {
                 editor.dialog = Some(Dialog::Transition(None));
@@ -414,8 +447,8 @@ fn key_bindings(editor: &mut CelesteMapEditor, ctx: &egui::Context) -> bool {
         binding_row(ui, &keys("Save, with Cmd"), &mut bindings.save, false);
         binding_row(ui, &keys("Open, with Cmd"), &mut bindings.open, false);
         ui.add_space(8.0);
-        ui.label(RichText::new("These win over the keys of the tools").color(TEXT_MUTED));
-        if ui.button("Reset to defaults").clicked() {
+        ui.label(RichText::new(t("These win over the keys of the tools")).color(TEXT_MUTED));
+        if ui.button(t("Reset to defaults")).clicked() {
             bindings = KeyBindings::default();
         }
     });
@@ -425,14 +458,14 @@ fn key_bindings(editor: &mut CelesteMapEditor, ctx: &egui::Context) -> bool {
 
 fn binding_row(ui: &mut egui::Ui, label: &str, binding: &mut InputBinding, mouse_allowed: bool) {
     form::row(ui, label, "", |ui| {
-        let list = egui::ComboBox::from_id_source(label).selected_text(binding.to_string()).width(144.0);
+        let list = egui::ComboBox::from_id_source(label).selected_text(t(&binding.to_string())).width(144.0);
         list.show_ui(ui, |ui| {
             let buttons = MOUSE_BUTTONS.iter().filter(|_| mouse_allowed);
             let options = buttons
                 .map(|button| InputBinding::MouseButton(*button))
                 .chain(KEYS.map(InputBinding::Key));
             for option in options {
-                ui.selectable_value(binding, option, option.to_string());
+                ui.selectable_value(binding, option, t(&option.to_string()));
             }
         });
     });

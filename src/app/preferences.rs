@@ -18,6 +18,8 @@ pub struct Preferences {
     pub layout: Layout,
     /// Only what most maps need is on display.
     pub simple: bool,
+    /// Chosen in Summit, the one of the game otherwise.
+    pub language: Option<String>,
     pub placed: Vec<(String, String)>,
 }
 

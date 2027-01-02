@@ -7,6 +7,7 @@ use eframe::egui::{
     Ui, Vec2,
 };
 
+use crate::language::t;
 use crate::app::characters::{read_faces, NewCharacter, VOICES};
 use crate::app::workspace::Dialog;
 use crate::app::CelesteMapEditor;
@@ -76,15 +77,15 @@ pub fn speaker(ui: &mut Ui, assets: Option<&mut CelesteAssets>, own: &str, line:
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
         let width = ui.available_width() - 36.0 - ui.spacing().button_padding.x * 2.0;
-        let shown = name.as_deref().map_or(NOBODY.to_string(), short);
+        let shown = name.as_deref().map_or(t(NOBODY).to_string(), short);
         let menu = egui::ComboBox::from_id_source("speaker").width(width).selected_text(shown);
         menu.show_ui(ui, |ui| {
             ui.set_min_width((CARD.x + 4.0) * COLUMNS as f32);
             ui.horizontal(|ui| {
-                if ui.selectable_label(name.is_none(), NOBODY).clicked() {
+                if ui.selectable_label(name.is_none(), t(NOBODY)).clicked() {
                     line.speaker = None;
                 }
-                chosen.adds_character = ui.button("Add a character…").clicked();
+                chosen.adds_character = ui.button(t("Add a character…")).clicked();
             });
             let mut characters: Vec<(&String, &Vec<Face>)> = portraits.iter().collect();
             characters.sort_by_key(|(name, _)| !name.starts_with(own));
@@ -124,7 +125,7 @@ pub fn speaker(ui: &mut Ui, assets: Option<&mut CelesteAssets>, own: &str, line:
             });
             let side = if speaker.right { "Right" } else { "Left" };
             let button = ui.add_sized([52.0, 28.0], egui::Button::new(side));
-            if button.on_hover_text("Side of the box the face is on").clicked() {
+            if button.on_hover_text(t("Side of the box the face is on")).clicked() {
                 speaker.right = !speaker.right;
             }
         });
@@ -177,7 +178,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut draft: Box<D
             return needs_mod(editor, ui, "Characters");
         }
         let character = &mut draft.character;
-        form::row(ui, "Name", "", |ui| ui.add(field(&mut character.name).hint_text("Lou")));
+        form::row(ui, "Name", "", |ui| ui.add(field(&mut character.name).hint_text(t("Lou"))));
         form::row(ui, "Voice", "The sound of their words, and the box they are in", |ui| {
             let shown = VOICES[character.voice].1;
             egui::ComboBox::from_id_source("voice").width(132.0).selected_text(shown).show_ui(ui, |ui| {
@@ -188,7 +189,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut draft: Box<D
         });
         ui.add_space(4.0);
         if character.faces.is_empty() {
-            ui.label(RichText::new("One image per face, square if possible. The first is the usual one").color(TEXT_MUTED));
+            ui.label(RichText::new(t("One image per face, square if possible. The first is the usual one")).color(TEXT_MUTED));
         }
         let mut removed = None;
         for (index, face) in character.faces.iter_mut().enumerate() {
@@ -212,7 +213,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut draft: Box<D
             character.faces.remove(index);
             drop(draft.pictures.remove(index));
         }
-        if ui.button("Add faces…").clicked() {
+        if ui.button(t("Add faces…")).clicked() {
             let picked = rfd::FileDialog::new().add_filter("Image", &["png"]).pick_files().unwrap_or_default();
             for face in read_faces(&picked) {
                 let picture = ui.ctx().load_texture("new face", face.image.clone(), TextureFilter::Linear);

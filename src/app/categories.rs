@@ -1,5 +1,6 @@
 //! What objects are for, to find them without knowing what the game calls them.
 
+use crate::language::t;
 use crate::map::items::Layer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,18 +81,18 @@ impl Category {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Start => "Start",
-            Self::Text => "Text",
-            Self::Hazards => "Hazards",
-            Self::Platforms => "Platforms",
-            Self::Movement => "Movement",
-            Self::Items => "Items",
-            Self::Doors => "Doors",
-            Self::Camera => "Camera",
-            Self::Sound => "Sound",
-            Self::Look => "Look",
-            Self::Logic => "Logic",
-            Self::Other => "Other",
+            Self::Start => t("Start"),
+            Self::Text => t("Text"),
+            Self::Hazards => t("Hazards"),
+            Self::Platforms => t("Platforms"),
+            Self::Movement => t("Movement"),
+            Self::Items => t("Items"),
+            Self::Doors => t("Doors"),
+            Self::Camera => t("Camera"),
+            Self::Sound => t("Sound"),
+            Self::Look => t("Look"),
+            Self::Logic => t("Logic"),
+            Self::Other => t("Other"),
         }
     }
 

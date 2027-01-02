@@ -1,5 +1,6 @@
 use eframe::egui::{self, vec2, Align2, Key, ScrollArea, TextStyle, Vec2};
 
+use crate::language::{name, say, t};
 use crate::app::workspace::{Dialog, Palette};
 use crate::app::CelesteMapEditor;
 use crate::map::items::Layer;
@@ -52,7 +53,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut palette: Pal
                 palette.index = palette.index.saturating_sub(1);
             }
             if entries.is_empty() {
-                ui.label("Nothing by that name");
+                ui.label(t("Nothing by that name"));
             }
             ScrollArea::vertical().max_height(ROW_HEIGHT * SHOWN as f32).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -117,7 +118,7 @@ fn entries(editor: &CelesteMapEditor, query: &str) -> Vec<Entry> {
     let rooms = map.rooms_by_name().into_iter().filter(|&i| matches(&map.rooms[i].name));
     found.extend(rooms.take(SHOWN).map(|i| Entry {
         label: map.rooms[i].name.clone(),
-        detail: "Room".to_string(),
+        detail: t("Room").to_string(),
         keys: String::new(),
         run: Box::new(move |editor, _| {
             editor.go_to_room(i);
@@ -129,8 +130,8 @@ fn entries(editor: &CelesteMapEditor, query: &str) -> Vec<Entry> {
         let (layer, index) = (family.layer, editor.variant_of(family));
         let kind = if layer == Layer::Triggers { "Trigger" } else { "Entity" };
         Entry {
-            label: family.name.clone(),
-            detail: format!("Place, {kind}"),
+            label: name(&family.name),
+            detail: say("Place, {}", &[&t(kind)]),
             keys: String::new(),
             run: Box::new(move |editor, _| {
                 editor.library_layer = layer;
@@ -155,7 +156,7 @@ fn commands(editor: &CelesteMapEditor) -> Vec<Entry> {
         })
     });
     let tools = Tool::ALL.into_iter().filter(|_| editor.map.is_some()).map(|tool| Entry {
-        label: format!("{} tool", tool.label()),
+        label: say("{} tool", &[&tool.label()]),
         detail: String::new(),
         keys: format!("{:?}", tool.key()),
         run: Box::new(move |editor, _| editor.tool = tool),

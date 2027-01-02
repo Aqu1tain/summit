@@ -7,6 +7,7 @@ use eframe::egui::{
     TextureHandle, Ui, Vec2,
 };
 
+use crate::language::{say, t};
 use crate::app::art::Recolor;
 use crate::app::workspace::{Dialog, NewProject};
 use crate::app::CelesteMapEditor;
@@ -108,7 +109,7 @@ impl Draft {
         let [width, height] = usual_rules(editor, self.layer).map_or([48, 120], |rules| rules.size());
         if image.size[0] < width || image.size[1] < height {
             let [w, h] = image.size;
-            self.problem = format!("The image is {w} × {h}, tilesets need {width} × {height} or more");
+            self.problem = say("The image is {} × {}, tilesets need {} × {} or more", &[&w, &h, &width, &height]);
             return;
         }
         if self.name.is_empty() {
@@ -134,11 +135,11 @@ fn usual_rules(editor: &CelesteMapEditor, layer: TileLayer) -> Option<&Tileset> 
 /// The tiles to draw with.
 pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut editor.tile_layer, TileLayer::Foreground, "Foreground");
-        ui.selectable_value(&mut editor.tile_layer, TileLayer::Background, "Background");
+        ui.selectable_value(&mut editor.tile_layer, TileLayer::Foreground, t("Foreground"));
+        ui.selectable_value(&mut editor.tile_layer, TileLayer::Background, t("Background"));
     });
     if matches!(editor.tool, Tool::Brush | Tool::Line) {
-        ui.add(Slider::new(&mut editor.brush_size, 1..=9).text("Brush size"));
+        ui.add(Slider::new(&mut editor.brush_size, 1..=9).text(t("Brush size")));
     }
     ui.add_space(4.0);
 
@@ -147,7 +148,7 @@ pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let wanted_id = ui.id().with("tileset search");
     let mut wanted = ui.data().get_temp::<String>(wanted_id).unwrap_or_default();
     let Some(tilesets) = tilesets_of(editor, editor.tile_layer) else {
-        ui.label("Tiles need the Celeste folder");
+        ui.label(t("Tiles need the Celeste folder"));
         return;
     };
     let is_own = |tileset: &&Tileset| own.iter().any(|line| line.id == tileset.id);
@@ -156,17 +157,17 @@ pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     if sorted.len() > MANY {
         search(ui, &mut wanted, "Search tiles");
         ui.data().insert_temp(wanted_id, wanted.clone());
-        sorted.retain(|tileset| tileset.name().to_lowercase().contains(&wanted.to_lowercase()));
+        sorted.retain(|tileset| shown_name(tileset).to_lowercase().contains(&wanted.to_lowercase()));
     }
 
     let (mut chosen, mut changed) = (None, None);
-    let makes_one = ui.button("New tileset…").clicked();
+    let makes_one = ui.button(t("New tileset…")).clicked();
     egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for tileset in sorted {
             let line = own.iter().find(|line| line.id == tileset.id);
             let detail = if line.is_some() { "In this mod" } else { "" };
-            let (row, thumbnail) = list_row(ui, tileset.id == current, &tileset.name(), detail);
+            let (row, thumbnail) = list_row(ui, tileset.id == current, &shown_name(tileset), detail);
             let sprite = editor.assets.as_ref().and_then(|assets| assets.atlas.sprite(&tileset.sprite_path));
             if let Some(sprite) = sprite {
                 let corner = Rect::from_min_size(Default::default(), Vec2::splat(TILE_PX * 4.0));
@@ -232,21 +233,25 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut draft: Box<D
     }
 }
 
+fn shown_name(tileset: &Tileset) -> String {
+    t(&tileset.name()).to_string()
+}
+
 /// Says why images cannot be kept, and the way out of it.
 pub fn needs_mod(editor: &mut CelesteMapEditor, ui: &mut Ui, what: &str) {
-    ui.label(RichText::new(format!("{what} are kept in a mod, and this map is in none")).color(TEXT_MUTED));
-    if ui.button("Put in a mod…").clicked() {
+    ui.label(RichText::new(say("{} are kept in a mod, and this map is in none", &[&t(what)])).color(TEXT_MUTED));
+    if ui.button(t("Put in a mod…")).clicked() {
         editor.dialog = Some(Dialog::NewProject(NewProject { with_map: true, ..Default::default() }));
     }
 }
 
 /// Returns whether it is in the mod.
 fn create(editor: &mut CelesteMapEditor, ui: &mut Ui, draft: &mut Draft) -> bool {
-    form::row(ui, "Name", "", |ui| ui.add(field(&mut draft.name).hint_text("Night ice")));
+    form::row(ui, "Name", "", |ui| ui.add(field(&mut draft.name).hint_text(t("Night ice"))));
     let mut layer = draft.layer;
     form::row(ui, "For", "", |ui| {
-        ui.selectable_value(&mut layer, TileLayer::Foreground, "Foreground");
-        ui.selectable_value(&mut layer, TileLayer::Background, "Background");
+        ui.selectable_value(&mut layer, TileLayer::Foreground, t("Foreground"));
+        ui.selectable_value(&mut layer, TileLayer::Background, t("Background"));
     });
     if layer != draft.layer {
         draft.layer = layer;
@@ -295,7 +300,7 @@ fn source(editor: &CelesteMapEditor, ui: &mut Ui, draft: &mut Draft) {
     let mut chosen = None;
     egui::ComboBox::from_id_source("source").width(132.0).selected_text(shown).show_ui(ui, |ui| {
         for tileset in sorted {
-            if ui.selectable_label(draft.source == Some(tileset.id), tileset.name()).clicked() {
+            if ui.selectable_label(draft.source == Some(tileset.id), shown_name(tileset)).clicked() {
                 chosen = Some(tileset.id);
             }
         }
@@ -304,7 +309,7 @@ fn source(editor: &CelesteMapEditor, ui: &mut Ui, draft: &mut Draft) {
         draft.problem.clear();
         draft.start_from(editor, tile);
     }
-    if ui.button("Image…").clicked() {
+    if ui.button(t("Image…")).clicked() {
         if let Some(file) = rfd::FileDialog::new().add_filter("Image", &["png"]).pick_file() {
             draft.open(editor, &file);
         }
@@ -324,7 +329,7 @@ fn behavior(ui: &mut Ui, draft: &mut Draft) {
             Some(sound) => SOUNDS
                 .iter()
                 .find(|(other, _)| *other == sound)
-                .map_or(format!("Sound {sound}"), |(_, name)| name.to_string()),
+                .map_or(say("Sound {}", &[&sound]), |(_, name)| t(name).to_string()),
         };
         egui::ComboBox::from_id_source("sound").width(132.0).selected_text(name(draft.sound)).show_ui(ui, |ui| {
             for sound in std::iter::once(None).chain(SOUNDS.iter().map(|(sound, _)| Some(*sound))) {
@@ -337,8 +342,8 @@ fn behavior(ui: &mut Ui, draft: &mut Draft) {
 /// Returns whether the tileset is gone.
 fn change(editor: &mut CelesteMapEditor, ui: &mut Ui, draft: &mut Draft, line: TilesetLine) -> bool {
     ui.label(&draft.name);
-    ui.label(RichText::new("Draw over the image in any program, the map follows").color(TEXT_MUTED));
-    if ui.button("Open image").clicked() {
+    ui.label(RichText::new(t("Draw over the image in any program, the map follows")).color(TEXT_MUTED));
+    if ui.button(t("Open image")).clicked() {
         editor.open_image("tilesets", &line.path);
     }
     ui.add_space(8.0);
@@ -354,7 +359,7 @@ fn change(editor: &mut CelesteMapEditor, ui: &mut Ui, draft: &mut Draft, line: T
     ui.horizontal(|ui| {
         gone = ui.add_enabled(cells == 0, egui::Button::new("Remove")).clicked();
         if cells > 0 {
-            ui.label(RichText::new(format!("Used by {}", counted(cells, "tile"))).color(TEXT_MUTED));
+            ui.label(RichText::new(say("Used by {}", &[&counted(cells, "tile")])).color(TEXT_MUTED));
         }
     });
     if gone {

@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, Pos2, Rect};
 
+use crate::language::t;
 use crate::app::workspace::{Dialog, PlayFrom};
 use crate::app::CelesteMapEditor;
 use crate::data::tile_xml::EMPTY_TILE;
@@ -232,8 +233,8 @@ fn of_room(editor: &CelesteMapEditor) -> Vec<Entry> {
         item("Add a spawn here", change, |editor, _| editor.add_spawn_here()),
         Entry::Line,
         item("Room settings", true, |editor, _| editor.tool = Tool::Rooms),
-        item(if several { "Duplicate rooms" } else { "Duplicate room" }, change, |editor, _| editor.duplicate_rooms()),
-        item(if several { "Delete rooms" } else { "Delete room" }, change, |editor, _| editor.delete_rooms()),
+        item(if several { t("Duplicate rooms") } else { t("Duplicate room") }, change, |editor, _| editor.duplicate_rooms()),
+        item(if several { t("Delete rooms") } else { t("Delete room") }, change, |editor, _| editor.delete_rooms()),
     ]
 }
 

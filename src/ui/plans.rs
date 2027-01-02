@@ -6,6 +6,7 @@ use eframe::egui::{
     self, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, TextStyle, Ui,
 };
 
+use crate::language::{self, t};
 use crate::app::camera::Camera;
 use crate::app::plans::{corner_of, Sketch};
 use crate::app::CelesteMapEditor;
@@ -133,13 +134,13 @@ pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     chosen(editor, ui);
     if editor.plans.held.is_none() {
         ui.horizontal(|ui| {
-            ui.label("Drag to draw");
-            ui.selectable_value(&mut editor.plans.sketch, Sketch::Ground, "Ground");
-            ui.selectable_value(&mut editor.plans.sketch, Sketch::Note, "Note");
+            ui.label(t("Drag to draw"));
+            ui.selectable_value(&mut editor.plans.sketch, Sketch::Ground, t("Ground"));
+            ui.selectable_value(&mut editor.plans.sketch, Sketch::Note, t("Note"));
         });
     }
     let planned = editor.plans_to_build().len();
-    if planned > 1 && ui.button(format!("Build all {planned} plans")).clicked() {
+    if planned > 1 && ui.button(language::count("Build {} plan|Build all {} plans", planned)).clicked() {
         editor.build_all_plans();
     }
     ui.add_space(4.0);
@@ -153,7 +154,7 @@ pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         if !query.is_empty() {
             let found = editor.found_blueprints(&query);
             if found.is_empty() {
-                ui.label("Nothing by that name");
+                ui.label(t("Nothing by that name"));
             }
             picked = cards(editor, ui, &library, &found, started);
             return;
@@ -182,7 +183,7 @@ fn chosen(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     if let Some(held) = &editor.plans.held {
         let plan = editor.plans.library[held.index].clone();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(plan.name).color(TEXT));
+            ui.label(RichText::new(t(plan.name)).color(TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 if icon_button(ui, icons::CLOSE, "Put back", "Esc").clicked() {
@@ -193,14 +194,14 @@ fn chosen(editor: &mut CelesteMapEditor, ui: &mut Ui) {
                 }
             });
         });
-        ui.label("Click in a room to place it, hold Shift to place several");
+        ui.label(t("Click in a room to place it, hold Shift to place several"));
         ui.add_space(4.0);
         return;
     }
     let Some(plan) = editor.chosen_plan() else { return };
     let mut name = plan["name"].as_str().unwrap_or_default().to_string();
     let note = plans::is_note(plan);
-    let typed = ui.add(field(&mut name).hint_text(if note { "What goes here" } else { "Name" }));
+    let typed = ui.add(field(&mut name).hint_text(t(if note { "What goes here" } else { "Name" })));
     if std::mem::take(&mut editor.plans.naming) {
         typed.request_focus();
     }
@@ -208,7 +209,7 @@ fn chosen(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         editor.name_plan(&name);
     }
     ui.horizontal(|ui| {
-        if !note && ui.add(primary_button("Build")).on_hover_text("Puts it in the room, in place of what is there").clicked() {
+        if !note && ui.add(primary_button("Build")).on_hover_text(t("Puts it in the room, in place of what is there")).clicked() {
             editor.build_plan();
         }
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -257,7 +258,7 @@ fn card(
     let scale = (TILE_PX * largest * pixel).floor().max(1.0) / (TILE_PX * pixel);
     let picture = vec2(columns, rows) * scale;
     let font = TextStyle::Small.resolve(ui.style());
-    let help = ui.painter().layout(plan.help.to_string(), font, TEXT_MUTED, inside);
+    let help = ui.painter().layout(t(plan.help).to_string(), font, TEXT_MUTED, inside);
     let size = vec2(width, picture.y + help.size().y + 24.0 + PADDING * 2.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     if !ui.is_rect_visible(rect) {
@@ -269,7 +270,7 @@ fn card(
     }
     let corner = rect.min + vec2(PADDING, PADDING);
     let middle = egui::pos2(corner.x, corner.y + 8.0);
-    paint_text(ui, middle, inside, plan.name, TextStyle::Body, if selected || pointed { TEXT } else { TEXT_SECONDARY });
+    paint_text(ui, middle, inside, t(plan.name), TextStyle::Body, if selected || pointed { TEXT } else { TEXT_SECONDARY });
     let below = corner + vec2(0.0, 20.0);
     let bottom = below.y + help.size().y + 4.0;
     ui.painter().galley(below, help);

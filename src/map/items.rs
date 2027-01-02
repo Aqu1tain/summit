@@ -3,6 +3,7 @@
 use eframe::egui::{vec2, Vec2};
 use serde_json::{json, Map, Value};
 
+use crate::language::t;
 use crate::data::tile_xml::EMPTY_TILE;
 use crate::map::document::{child, child_or_insert, children, children_mut, number};
 use crate::plugins::Kind;
@@ -37,10 +38,10 @@ impl Layer {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Entities => "Entities",
-            Self::Triggers => "Triggers",
-            Self::FgDecals => "Foreground decals",
-            Self::BgDecals => "Background decals",
+            Self::Entities => t("Entities"),
+            Self::Triggers => t("Triggers"),
+            Self::FgDecals => t("Foreground decals"),
+            Self::BgDecals => t("Background decals"),
         }
     }
 }
