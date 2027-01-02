@@ -145,17 +145,17 @@ pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     ui.add_space(4.0);
     search(ui, &mut editor.plans.search, "Search, like spring or wind");
     let library = editor.plans.library.clone();
-    let query = editor.plans.search.trim().to_lowercase();
+    let query = editor.plans.search.trim().to_string();
     let started = Instant::now();
     let mut picked = None;
     let list = egui::ScrollArea::vertical().id_source(("plans", &query)).auto_shrink([false; 2]);
     list.show(ui, |ui| {
         if !query.is_empty() {
-            let found: Vec<usize> = (0..library.len()).filter(|&index| matches(&library[index], &query)).collect();
+            let found = editor.found_blueprints(&query);
             if found.is_empty() {
                 ui.label("Nothing by that name");
             }
-            picked = cards(editor, ui, &library, found, started);
+            picked = cards(editor, ui, &library, &found, started);
             return;
         }
         let mut categories: Vec<&str> = library.iter().map(|plan| plan.category).collect();
@@ -163,7 +163,7 @@ pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         for (place, category) in categories.into_iter().enumerate() {
             section(ui, category, place == 0, |ui| {
                 let of_category = (0..library.len()).filter(|&index| library[index].category == category);
-                picked = picked.or(cards(editor, ui, &library, of_category.collect(), started));
+                picked = picked.or(cards(editor, ui, &library, &of_category.collect::<Vec<_>>(), started));
             });
         }
     });
@@ -176,12 +176,6 @@ pub fn panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     }
 }
 
-/// Every word has to be somewhere in what is known of the passage.
-fn matches(plan: &Blueprint, query: &str) -> bool {
-    let known = [plan.name, plan.help, plan.category].into_iter().chain(plan.ids());
-    let known = known.collect::<Vec<_>>().join(" ").to_lowercase();
-    query.split_whitespace().all(|word| known.contains(word))
-}
 
 /// What can be done with the plan in hand, or with the one chosen on the map.
 fn chosen(editor: &mut CelesteMapEditor, ui: &mut Ui) {
@@ -233,12 +227,12 @@ fn cards(
     editor: &CelesteMapEditor,
     ui: &mut Ui,
     library: &[Blueprint],
-    shown: Vec<usize>,
+    shown: &[usize],
     started: Instant,
 ) -> Option<usize> {
     let held = editor.plans.held.as_ref().map(|held| held.index);
     let mut picked = None;
-    for index in shown {
+    for &index in shown {
         if card(editor, ui, &library[index], index, held == Some(index), started).clicked() {
             picked = Some(index);
         }

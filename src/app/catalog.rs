@@ -116,6 +116,12 @@ impl Catalog {
         self.entries.iter().find(|entry| entry.layer == layer && entry.id == id)
     }
 
+    /// How players call an object of the game.
+    pub fn words_for(&self, id: &str) -> String {
+        let entry = self.usual(id);
+        entry.map(|entry| format!("{} {}", entry.words, entry.aliases.join(" "))).unwrap_or_default()
+    }
+
     /// An object of the game the way one expects it, whatever it is for.
     pub fn usual(&self, id: &str) -> Option<&Entry> {
         let of_game = |entry: &Entry| {
@@ -312,7 +318,7 @@ fn parse_vocabulary(text: &str) -> HashMap<String, Arc<Vec<String>>> {
 }
 
 /// Lowercase words without accents nor punctuation, `camelCase` split.
-fn simplify(text: &str) -> String {
+pub(super) fn simplify(text: &str) -> String {
     let mut simple = String::with_capacity(text.len());
     let mut previous_is_lower = false;
     for c in text.chars() {
@@ -334,7 +340,7 @@ fn simplify(text: &str) -> String {
     simple.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn is_one_typo_away(a: &str, b: &str) -> bool {
+pub(super) fn is_one_typo_away(a: &str, b: &str) -> bool {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
     if long.len() - short.len() > 1 {

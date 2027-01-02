@@ -8,6 +8,7 @@ use std::sync::Arc;
 use eframe::egui::{pos2, vec2, Pos2, Rect};
 use serde_json::Value;
 
+use crate::app::catalog::{is_one_typo_away, simplify};
 use crate::app::CelesteMapEditor;
 use crate::data::assets::CelesteAssets;
 use crate::map::areas::{alone, Cells, Piece};
@@ -36,6 +37,8 @@ pub struct Plans {
     pub naming: bool,
     pictures: RefCell<BTreeMap<usize, Rc<Room>>>,
     pages: RefCell<BTreeMap<usize, Page>>,
+    /// What was last looked for, and what came of it.
+    found: RefCell<(String, Rc<Vec<usize>>)>,
 }
 
 impl Default for Plans {
@@ -49,6 +52,7 @@ impl Default for Plans {
             naming: false,
             pictures: RefCell::default(),
             pages: RefCell::default(),
+            found: RefCell::default(),
         }
     }
 }
@@ -72,6 +76,7 @@ impl Plans {
     pub fn forget_pictures(&mut self) {
         self.pictures = RefCell::default();
         self.pages = RefCell::default();
+        self.found = RefCell::default();
     }
 
     pub fn known_picture(&self, index: usize) -> Option<Rc<Room>> {
@@ -106,6 +111,46 @@ impl CelesteMapEditor {
         let room = draw();
         self.plans.pictures.borrow_mut().insert(index, room.clone());
         room
+    }
+
+    /// Passages that match, those with that name first. Nicknames, names of objects and typos count.
+    pub fn found_blueprints(&self, query: &str) -> Rc<Vec<usize>> {
+        let mut last = self.plans.found.borrow_mut();
+        if last.0 != query {
+            *last = (query.to_string(), Rc::new(self.look_for(query)));
+        }
+        last.1.clone()
+    }
+
+    fn look_for(&self, query: &str) -> Vec<usize> {
+        let query = simplify(query);
+        let together = query.replace(' ', "");
+        let score = |plan: &Blueprint| {
+            let (name, also) = (simplify(plan.name), simplify(plan.also));
+            let called = |text: &str| text.contains(&query) || text.replace(' ', "").contains(&together);
+            if name.starts_with(&query) {
+                return Some(0);
+            }
+            if called(&name) {
+                return Some(1);
+            }
+            if called(&also) {
+                return Some(2);
+            }
+            let objects: String = plan.ids().map(|id| self.catalog.words_for(id) + " ").collect();
+            let known = [name, also, simplify(plan.help), simplify(plan.category), objects].join(" ");
+            let known: Vec<&str> = known.split(' ').collect();
+            let has = |word: &str| known.iter().any(|other| other.starts_with(word));
+            let close = |word: &str| word.len() > 3 && known.iter().any(|other| is_one_typo_away(word, other));
+            if query.split(' ').all(has) {
+                return Some(3);
+            }
+            query.split(' ').all(|word| has(word) || close(word)).then_some(4)
+        };
+        let all = self.plans.library.iter().enumerate();
+        let mut found: Vec<(u8, usize)> = all.filter_map(|(index, plan)| Some((score(plan)?, index))).collect();
+        found.sort_unstable();
+        found.into_iter().map(|(_, index)| index).collect()
     }
 
     pub fn hold_blueprint(&mut self, index: usize, flipped: bool) {
@@ -297,4 +342,36 @@ impl CelesteMapEditor {
 /// The corner of a cell of a room, on the map.
 pub fn corner_of(room: &Room, (x, y): (i32, i32)) -> Pos2 {
     room.bounds.min + pos2(x as f32, y as f32).to_vec2() * TILE_PX
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passages_are_found_by_what_players_call_them() {
+        let editor = CelesteMapEditor::default();
+        let first = |query: &str| {
+            let found = editor.found_blueprints(query);
+            found.first().map(|index| editor.plans.library[*index].name)
+        };
+        for (query, name) in [
+            ("ult", "Ultra"),
+            ("Ultra Dash", "Ultra"),
+            ("wave dash", "Wavedash"),
+            ("demo dash", "Demodash"),
+            ("bhop", "Bunny hop"),
+            ("cornerkick", "Corner kick"),
+            ("gultra", "Grounded ultra"),
+            ("moonboost", "Moon block boost"),
+            ("théo regrab", "Theo again"),
+            ("méduse", "Jellyfish again"),
+            ("saut de lapin", "Bunny hop"),
+        ] {
+            assert_eq!(first(query), Some(name), "{query}");
+        }
+        let typo = editor.found_blueprints("demodahs");
+        assert!(typo.iter().any(|index| editor.plans.library[*index].name == "Demodash"));
+        assert!(editor.found_blueprints("qwerty").is_empty());
+    }
 }
