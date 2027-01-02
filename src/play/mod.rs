@@ -41,6 +41,9 @@ const BACK: [(&str, &str); 6] = [
     ("Brazilian Portuguese", "Voltar ao Summit"),
 ];
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(90);
+const STEAM_TIMEOUT: Duration = Duration::from_secs(120);
+const STEAM_RETRY: Duration = Duration::from_secs(6);
+const ERROR_LOG: &str = "errorLog.txt";
 const SAMPLING: Duration = Duration::from_millis(100);
 const MISSES_BEFORE_END: usize = 30;
 /// A closed game refuses to answer, a busy one is only slow to.
@@ -58,6 +61,8 @@ pub struct Start {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
     Launching,
+    /// The game does not start without it.
+    OpeningSteam,
     Playing,
     Failed(String),
     Finished,
@@ -203,11 +208,28 @@ impl Follower {
             return Ok(());
         }
         let game = self.game.as_ref().map_err(|reason| io::Error::other(reason.clone()))?;
+        let mut opened = SystemTime::now();
         let mut process = open_game(game)?;
-        let deadline = Instant::now() + LAUNCH_TIMEOUT;
+        let mut steam_opened = false;
+        let mut deadline = Instant::now() + LAUNCH_TIMEOUT;
         while !self.remote.is_up() {
             if process.try_wait()?.is_some() {
-                return Err(io::Error::other("Celeste closed while starting, see its log.txt"));
+                if !needed_steam(game, opened) {
+                    return Err(io::Error::other("Celeste closed while starting, see its log.txt"));
+                }
+                if !steam_opened {
+                    open_steam()?;
+                    steam_opened = true;
+                    deadline = Instant::now() + STEAM_TIMEOUT;
+                    let _ = self.events.send(Event::Status(Status::OpeningSteam));
+                }
+                if Instant::now() > deadline || self.is_stopped() {
+                    return Err(io::Error::other("Steam is not ready, log in to it and play again"));
+                }
+                thread::sleep(STEAM_RETRY);
+                opened = SystemTime::now();
+                process = open_game(game)?;
+                continue;
             }
             if Instant::now() > deadline || self.is_stopped() {
                 return Err(io::Error::other(
@@ -288,6 +310,34 @@ pub fn find_game(content_dir: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| "Celeste was not found next to Everest".to_string())
 }
 
+/// Whether the game just closed because Steam is not there, or not ready yet.
+fn needed_steam(game: &Path, since: SystemTime) -> bool {
+    let folder = game.parent().unwrap_or(game);
+    let saves = profile::player_saves(folder);
+    let places = [saves.parent().unwrap_or(folder), folder];
+    places.iter().map(|place| place.join(ERROR_LOG)).any(|log| {
+        let is_new = fs::metadata(&log).and_then(|m| m.modified()).is_ok_and(|time| time >= since);
+        is_new && fs::read_to_string(&log).is_ok_and(|text| last_error(&text).contains("Steam not found"))
+    })
+}
+
+/// The game writes its errors from the latest to the oldest, below a title.
+fn last_error(log: &str) -> &str {
+    let below = log.split_once("====\n").map_or(log, |(_, errors)| errors).trim_start();
+    below.split("\n\n\n").next().unwrap_or_default()
+}
+
+fn open_steam() -> io::Result<()> {
+    let (program, arguments): (_, &[&str]) = if cfg!(target_os = "macos") {
+        ("open", &["-g", "-a", "Steam"])
+    } else if cfg!(windows) {
+        ("cmd", &["/C", "start", "steam://open/main"])
+    } else {
+        ("xdg-open", &["steam://open/main"])
+    };
+    Command::new(program).args(arguments).spawn().map(drop)
+}
+
 /// Without its identifier, Steam would start the game again and drop `--debug` on the way.
 fn open_game(game: &Path) -> io::Result<Child> {
     let folder = game.parent().unwrap_or(game);
@@ -352,6 +402,16 @@ mod tests {
         let map = mods.join("SummitPlaytest/Maps/SummitPlaytest/My-map.bin");
         assert_eq!(read_map(&map).unwrap()["__name"], "Map");
         fs::remove_dir_all(mods).unwrap();
+    }
+
+    #[test]
+    fn the_latest_error_is_told_from_older_ones() {
+        let log = "Celeste Error Log\n==========\n\n01/02/2027 06:05:04\nSteam not found!\n\n\nVer 1.4\nFMOD Failed\n";
+        assert!(last_error(log).contains("Steam not found"));
+        assert!(!last_error(log).contains("FMOD"));
+        let other = "Celeste Error Log\n==========\n\nVer 1.4\nFMOD Failed\n\n\nSteam not found!\n";
+        assert!(!last_error(other).contains("Steam"));
+        assert_eq!(last_error(""), "");
     }
 
     #[test]

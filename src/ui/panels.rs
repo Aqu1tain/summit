@@ -105,7 +105,11 @@ fn open_map_title(editor: &mut CelesteMapEditor, ui: &mut Ui) {
                 }
             }
             Some(status) => {
-                let label = if status == Status::Launching { "Starting Celeste…" } else { "Stop test" };
+                let label = match status {
+                    Status::Launching => "Starting Celeste…",
+                    Status::OpeningSteam => "Opening Steam…",
+                    _ => "Stop test",
+                };
                 if ui.button(label).clicked() {
                     editor.finish_test();
                 }
