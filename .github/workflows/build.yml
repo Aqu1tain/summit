@@ -1,0 +1,80 @@
+name: Build
+
+on:
+  push:
+    branches: [dev]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest }
+          - { name: Windows, os: windows-latest }
+          - { name: Linux, os: ubuntu-22.04 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev
+      - run: cargo test --locked
+      - if: runner.os == 'macOS'
+        env:
+          UNIVERSAL: 1
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          sh scripts/macos-app.sh
+          mkdir dist
+          ditto -c -k --keepParent target/release/Summit.app dist/Summit-macOS.zip
+      - if: runner.os != 'macOS'
+        run: |
+          cargo build --release --locked
+          mkdir -p dist Summit
+          cp README.md Summit
+          cp assets/loenn/LICENSE Summit/Loenn-LICENSE
+      - if: runner.os == 'Windows'
+        run: |
+          cp target/release/summit.exe Summit/Summit.exe
+          7z a dist/Summit-Windows.zip Summit
+      - if: runner.os == 'Linux'
+        run: |
+          cp target/release/summit Summit/summit
+          tar -czf dist/Summit-Linux.tar.gz Summit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Summit-${{ matrix.name }}
+          path: dist
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "Summit ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,8 +1,17 @@
 #!/bin/sh
 # Builds target/release/Summit.app, with its name and icon in the Dock.
+# With UNIVERSAL set, it runs on both Apple silicon and Intel.
 set -e
 cd "$(dirname "$0")/.."
-cargo build --release
+if [ -n "$UNIVERSAL" ]; then
+    for target in aarch64-apple-darwin x86_64-apple-darwin; do
+        cargo build --release --locked --target $target
+    done
+    mkdir -p target/release
+    lipo -create -output target/release/summit target/*-apple-darwin/release/summit
+else
+    cargo build --release
+fi
 
 app=target/release/Summit.app/Contents
 icons=target/Summit.iconset
@@ -32,5 +41,6 @@ cat > "$app/Info.plist" <<PLIST
 PLIST
 cp target/release/summit "$app/MacOS/summit.new"
 mv "$app/MacOS/summit.new" "$app/MacOS/summit"
+cp assets/loenn/LICENSE "$app/Resources/Loenn-LICENSE"
 codesign --force --sign - target/release/Summit.app
 echo "target/release/Summit.app"
