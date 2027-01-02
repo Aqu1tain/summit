@@ -5,6 +5,7 @@ on:
     branches: [dev]
     tags: ["v*"]
   pull_request:
+    branches: [dev]
 
 permissions:
   contents: read
@@ -75,6 +76,9 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "Summit ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md --verify-tag
+      - run: |
+          gh release view "$GITHUB_REF_NAME" ||
+            gh release create "$GITHUB_REF_NAME" --title "Summit ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md --verify-tag
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
         env:
           GH_TOKEN: ${{ github.token }}
