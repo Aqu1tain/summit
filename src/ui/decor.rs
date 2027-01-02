@@ -1,4 +1,4 @@
-use eframe::egui::{self, vec2, Align, Button, Layout, Rect, RichText, Sense, TextEdit, Ui, Vec2};
+use eframe::egui::{self, vec2, Align, Button, Layout, Rect, RichText, Sense, Ui, Vec2};
 use serde_json::{json, Value};
 
 use crate::language::t;
@@ -9,14 +9,19 @@ use crate::plugins::{Effect, Field};
 use crate::ui::form;
 use crate::ui::paint::paint_fitted;
 use crate::ui::theme::{HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
+use crate::ui::widgets::search;
 
 const ROW_HEIGHT: f32 = 32.0;
+const MENU_WIDTH: f32 = 300.0;
+const MARGIN: f32 = 8.0;
 
 enum Change {
     Select(Side, usize),
     Move(Side, usize, usize),
     Remove(Side, usize),
     Add(Side, Value),
+    /// Images to choose on the computer.
+    Import(Side),
 }
 
 /// Layers behind and in front of the rooms, first drawn first.
@@ -100,42 +105,67 @@ fn layers(editor: &CelesteMapEditor, ui: &mut Ui, side: Side, change: &mut Optio
     }
 }
 
+/// Opens below the button, and stays on screen when the panel is at its edge.
 fn add_menu(editor: &CelesteMapEditor, ui: &mut Ui, side: Side, change: &mut Option<Change>) {
-    ui.menu_button(t("Add"), |ui| {
-        let filter_id = ui.id().with("filter");
-        let mut filter = ui.data().get_temp::<String>(filter_id).unwrap_or_default();
-        ui.add(TextEdit::singleline(&mut filter).hint_text(t("Search")));
-        ui.data().insert_temp(filter_id, filter.clone());
-        let wanted = filter.to_lowercase();
-
-        let Some(assets) = &editor.assets else { return };
-        let effects = assets.plugins.as_ref().map(|p| p.effects()).unwrap_or_default();
-        let fits = |effect: &&Effect| match side {
-            Side::Foreground => effect.foreground,
-            Side::Background => effect.background,
-        };
-        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-            ui.label(RichText::new(t("Effects")).color(TEXT_MUTED));
-            let shown = effects.iter().filter(fits).filter(|e| e.name.to_lowercase().contains(&wanted));
-            for effect in shown {
-                if ui.button(&effect.name).clicked() {
-                    let mut style = effect.data.clone();
-                    style["__name"] = effect.id.clone().into();
-                    *change = Some(Change::Add(side, style));
-                    ui.close_menu();
-                }
-            }
-            ui.label(RichText::new(t("Images")).color(TEXT_MUTED));
-            for texture in assets.atlas.backgrounds() {
-                if !texture.to_lowercase().contains(&wanted) {
-                    continue;
-                }
-                if ui.button(texture.trim_start_matches("bgs/")).clicked() {
-                    *change = Some(Change::Add(side, styles::parallax(&texture)));
-                    ui.close_menu();
-                }
-            }
+    let button = ui.button(t("Add"));
+    let id = ui.make_persistent_id(("add background", side == Side::Foreground));
+    if button.clicked() {
+        ui.memory().toggle_popup(id);
+    }
+    if !ui.memory().is_popup_open(id) {
+        return;
+    }
+    let screen = ui.ctx().input().screen_rect();
+    let left = (button.rect.right() - MENU_WIDTH).max(screen.left() + MARGIN);
+    let corner = egui::pos2(left, button.rect.bottom() + 4.0);
+    let area = egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(corner);
+    let shown = area.show(ui.ctx(), |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            ui.set_width(MENU_WIDTH - MARGIN * 2.0);
+            let tallest = screen.bottom() - corner.y - 120.0;
+            additions(editor, ui, side, tallest.clamp(120.0, 400.0), change);
         });
+    });
+    let left_it = button.clicked_elsewhere() && shown.response.clicked_elsewhere();
+    let escaped = ui.input().key_pressed(egui::Key::Escape);
+    if change.is_some() || left_it || escaped {
+        ui.memory().close_popup();
+    }
+}
+
+/// Images of the computer, effects and images of the game and of mods, to look through.
+fn additions(editor: &CelesteMapEditor, ui: &mut Ui, side: Side, tallest: f32, change: &mut Option<Change>) {
+    if ui.button(t("Your images…")).clicked() {
+        *change = Some(Change::Import(side));
+    }
+    let filter_id = ui.id().with("filter");
+    let mut filter = ui.data().get_temp::<String>(filter_id).unwrap_or_default();
+    search(ui, &mut filter, "Search");
+    ui.data().insert_temp(filter_id, filter.clone());
+    let wanted = filter.to_lowercase();
+
+    let Some(assets) = &editor.assets else { return };
+    let effects = assets.plugins.as_ref().map(|p| p.effects()).unwrap_or_default();
+    let fits = |effect: &&Effect| match side {
+        Side::Foreground => effect.foreground,
+        Side::Background => effect.background,
+    };
+    let named = |text: &str| text.to_lowercase().contains(&wanted);
+    egui::ScrollArea::vertical().max_height(tallest).auto_shrink([false; 2]).show(ui, |ui| {
+        ui.label(RichText::new(t("Effects")).color(TEXT_MUTED));
+        for effect in effects.iter().filter(fits).filter(|effect| named(&effect.name) || named(t(&effect.name))) {
+            if ui.selectable_label(false, t(&effect.name)).clicked() {
+                let mut style = effect.data.clone();
+                style["__name"] = effect.id.clone().into();
+                *change = Some(Change::Add(side, style));
+            }
+        }
+        ui.label(RichText::new(t("Images")).color(TEXT_MUTED));
+        for texture in assets.atlas.backgrounds().into_iter().filter(|texture| named(texture)) {
+            if ui.selectable_label(false, texture.trim_start_matches("bgs/")).clicked() {
+                *change = Some(Change::Add(side, styles::parallax(&texture)));
+            }
+        }
     });
 }
 
@@ -153,6 +183,12 @@ fn apply(editor: &mut CelesteMapEditor, change: Option<Change>) {
         Some(Change::Add(side, style)) => {
             let added = editor.edit("Add background", |doc| styles::add(doc, side, style));
             editor.style = added.map(|index| (side, index));
+        }
+        Some(Change::Import(side)) => {
+            let files = rfd::FileDialog::new().add_filter("PNG", &["png"]).pick_files().unwrap_or_default();
+            for texture in editor.import_backgrounds(&files) {
+                apply(editor, Some(Change::Add(side, styles::parallax(&texture))));
+            }
         }
         None => {}
     }
@@ -175,6 +211,16 @@ fn settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         ui.label(RichText::new(styles::label(&style)).color(TEXT));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             remove = ui.add(Button::new(t("Remove"))).clicked();
+            let texture = style["texture"].as_str().unwrap_or_default().replace('\\', "/");
+            let own = editor.project().and_then(|project| {
+                Some(texture.strip_prefix("bgs/")?.to_string()).filter(|path| path.starts_with(&format!("{}/", project.name())))
+            });
+            if let Some(path) = own {
+                let help = t("Draw over it in any program, the map follows");
+                if ui.button(t("Open image")).on_hover_text(help).clicked() {
+                    editor.open_image("bgs", &path);
+                }
+            }
         });
     });
     if remove {

@@ -1,6 +1,6 @@
 //! Everything around the map being edited: tests, checks, backups, references and prefabs.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -45,6 +45,8 @@ pub enum Dialog {
     Language,
     Versions,
     MapSettings,
+    /// The chapters of the mod, read again when there is nothing to show yet.
+    Chapters(Option<Box<crate::ui::chapters::Draft>>),
     Recover(Unsaved),
     SavePrefab(String),
     PickBackground,
@@ -403,7 +405,17 @@ impl CelesteMapEditor {
     /// Dependencies the manifest lacks, with the versions installed here.
     pub fn missing_dependencies(&self) -> Vec<(String, String)> {
         let Some((project, map)) = self.project().zip(self.map.as_ref()) else { return Vec::new() };
-        let used = problems::used_mods(map.document(), &self.checks.known);
+        self.missing_for(&project, problems::used_mods(map.document(), &self.checks.known))
+    }
+
+    /// Those of every map, as they are saved.
+    fn missing_in_mod(&self, project: &Project) -> Vec<(String, String)> {
+        let documents = project.maps().into_iter().filter_map(|map| Some(Document::new(read_map(&map).ok()?)));
+        let used = documents.flat_map(|document| problems::used_mods(&document, &self.checks.known));
+        self.missing_for(project, used.collect())
+    }
+
+    fn missing_for(&self, project: &Project, used: BTreeSet<String>) -> Vec<(String, String)> {
         let version = |name: &str| {
             let module = self.assets.as_ref().and_then(|assets| assets.mods.module(name));
             module.map_or_else(|| "1.0.0".to_string(), |module| module.version.clone())
@@ -447,7 +459,7 @@ impl CelesteMapEditor {
             return;
         }
         let exported = self
-            .missing_dependencies()
+            .missing_in_mod(&project)
             .iter()
             .try_for_each(|(name, version)| project.add_dependency(name, version))
             .and_then(|()| project.export(target));

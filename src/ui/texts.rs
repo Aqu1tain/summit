@@ -3,20 +3,25 @@
 use eframe::egui::{vec2, Frame, RichText, TextEdit, Ui};
 
 use crate::language::t;
+use crate::app::chapters::CHECKPOINT;
 use crate::app::characters;
 use crate::app::texts::name_of_setting;
 use crate::app::workspace::{Dialog, NewProject};
 use crate::app::CelesteMapEditor;
 use crate::map::dialog::Line;
-use crate::ui::{faces, icons};
+use crate::ui::{chapters, faces, form, icons, tilesets};
 use crate::ui::theme::{HEADER, TEXT_MUTED};
-use crate::ui::widgets::{icon_button, section};
+use crate::ui::widgets::{field, icon_button, section};
 
 /// Objects that show their text as it is, without anyone speaking.
 const WRITTEN: [&str; 3] = ["everest/memorial", "everest/coreMessage", "everest/customCoreMessage"];
 
 /// Under the settings of an object that has something to say.
 pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui, item: &serde_json::Value) {
+    if item["__name"] == CHECKPOINT {
+        checkpoint(editor, ui);
+        return;
+    }
     let Some(setting) = name_of_setting(item) else { return };
     section(ui, "Text", true, |ui| {
         if editor.project().is_none() {
@@ -35,6 +40,11 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui, item: &serde_json::Value
             return;
         }
         editor.open_text(key);
+        chapters::language(editor, ui);
+        editor.open_text(key);
+        if editor.writing.untranslated {
+            ui.label(RichText::new(t("In English until you change it")).color(TEXT_MUTED));
+        }
         let name = item["__name"].as_str().unwrap_or_default();
         let kept = match WRITTEN.contains(&name) {
             true => written(editor, ui),
@@ -44,6 +54,23 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui, item: &serde_json::Value
             editor.keep_text();
         }
     });
+}
+
+/// The name players see on the card of the chapter, kept with the texts of the mod.
+fn checkpoint(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(chapter) = editor.own_chapter() else {
+        tilesets::needs_mod(editor, ui, "Names of checkpoints");
+        return;
+    };
+    let Some(key) = editor.current_room().map(|room| chapter.checkpoint_key(&room.name)) else { return };
+    let mut name = editor.name_in_mod(&key).unwrap_or_default();
+    let english = editor.english_name(&key).unwrap_or_else(|| t("Unnamed").to_string());
+    form::row(ui, "Name", "Shown when choosing where to start the chapter", |ui| {
+        if ui.add(field(&mut name).hint_text(english)).changed() {
+            editor.set_name_in_mod(&key, &name);
+        }
+    });
+    chapters::language(editor, ui);
 }
 
 /// A single box. Returns whether it is time to keep the text.

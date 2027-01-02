@@ -1,13 +1,12 @@
 //! What triggers and characters say, kept in the mod next to the map.
 
-use std::fs;
-use std::io;
 use std::path::PathBuf;
 
 use serde_json::Value;
 
 use crate::app::CelesteMapEditor;
 use crate::map::dialog::{self, Line};
+use crate::project::{read_texts, write_texts, ENGLISH};
 
 /// Settings that name a text, by what plugins call them.
 const NAMES: [&str; 4] = ["dialogId", "dialog_id", "dialogID", "dialog"];
@@ -19,6 +18,8 @@ pub struct Writing {
     pub key: String,
     pub lines: Vec<Line>,
     pub changed: bool,
+    /// What is shown comes from the English file, as the language being written lacks it.
+    pub untranslated: bool,
 }
 
 /// The setting of an object that names its text.
@@ -27,20 +28,20 @@ pub fn name_of_setting(item: &Value) -> Option<&'static str> {
 }
 
 impl CelesteMapEditor {
-    fn text_file(&self) -> Option<PathBuf> {
-        Some(self.project()?.folder.join("Dialog").join("English.txt"))
-    }
-
     /// Reads a text to change it. Returns whether there is a mod to keep it in.
     pub fn open_text(&mut self, key: &str) -> bool {
-        let Some(file) = self.text_file() else { return false };
+        let Some(project) = self.project() else { return false };
+        let file = project.texts_file(self.text_language());
         if self.writing.key == key && self.writing.file == file {
             return true;
         }
         self.keep_text();
-        let content = fs::read_to_string(&file).unwrap_or_default();
-        let lines = dialog::read(&content, key).unwrap_or_default();
-        self.writing = Writing { file, key: key.to_string(), lines, changed: false };
+        let lines_in = |language: &str| dialog::read(&project.texts(language).unwrap_or_default(), key);
+        let own = lines_in(self.text_language());
+        let untranslated = own.is_none() && self.text_language() != ENGLISH;
+        // A translation starts from the English text, with who says what.
+        let lines = own.or_else(|| lines_in(ENGLISH)).unwrap_or_default();
+        self.writing = Writing { file, key: key.to_string(), lines, changed: false, untranslated };
         true
     }
 
@@ -49,18 +50,9 @@ impl CelesteMapEditor {
         if !std::mem::take(&mut self.writing.changed) {
             return;
         }
+        self.writing.untranslated = false;
         let Writing { file, key, lines, .. } = &self.writing;
-        let write = || -> io::Result<()> {
-            let content = match fs::read_to_string(file) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-                content => content.unwrap_or_default(),
-            };
-            fs::create_dir_all(file.parent().unwrap_or(file))?;
-            let draft = file.with_extension("txt.tmp");
-            fs::write(&draft, dialog::write(&content, key, lines))?;
-            fs::rename(draft, file)
-        };
-        let written = write();
+        let written = read_texts(file).and_then(|content| write_texts(file, &dialog::write(&content, key, lines)));
         if written.is_err() {
             self.report("Text not kept", written);
         }
@@ -68,9 +60,11 @@ impl CelesteMapEditor {
 
     /// A name for the text of the selected object, out of the room it is in.
     pub fn name_text(&mut self, setting: &str) {
-        let Some(file) = self.text_file() else { return };
+        let Some(project) = self.project() else { return };
+        // The game falls back on English, which cannot lack a text.
+        let file = project.texts_file(ENGLISH);
         let Some((map, room)) = self.map.as_ref().zip(self.current_room()) else { return };
-        let content = fs::read_to_string(file).unwrap_or_default();
+        let content = read_texts(&file).unwrap_or_default();
         let key = dialog::new_key(&content, &map.name(), &room.name);
         self.set_attribute(setting, key.clone().into());
         self.open_text(&key);

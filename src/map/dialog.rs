@@ -104,6 +104,29 @@ pub fn write(file: &str, key: &str, lines: &[Line]) -> String {
     kept.join("\n") + "\n"
 }
 
+/// A text of one line, such as the name of a chapter.
+pub fn read_name(file: &str, key: &str) -> Option<String> {
+    read(file, key)?.into_iter().next().map(|line| line.text)
+}
+
+/// The file with a name changed, added or taken out when it is empty.
+pub fn write_name(file: &str, key: &str, name: &str) -> String {
+    let all: Vec<&str> = file.lines().collect();
+    let (start, end) = span(&all, key).unwrap_or((all.len(), all.len()));
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let entry = (!name.is_empty()).then(|| format!("{key}= {name}"));
+    // Empty lines below it belong to what comes next.
+    let blank = all[start..end].iter().rev().take_while(|line| line.trim().is_empty()).count();
+    let kept = all[..start].iter().map(|line| line.to_string()).chain(entry);
+    let kept: Vec<String> = kept.chain(all[end - blank..].iter().map(|line| line.to_string())).collect();
+    kept.join("\n") + "\n"
+}
+
+/// What the game looks a name up by.
+pub fn key(path: &str) -> String {
+    path.replace(['/', '-', '+', ' '], "_")
+}
+
 /// Lines from the name of a text to the next one.
 fn span(lines: &[&str], key: &str) -> Option<(usize, usize)> {
     let start = lines.iter().position(|line| key_of(line).is_some_and(|k| k.eq_ignore_ascii_case(key)))?;
@@ -179,6 +202,16 @@ mod tests {
         let file = write("", "A", &lines);
         assert_eq!(file, "A=\n    [THEO right normal]\n    Yo\n    {portrait none}\n    The wind blows.\n");
         assert_eq!(read(&file, "A").unwrap(), lines);
+    }
+
+    #[test]
+    fn names_take_one_line() {
+        let changed = write_name(FILE, "mod_title", "  The  night ");
+        assert!(changed.starts_with("\u{feff}# Names\nmod_title= The night\n\nTALK=\n"));
+        assert_eq!(read_name(&changed, "MOD_TITLE").as_deref(), Some("The night"));
+        assert_eq!(write_name(&write_name(FILE, "new", "a"), "new", ""), FILE);
+        assert_eq!(write_name("", "a", "b"), "a= b\n");
+        assert_eq!(read_name(FILE, "nothing"), None);
     }
 
     #[test]

@@ -172,25 +172,30 @@ impl CelesteMapEditor {
     /// Copies images in the mod, those that only differ by a number being one that moves.
     /// Returns what maps call the first one.
     pub fn import_decals(&mut self, files: &[PathBuf]) -> Option<String> {
+        let names = self.import_images("decals", files);
+        self.know_decals(names)
+    }
+
+    /// Copies images in a folder of the mod. Returns their paths in the folder of their kind.
+    pub(super) fn import_images(&mut self, kind: &str, files: &[PathBuf]) -> Vec<String> {
         let Some(project) = self.project() else {
-            self.error = Some("Decals are kept in a mod, and this map is in none".to_string());
-            return None;
+            self.error = Some("Images are kept in a mod, and this map is in none".to_string());
+            return Vec::new();
         };
         let mut names = Vec::new();
         for file in files {
-            let read = fs::read(file).ok().and_then(|png| decode_png(&png));
-            let Some(image) = read else {
+            let Some(image) = read_image(file) else {
                 self.error = Some(say("{} is not an image", &[&file.display()]));
                 continue;
             };
             let name = file_name(&file.file_stem().unwrap_or_default().to_string_lossy());
             let path = format!("{}/{name}", project.name());
-            let target = project.folder.join(IMAGES).join("decals").join(format!("{path}.png"));
-            if !name.is_empty() && self.report("Decal not copied", write_png(&target, &image)) {
+            let target = project.folder.join(IMAGES).join(kind).join(format!("{path}.png"));
+            if !name.is_empty() && self.report("Image not kept", write_png(&target, &image)) {
                 names.push(path);
             }
         }
-        self.know_decals(names)
+        names
     }
 
     /// Copies a decal of the game or of another mod, all its images with it, to change what it does.
@@ -254,7 +259,7 @@ impl CelesteMapEditor {
         self.watch.looked = Some(Instant::now());
         let root = project.folder.join(IMAGES);
         let mut changed = false;
-        for folder in ["tilesets", "decals"] {
+        for folder in ["tilesets", "decals", "bgs"] {
             let images = fs::read_dir(root.join(folder).join(project.name())).into_iter().flatten().flatten();
             for image in images {
                 let Ok(time) = image.metadata().and_then(|data| data.modified()) else { continue };
@@ -292,6 +297,10 @@ impl CelesteMapEditor {
             self.place_entry(index);
         }
     }
+}
+
+pub(super) fn read_image(file: &Path) -> Option<ColorImage> {
+    decode_png(&fs::read(file).ok()?)
 }
 
 fn open_outside(file: &Path) -> io::Result<()> {

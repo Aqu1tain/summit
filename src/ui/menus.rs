@@ -109,6 +109,7 @@ fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
         item("Picture of the room…", has_map, |editor, _| save_picture(editor, false)),
         item("Picture of the map…", has_map, |editor, _| save_picture(editor, true)),
         Entry::Line,
+        item("Chapters and mod…", has_map, |editor, _| editor.dialog = Some(Dialog::Chapters(None))),
         item("Map settings…", has_map, |editor, _| editor.dialog = Some(Dialog::MapSettings)),
         item("New tileset…", has_map, |editor, _| tilesets::make(editor)),
         item("Transition…", has_map, |editor, _| editor.dialog = Some(Dialog::Transition(None))),

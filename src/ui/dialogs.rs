@@ -136,6 +136,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         Dialog::Palette(state) => palette::show(editor, ctx, state),
         Dialog::Versions => versions(editor, ctx),
         Dialog::MapSettings => map_settings(editor, ctx),
+        Dialog::Chapters(draft) => crate::ui::chapters::show(editor, ctx, draft),
         Dialog::Recover(unsaved) => {
             let name = unsaved.map.file_stem().unwrap_or_default().to_string_lossy().into_owned();
             let mut keep = true;
@@ -190,7 +191,10 @@ fn languages(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         return;
     }
     // Each name is written in its own letters.
-    theme::use_fonts(ctx, &if open { language::LANGUAGES.each_ref().map(|language| language.id).to_vec() } else { vec![language::current().id] });
+    match open {
+        true => theme::use_fonts(ctx, &language::LANGUAGES.each_ref().map(|language| language.id)),
+        false => editor.use_fonts(ctx),
+    }
     if open {
         editor.dialog = Some(Dialog::Language);
     }

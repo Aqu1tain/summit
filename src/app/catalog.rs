@@ -339,22 +339,12 @@ fn parse_vocabulary(text: &str) -> HashMap<String, Arc<Vec<String>>> {
 pub(super) fn simplify(text: &str) -> String {
     let mut simple = String::with_capacity(text.len());
     let mut previous_is_lower = false;
-    for c in text.chars() {
+    for c in language::without_accents(text).chars() {
         if c.is_uppercase() && previous_is_lower {
             simple.push(' ');
         }
         previous_is_lower = c.is_lowercase();
         match c.to_lowercase().next().unwrap_or(c) {
-            'à' | 'á' | 'â' | 'ã' | 'ä' => simple.push('a'),
-            'è' | 'é' | 'ê' | 'ë' => simple.push('e'),
-            'ì' | 'í' | 'î' | 'ï' => simple.push('i'),
-            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => simple.push('o'),
-            'ù' | 'ú' | 'û' | 'ü' => simple.push('u'),
-            'ç' => simple.push('c'),
-            'ñ' => simple.push('n'),
-            'œ' => simple.push_str("oe"),
-            'ß' => simple.push_str("ss"),
-            'ё' => simple.push('е'),
             c if c.is_alphanumeric() => simple.push(c),
             _ => simple.push(' '),
         }

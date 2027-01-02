@@ -353,6 +353,13 @@ impl Atlas {
         store.decals.dedup();
     }
 
+    pub fn know_backgrounds(&self, paths: impl IntoIterator<Item = String>) {
+        let store = &mut *self.store.borrow_mut();
+        store.backgrounds.extend(paths);
+        store.backgrounds.sort();
+        store.backgrounds.dedup();
+    }
+
     /// Dust is drawn over a line that the game makes while playing, and that plugins ask for.
     fn outline(&self, path: &str) -> Option<usize> {
         let name = path.trim_start_matches("@Internal@/").strip_prefix(OUTLINES)?;

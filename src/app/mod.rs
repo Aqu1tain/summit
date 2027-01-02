@@ -2,6 +2,7 @@ pub mod art;
 pub mod camera;
 pub mod catalog;
 pub mod categories;
+pub mod chapters;
 pub mod characters;
 pub mod clipboard;
 pub mod contents;
@@ -199,6 +200,8 @@ pub struct CelesteMapEditor {
     pub safety: Safety,
     pub prefabs: BTreeMap<String, Prefab>,
     pub writing: Writing,
+    /// Which of the languages of the game the texts of the mod are written in.
+    pub texts_in: usize,
     pub gallery: Gallery,
     pub style: Option<(Side, usize)>,
     pub error: Option<String>,
@@ -279,6 +282,7 @@ impl Default for CelesteMapEditor {
             safety: Safety::default(),
             prefabs: BTreeMap::new(),
             writing: Writing::default(),
+            texts_in: 0,
             gallery: Gallery::default(),
             style: None,
             error: None,
@@ -319,7 +323,7 @@ impl CelesteMapEditor {
     pub fn speak(&self, ctx: &egui::Context) {
         let of_game = || profile::language(&profile::player_saves(self.assets.as_ref()?.content_dir.parent()?));
         language::choose(&self.language.clone().or_else(of_game).unwrap_or_default());
-        theme::use_fonts(ctx, &[language::current().id]);
+        self.use_fonts(ctx);
     }
 
     fn use_assets(&mut self, assets: Option<CelesteAssets>) {

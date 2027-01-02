@@ -145,6 +145,31 @@ pub fn name(text: &str) -> String {
     format!("{} ({})", t(base), parts.join(") ("))
 }
 
+/// `Œuvre d'été` becomes `OEuvre d'ete`.
+pub fn without_accents(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    for c in text.chars() {
+        let letters = match c.to_lowercase().next().unwrap_or(c) {
+            'à' | 'á' | 'â' | 'ã' | 'ä' => "a",
+            'è' | 'é' | 'ê' | 'ë' => "e",
+            'ì' | 'í' | 'î' | 'ï' => "i",
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => "o",
+            'ù' | 'ú' | 'û' | 'ü' => "u",
+            'ç' => "c",
+            'ñ' => "n",
+            'œ' => "oe",
+            'ß' => "ss",
+            'ё' => "е",
+            _ => {
+                plain.push(c);
+                continue;
+            }
+        };
+        plain += &if c.is_uppercase() { letters.to_uppercase() } else { letters.to_string() };
+    }
+    plain
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -535,6 +535,9 @@ impl CelesteMapEditor {
     pub fn set_room_attribute(&mut self, key: &str, value: Value) {
         let own = ["name", "x", "y", "width", "height"].contains(&key);
         let rooms = if own { vec![self.current_room] } else { self.selected_rooms() };
+        if key == "name" {
+            self.carry_name_of_checkpoint(value.as_str().unwrap_or_default());
+        }
         let label = say("Change room {}", &[&key]);
         if let Some(map) = &mut self.map {
             map.begin(&label);
