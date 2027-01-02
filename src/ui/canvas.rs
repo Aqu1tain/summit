@@ -226,7 +226,7 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     if !player_view {
         overlays::start(editor, painter);
     }
-    overlays::trajectories(editor, painter);
+    overlays::flights(editor, painter);
     overlays::live_player(editor, painter);
     draw_selection(editor, painter);
     draw_chosen_area(editor, painter);

@@ -4,6 +4,7 @@ pub mod categories;
 pub mod clipboard;
 pub mod contents;
 mod edit;
+pub mod flights;
 pub mod groups;
 pub mod layout;
 pub mod preferences;
@@ -29,6 +30,7 @@ use crate::app::camera::Camera;
 use crate::app::catalog::{Catalog, Shape};
 use crate::app::categories::Category;
 use crate::app::contents::Contents;
+use crate::app::flights::Known;
 use crate::app::shots::Shots;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
@@ -123,6 +125,7 @@ pub struct CelesteMapEditor {
     pub groups: Groups,
     pub contents: Contents,
     pub shots: Shots,
+    pub flights: Known,
     pub assets: Option<CelesteAssets>,
     pub catalog: Catalog,
     pub key_bindings: KeyBindings,
@@ -199,6 +202,7 @@ impl Default for CelesteMapEditor {
             groups: Groups::default(),
             contents: Contents::default(),
             shots: Shots::default(),
+            flights: Known::default(),
             assets: None,
             catalog: Catalog::default(),
             key_bindings: KeyBindings::default(),

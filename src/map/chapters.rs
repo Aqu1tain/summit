@@ -69,6 +69,14 @@ pub fn keep_rules(document: &mut Document, stem: &str) {
     }
 }
 
+/// Whether players start with a dash.
+pub fn has_dash(map: &Value, chapter: Option<&str>) -> bool {
+    let mode = child(map, "meta").and_then(|meta| child(meta, "mode"));
+    let of_map = mode.and_then(|mode| mode["Inventory"].as_str());
+    let of_chapter = chapter.map(parse_stem).and_then(|(number, side, _)| Some(rules(number, side)?.0));
+    of_map.or(of_chapter) != Some("Prologue")
+}
+
 /// A number the map sets for its looks, or the one of its chapter in maps of the game.
 pub fn look(map: &Value, chapter: Option<&str>, key: &str) -> Option<f32> {
     let of_map = child(map, "meta").and_then(|meta| number(meta, key));

@@ -7,7 +7,7 @@ use crate::map::chapters;
 use crate::map::links;
 use crate::map::document::{child, children, number};
 use crate::map::items::{position, ItemId, Layer};
-use crate::map::physics::{self, Hitbox};
+use crate::map::physics::{self, End, Hitbox, Way};
 use crate::map::room::Room;
 use crate::map::styles::{self, Side};
 use crate::map::tentacles::{self, Hair};
@@ -19,11 +19,12 @@ use crate::ui::glowing::Glowing;
 use crate::ui::theme::{counted, CANVAS, RAISED, TEXT};
 
 const HITBOX: Color32 = Color32::from_rgb(255, 92, 92);
-const PATHS: [(f32, Color32); 3] = [
-    (-1.0, Color32::from_rgb(110, 190, 255)),
-    (0.0, Color32::from_rgb(250, 220, 110)),
-    (1.0, Color32::from_rgb(140, 225, 150)),
-];
+const LEFT: Color32 = Color32::from_rgb(110, 190, 255);
+const STRAIGHT: Color32 = Color32::from_rgb(250, 220, 110);
+const RIGHT: Color32 = Color32::from_rgb(140, 225, 150);
+const DASH: Color32 = Color32::from_rgb(255, 130, 200);
+/// Everywhere a dash can lead.
+const REACH: Color32 = Color32::from_rgba_premultiplied(40, 20, 31, 40);
 const LINK: Color32 = Color32::from_rgb(190, 150, 255);
 const DEATH: Color32 = Color32::from_rgb(255, 70, 60);
 const TRAIL: Color32 = Color32::from_rgb(120, 200, 255);
@@ -52,29 +53,39 @@ pub fn hitboxes(editor: &CelesteMapEditor, painter: &Painter, room: &Room) {
     }
 }
 
-/// Where the selected spring or spawn can lead, holding left, nothing or right.
-pub fn trajectories(editor: &CelesteMapEditor, painter: &Painter) {
+/// Where the selected spawn, spring, bubble or bumper can lead, with the buttons held,
+/// and everywhere a dash on the way would give access to.
+pub fn flights(editor: &CelesteMapEditor, painter: &Painter) {
     let Some(room) = editor.map.as_ref().and_then(|m| m.rooms.get(editor.selection.room)) else {
         return;
     };
-    for (_, item) in editor.selected_items() {
-        let name = item["__name"].as_str().unwrap_or_default();
-        let Some(launch) = physics::launch_of(name) else { continue };
-        let start = room.bounds.min + position(item);
-        for (direction, color) in PATHS {
-            let mut previous = start;
-            for point in physics::path(launch, direction, 1.6) {
-                let point = start + point;
-                let hits = room.fg.cell_at(point - Vec2::new(0.0, 1.0)).is_some_and(|cell| {
-                    room.fg.get(cell) != crate::data::tile_xml::EMPTY_TILE
-                });
-                if hits {
-                    break;
-                }
-                let segment = [editor.camera.to_screen(previous), editor.camera.to_screen(point)];
-                painter.line_segment(segment, Stroke::new(1.5, color));
-                previous = point;
+    let Some(flights) = editor.flights_of_selection().filter(|_| editor.gesture.is_none()) else { return };
+    let to_screen = |p: Vec2| editor.camera.to_screen(room.bounds.min + p);
+    for run in &flights.reach {
+        let rect = Rect::from_min_max(to_screen(run.min.to_vec2()), to_screen(run.max.to_vec2()));
+        painter.rect_filled(rect, 0.0, REACH);
+    }
+    for path in &flights.paths {
+        let color = match path.way {
+            Way::Left => LEFT,
+            Way::Straight => STRAIGHT,
+            Way::Right => RIGHT,
+            Way::Dash => DASH,
+        };
+        let points: Vec<Pos2> = path.points.iter().map(|point| to_screen(*point)).collect();
+        let Some(&last) = points.last() else { continue };
+        painter.add(Shape::line(points, Stroke::new(1.5, color)));
+        match path.end {
+            End::Landed => {
+                painter.circle_filled(last, 3.0, color);
             }
+            End::Died => {
+                let arm = Vec2::splat(4.0);
+                let stroke = Stroke::new(2.0, DEATH);
+                painter.line_segment([last - arm, last + arm], stroke);
+                painter.line_segment([last - arm.rot90(), last + arm.rot90()], stroke);
+            }
+            End::LeftRoom | End::StillFlying => {}
         }
     }
 }
@@ -214,8 +225,7 @@ pub fn decor(editor: &CelesteMapEditor, painter: &Painter, side: Side, time: f32
 }
 
 fn look(editor: &CelesteMapEditor, map: &MapFile, key: &str) -> Option<f32> {
-    let chapter = editor.is_game_map().then(|| map.name());
-    chapters::look(&map.document().root, chapter.as_deref(), key)
+    chapters::look(&map.document().root, editor.chapter().as_deref(), key)
 }
 
 /// Light that spreads around what glows, or over the whole screen in maps that ask for it.
