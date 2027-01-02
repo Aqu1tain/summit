@@ -8,6 +8,7 @@ use std::rc::Rc;
 use eframe::egui::{pos2, vec2, Rect, Vec2};
 use serde_json::Value;
 
+use crate::data::tile_xml::EMPTY_TILE;
 use crate::map::document::{child, children, number};
 use crate::map::ground::{overlap, Ground};
 use crate::map::items::{position, Layer};
@@ -21,6 +22,9 @@ const STAMINA: u8 = 27;
 /// Decisions left with a feather, two seconds in all.
 const FEATHER: u8 = 30;
 const MOST_TRIES: usize = 400_000;
+/// Differences of place and speed below which two players are the same.
+const PLACE: f32 = 2.0;
+const SPEED: f32 = 25.0;
 /// How far from a wall a dash up still jumps off it.
 const WALL_BOUNCE: i32 = 5;
 /// What goes away with time, or once it was dealt with.
@@ -28,6 +32,122 @@ const AWAY: [&str; 9] = [
     "trackSpinner", "rotateSpinner", "fireBall", "templeCrackedBlock", "crumbleWallOnRumble", "introCrusher",
     "redBlocks", "greenBlocks", "yellowBlocks",
 ];
+
+/// Frames after leaving the ground during which one can still jump.
+const GRACE: u8 = 6;
+/// What is left of a dash when the ground gives it back.
+const REFILLS_BEFORE: f32 = DASH_TIME - 0.1;
+/// Faster than she runs, so that it is worth keeping.
+const FAST: f32 = 95.0;
+const JUMP_UP: f32 = -105.0;
+/// Speed that jumping adds to what she has.
+const JUMP_ALONG: f32 = 40.0;
+/// Steps of climbing that a jump off a held wall costs.
+const CLIMB_JUMP: u8 = 7;
+
+/// What players learn beyond running, jumping, climbing and dashing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Skill {
+    /// Jumping in the middle of a dash along the ground.
+    Super,
+    WallBounce,
+    /// Landing out of a dash that goes down gives speed.
+    Ultra,
+    /// Jumping as she lands keeps her speed.
+    BunnyHop,
+    /// Jumping just after the ledge.
+    Coyote,
+    /// Jumping off the corner of a wall while going fast toward it.
+    CornerBoost,
+    /// Jumping and dashing crouched.
+    Crouch,
+    /// Waiting for the ground to give the dash back before jumping out of it.
+    Extended,
+    /// Jumping or dashing down out of a dream block.
+    DreamJump,
+    /// Jumping the other way than the dash.
+    Reverse,
+}
+
+impl Skill {
+    pub const ALL: [Self; 10] = [
+        Self::Super,
+        Self::WallBounce,
+        Self::Ultra,
+        Self::BunnyHop,
+        Self::Coyote,
+        Self::CornerBoost,
+        Self::Crouch,
+        Self::Extended,
+        Self::DreamJump,
+        Self::Reverse,
+    ];
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|skill| format!("{skill:?}") == name)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Act {
+    /// Going on, held to a side or not.
+    Wait,
+    Jump,
+    CrouchJump,
+    Dash,
+    CrouchDash,
+    /// Jumping at the right time to keep or get speed.
+    Leap,
+    /// Jumping off a wall.
+    Kick,
+    Hold,
+    Climb,
+    Ride,
+    /// Choosing the way out of a bubble or that of a feather.
+    Aim,
+}
+
+/// Something done with a direction, each side being -1, 0 or 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Move {
+    act: Act,
+    toward: (i8, i8),
+}
+
+impl Move {
+    fn new(act: Act, x: f32, y: f32) -> Self {
+        let side = |value: f32| if value.abs() < 0.01 { 0 } else { value.signum() as i8 };
+        Self { act, toward: (side(x), side(y)) }
+    }
+
+    /// Reads `dash:dr`, a dash down and to the right.
+    fn read(text: &str) -> Option<Self> {
+        let (name, sides) = text.split_once(':').unwrap_or((text, ""));
+        let act = match name {
+            "jump" => Act::Jump,
+            "crouchjump" => Act::CrouchJump,
+            "dash" => Act::Dash,
+            "crouchdash" => Act::CrouchDash,
+            "leap" => Act::Leap,
+            "kick" => Act::Kick,
+            "hold" => Act::Hold,
+            "climb" => Act::Climb,
+            "ride" => Act::Ride,
+            "aim" => Act::Aim,
+            _ => return None,
+        };
+        let has = |letter: char| i8::from(sides.contains(letter));
+        Some(Self { act, toward: (has('r') - has('l'), has('d') - has('u')) })
+    }
+
+    pub fn read_all(text: &str) -> Option<Vec<Self>> {
+        text.split(' ').map(Self::read).collect()
+    }
+
+    pub fn mirrored(self) -> Self {
+        Self { toward: (-self.toward.0, self.toward.1), ..self }
+    }
+}
 
 /// Something that changes the room once it is used: a bit is set for good.
 enum Once {
@@ -55,8 +175,8 @@ pub struct Solver<'a> {
     once: Vec<Once>,
     helps: Vec<Helps>,
     worlds: HashMap<u16, Rc<Ground>>,
-    /// Whether she knows how to jump out of a dash.
-    pub tricks: bool,
+    /// What she knows how to do.
+    pub skills: Vec<Skill>,
 }
 
 #[derive(Clone, Copy)]
@@ -71,6 +191,8 @@ struct Player {
     /// The bubble she is in, before choosing a direction.
     bubble: Option<bool>,
     used: u16,
+    /// Frames left to jump as if she were on the ground.
+    grace: u8,
 }
 
 impl<'a> Solver<'a> {
@@ -123,7 +245,10 @@ impl<'a> Solver<'a> {
             let size = vec2(number(trigger, "width").unwrap_or(8.0), number(trigger, "height").unwrap_or(8.0));
             helps.push(Helps::NoRefill(Rect::from_min_size(position(trigger).to_pos2(), size)));
         }
-        Self { room, entities, once, helps, worlds: HashMap::new(), tricks: true }
+        let mut skills = Skill::ALL.to_vec();
+        // Crouching everywhere would only make the search longer.
+        skills.retain(|skill| *skill != Skill::Crouch || has_low_way(room));
+        Self { room, entities, once, helps, worlds: HashMap::new(), skills }
     }
 
     /// Whether everything of a kind was used, if there is any.
@@ -186,6 +311,15 @@ impl<'a> Solver<'a> {
 
     /// Number of decisions it took to go from a place to another, by the middle of the feet.
     pub fn solve(&mut self, from: Vec2, to: Vec2, dashes: u8) -> Option<usize> {
+        self.search(from, to, dashes, None)
+    }
+
+    /// The same by doing these moves only, in this order, whenever it is best to.
+    pub fn follow(&mut self, moves: &[Move], from: Vec2, to: Vec2, dashes: u8) -> Option<usize> {
+        self.search(from, to, dashes, Some(moves))
+    }
+
+    fn search(&mut self, from: Vec2, to: Vec2, dashes: u8, moves: Option<&[Move]>) -> Option<usize> {
         let start = Player {
             flight: Flight::thrown(from, Vec2::ZERO, 0.0),
             grounded: true,
@@ -195,23 +329,33 @@ impl<'a> Solver<'a> {
             feather: 0,
             bubble: None,
             used: 0,
+            grace: GRACE,
         };
         let (mut seen, mut next) = (HashSet::new(), BinaryHeap::new());
-        let mut players = vec![(start, 0_usize)];
+        // With how many of the moves were done.
+        let mut players = vec![(start, 0_usize, 0_usize)];
         next.push((Reverse(0), 0_usize));
         while let Some((_, index)) = next.pop() {
-            let (player, depth) = players[index];
+            let (player, depth, done) = players[index];
             let away = player.flight.at - to;
-            if player.grounded && away.x.abs() <= 12.0 && away.y.abs() <= 6.0 {
+            let finished = moves.is_none_or(|moves| done == moves.len());
+            if finished && player.grounded && away.x.abs() <= 12.0 && away.y.abs() <= 6.0 {
                 return Some(depth);
             }
             if players.len() > MOST_TRIES {
                 return None;
             }
-            for other in self.decisions(player, dashes) {
-                if seen.insert(key(&other)) {
+            for (made, other) in self.decisions(player, dashes) {
+                let done = match moves {
+                    Some(moves) if made.act != Act::Wait => match moves.get(done) {
+                        Some(next) if *next == made => done + 1,
+                        _ => continue,
+                    },
+                    _ => done,
+                };
+                if seen.insert((key(&other), done)) {
                     let far = (other.flight.at - to).length() as usize;
-                    players.push((other, depth + 1));
+                    players.push((other, depth + 1, done));
                     next.push((Reverse(far + depth), players.len() - 1));
                 }
             }
@@ -219,14 +363,17 @@ impl<'a> Solver<'a> {
         None
     }
 
-    fn decisions(&mut self, player: Player, most: u8) -> Vec<Player> {
+    fn decisions(&mut self, player: Player, most: u8) -> Vec<(Move, Player)> {
         let world = self.world(player.used);
         let mut found = Vec::new();
+        let mut add = |act: Act, x: f32, y: f32, after: Option<Player>| {
+            found.extend(after.map(|after| (Move::new(act, x, y), after)));
+        };
         if let Some(red) = player.bubble {
             for toward in DIRECTIONS {
                 let flight = player.flight.dashing(toward, (!red).then_some(DASH_TIME));
                 let out = Player { flight, bubble: None, grounded: false, dashes: most, ..player };
-                found.extend(self.fly(out, toward.x, &world, most));
+                add(Act::Aim, toward.x, toward.y, self.fly(out, toward.x, &world, most));
             }
             return found;
         }
@@ -236,7 +383,7 @@ impl<'a> Solver<'a> {
                 flight.speed = toward * 140.0;
                 let left = player.feather - 1;
                 let out = Player { flight, feather: left, grounded: false, ..player };
-                found.extend(self.fly(out, toward.x, &world, most).map(|mut after| {
+                add(Act::Aim, toward.x, toward.y, self.fly(out, toward.x, &world, most).map(|mut after| {
                     if after.feather == 0 && matches!(after.flight.state, State::Dash { left: None, .. }) {
                         after.flight = Flight::thrown(after.flight.at, after.flight.speed * 0.5, 0.0);
                     }
@@ -249,27 +396,47 @@ impl<'a> Solver<'a> {
         let free = !matches!(player.flight.state, State::Dash { left: Some(_), .. });
         if player.dashes > 0 && free {
             for toward in DIRECTIONS {
-                let flight = player.flight.dashing(toward, Some(DASH_TIME));
+                let mut flight = player.flight.dashing(toward, Some(DASH_TIME));
+                flight.dives &= self.can(Skill::Ultra) || player.grace > 0;
+                flight.crouched = toward.y > 0.0 || !fits(&flight, &world);
                 let out = Player { flight, dashes: player.dashes - 1, grounded: false, holds: 0, ..player };
-                found.extend(self.fly(out, toward.x, &world, most));
+                add(Act::Dash, toward.x, toward.y, self.fly(out, toward.x, &world, most));
+                if toward.y == 0.0 && self.can(Skill::Crouch) {
+                    let flight = Flight { crouched: true, ..flight };
+                    add(Act::CrouchDash, toward.x, 0.0, self.fly(Player { flight, ..out }, toward.x, &world, most));
+                }
             }
         }
-        found.extend(out_of_dash(&player, &world).filter(|_| self.tricks).and_then(|out| self.fly(out, out.flight.speed.x.signum(), &world, most)));
+        for flight in self.jumps_at_speed(&player, &world) {
+            let out = Player { flight, grounded: false, holds: 0, grace: 0, ..player };
+            let side = flight.speed.x.signum();
+            add(Act::Leap, side, 0.0, self.fly(out, side, &world, most));
+        }
+        if player.flight.crouched && !fits(&player.flight, &world) {
+            for held in [-1.0, 0.0, 1.0].into_iter().filter(|_| !player.grounded) {
+                add(Act::Wait, held, 0.0, self.fly(player, held, &world, most));
+            }
+            return found;
+        }
         for side in [-1_i8, 1] {
             let away = f32::from(-side);
             if (1..=3).any(|i| world.blocks(at + vec2(f32::from(side) * i as f32, 0.0), false)) && !player.grounded && free {
                 let flight = Flight::thrown(at, vec2(away * 130.0, -105.0), 0.16);
-                found.extend(self.fly(Player { flight, holds: 0, ..player }, away, &world, most));
+                add(Act::Kick, away, 0.0, self.fly(Player { flight, holds: 0, ..player }, away, &world, most));
             }
         }
         if player.holds != 0 {
-            found.extend(climb(&player, &world));
+            add(Act::Climb, 0.0, 0.0, climb(&player, &world));
             return found;
         }
         if player.grounded {
             for held in [-1.0, 0.0, 1.0] {
-                let jump = Player { flight: Flight::jump(at, held), grounded: false, ..player };
-                found.extend(self.fly(jump, held, &world, most));
+                let jump = Player { flight: Flight::jump(at, held), grounded: false, grace: 0, ..player };
+                add(Act::Jump, held, 0.0, self.fly(jump, held, &world, most));
+                if self.can(Skill::Crouch) {
+                    let flight = Flight { crouched: true, ..jump.flight };
+                    add(Act::CrouchJump, held, 0.0, self.fly(Player { flight, ..jump }, held, &world, most));
+                }
             }
             for by in [-4.0, 4.0] {
                 let there = at + vec2(by, 0.0);
@@ -281,17 +448,75 @@ impl<'a> Solver<'a> {
                 if !stands {
                     flight = Flight::thrown(there, vec2(by.signum() * 90.0, 0.0), 0.0);
                 }
-                found.push(self.touched(Player { flight, grounded: stands, ..player }, &world, most, false));
+                let grace = match stands {
+                    true => GRACE,
+                    false if self.can(Skill::Coyote) => GRACE - 3,
+                    false => 0,
+                };
+                let after = self.touched(Player { flight, grounded: stands, grace, ..player }, &world, most, false);
+                add(Act::Wait, by, 0.0, Some(after));
             }
-            found.extend(self.rides(&player));
-            found.extend([-1_i8, 1].into_iter().filter_map(|side| grabs(&player, side, &world)));
+            add(Act::Ride, 0.0, 0.0, self.rides(&player));
+            for side in [-1_i8, 1] {
+                add(Act::Hold, side.into(), 0.0, grabs(&player, side, &world));
+            }
             return found;
         }
         for held in [-1.0, 0.0, 1.0] {
-            found.extend(self.fly(player, held, &world, most));
+            add(Act::Wait, held, 0.0, self.fly(player, held, &world, most));
+            if player.grace > 0 && free {
+                let jump = Player { flight: Flight::jump(at, held), grace: 0, ..player };
+                add(Act::Jump, held, 0.0, self.fly(jump, held, &world, most));
+            }
         }
-        if free {
-            found.extend([-1_i8, 1].into_iter().filter_map(|side| grabs(&player, side, &world)));
+        for side in [-1_i8, 1].into_iter().filter(|_| free) {
+            add(Act::Hold, side.into(), 0.0, grabs(&player, side, &world));
+        }
+        found
+    }
+
+    fn can(&self, skill: Skill) -> bool {
+        self.skills.contains(&skill)
+    }
+
+    /// Jumps that keep or give more speed than a run does.
+    fn jumps_at_speed(&self, player: &Player, world: &Ground) -> Vec<Flight> {
+        let Flight { at, speed, state, crouched, .. } = player.flight;
+        let wall = |side: f32, reach: i32| (1..=reach).any(|i| world.blocks(at + vec2(side * i as f32, 0.0), false));
+        let mut found = Vec::new();
+        let mut off = |speed: Vec2| found.push(Flight::thrown(at, speed, 0.0));
+        let fits = fits(&player.flight, world);
+        match state {
+            State::Dash { left: Some(_), toward } if fits && toward.x == 0.0 && toward.y < 0.0 => {
+                for side in [-1.0, 1.0].into_iter().filter(|side| self.can(Skill::WallBounce) && wall(*side, WALL_BOUNCE)) {
+                    off(vec2(-side * 170.0, -160.0));
+                }
+            }
+            State::Dash { left: Some(_), toward } if fits && toward.y == 0.0 && player.grace > 0 => {
+                // Crouched, she goes further and lower.
+                let (along, up) = if crouched { (325.0, JUMP_UP / 2.0) } else { (260.0, JUMP_UP) };
+                if self.can(Skill::Super) {
+                    off(vec2(toward.x * along, up));
+                    if self.can(Skill::Reverse) {
+                        off(vec2(-toward.x * along, up));
+                    }
+                }
+            }
+            _ => {}
+        }
+        let side = speed.x.signum();
+        if speed.x.abs() < FAST || !fits {
+            return found;
+        }
+        let mut off = |speed: Vec2| found.push(Flight::thrown(at, speed, 0.0));
+        if player.grounded && self.can(Skill::BunnyHop) || player.grace > 0 && state == State::Normal {
+            off(vec2(speed.x + side * JUMP_ALONG, JUMP_UP));
+        }
+        let held = speed.y >= JUMP_UP && player.stamina >= CLIMB_JUMP;
+        if self.can(Skill::CornerBoost) && !player.grounded && held && wall(side, 3) {
+            // A dash cut short still gives its speed when she lands.
+            let flight = Flight::thrown(at, vec2(speed.x + side * JUMP_ALONG, JUMP_UP), 0.0);
+            found.push(Flight { dives: player.flight.dives, ..flight });
         }
         found
     }
@@ -300,7 +525,22 @@ impl<'a> Solver<'a> {
     fn fly(&self, mut player: Player, held: f32, world: &Ground, most: u8) -> Option<Player> {
         for _ in 0..DECIDES {
             let dashed = matches!(player.flight.state, State::Dash { .. });
+            let in_dream = dashed && world.in_dream(player.flight.at);
             let end = player.flight.step(held, world);
+            let Flight { at, speed, state, .. } = player.flight;
+            let stands = speed.y >= 0.0 && world.holds(at);
+            player.grace = match player.grace {
+                _ if stands => GRACE,
+                GRACE if !self.can(Skill::Coyote) => 0,
+                left => left.saturating_sub(1),
+            };
+            if in_dream && !world.in_dream(at) {
+                player.dashes = player.dashes.max(most);
+                player.grace = if speed.x != 0.0 && self.can(Skill::DreamJump) { GRACE - 1 } else { 0 };
+            }
+            if stands && self.can(Skill::Extended) && matches!(state, State::Dash { left: Some(left), .. } if left <= REFILLS_BEFORE) {
+                player.dashes = player.dashes.max(self.refill_of_ground(at, most));
+            }
             if matches!(end, Some(End::Died | End::LeftRoom)) {
                 return None;
             }
@@ -313,15 +553,19 @@ impl<'a> Solver<'a> {
                 player.grounded = true;
                 player.feather = 0;
                 player.stamina = STAMINA;
-                let body = Ground::body(player.flight.at);
-                let keeps = self.helps.iter().any(|help| matches!(help, Helps::NoRefill(area) if overlap(area, &body)));
-                if !keeps {
-                    player.dashes = player.dashes.max(most);
-                }
+                player.dashes = player.dashes.max(self.refill_of_ground(at, most));
+                player.flight.crouched = !fits(&Flight { crouched: false, ..player.flight }, world);
                 return Some(player);
             }
         }
         Some(player)
+    }
+
+    /// Dashes that the ground gives back, none in some places.
+    fn refill_of_ground(&self, at: Vec2, most: u8) -> u8 {
+        let body = Ground::body(at);
+        let keeps = self.helps.iter().any(|help| matches!(help, Helps::NoRefill(area) if overlap(area, &body)));
+        if keeps { 0 } else { most }
     }
 
     /// What the objects that she touches do to her.
@@ -383,29 +627,24 @@ impl<'a> Solver<'a> {
     }
 }
 
-/// Jumping in the middle of a dash keeps its speed: along the ground, or up a wall.
-fn out_of_dash(player: &Player, world: &Ground) -> Option<Player> {
-    let State::Dash { left: Some(_), toward } = player.flight.state else { return None };
-    let at = player.flight.at;
-    let wall = |side: f32| (1..=WALL_BOUNCE).any(|i| world.blocks(at + vec2(side * i as f32, 0.0), false));
-    let speed = if toward.x != 0.0 && toward.y >= 0.0 && world.holds(at) {
-        let (along, up) = if toward.y > 0.0 { (325.0, -52.5) } else { (260.0, -105.0) };
-        vec2(toward.x.signum() * along, up)
-    } else if toward.x == 0.0 && toward.y < 0.0 {
-        let side = [-1.0, 1.0].into_iter().find(|side| wall(*side))?;
-        vec2(-side * 170.0, -160.0)
-    } else {
-        return None;
-    };
-    Some(Player { flight: Flight::thrown(at, speed, 0.0), grounded: false, holds: 0, ..*player })
-}
-
 fn grabs(player: &Player, side: i8, world: &Ground) -> Option<Player> {
     let at = player.flight.at;
     let gap = (1..=2).find(|i| world.blocks(at + vec2(f32::from(side) * *i as f32, 0.0), false))?;
     let at = at + vec2(f32::from(side) * (gap - 1) as f32, 0.0);
     let flight = Flight::thrown(at, Vec2::ZERO, 0.0);
     (player.stamina > 0).then_some(Player { flight, holds: side, grounded: false, ..*player })
+}
+
+/// Whether there is somewhere a hole that is a single tile high.
+fn has_low_way(room: &Room) -> bool {
+    let (columns, rows) = room.fg.size();
+    let solid = |x: usize, y: usize| room.fg.get((x, y)) != EMPTY_TILE;
+    (0..columns).any(|x| (1..rows.saturating_sub(1)).any(|y| !solid(x, y) && solid(x, y - 1) && solid(x, y + 1)))
+}
+
+/// Whether she has room to stand up.
+fn fits(flight: &Flight, world: &Ground) -> bool {
+    !world.blocks(flight.at, false)
 }
 
 /// A step up the wall, or over its top.
@@ -448,26 +687,23 @@ fn way_of_block(room: &Room, entity: &Value, rect: Rect) -> Vec2 {
     toward * 8.0 * steps.count() as f32
 }
 
-type Key = (i16, i16, i8, i8, u8, u16);
+type Key = ([i16; 4], [u8; 5], u16, u16);
 
 /// Players that are almost the same are not both worth trying.
 fn key(player: &Player) -> Key {
-    let Flight { at, speed, state, .. } = player.flight;
-    let kind = match state {
-        State::Normal => 0,
-        State::Dash { left: Some(_), .. } => 1,
-        State::Dash { left: None, .. } => 2,
-        State::Launched => 3,
+    let Flight { at, speed, state, kept, dives, crouched, .. } = player.flight;
+    let (kind, left) = match state {
+        State::Normal => (0, 0),
+        State::Dash { left: Some(left), .. } => (1, (left * 60.0 / DECIDES as f32).ceil() as u8),
+        State::Dash { left: None, .. } => (2, 0),
+        State::Launched => (3, 0),
     };
-    let kind = kind
-        + 4 * player.dashes
-        + 16 * u8::from(player.grounded)
-        + 32 * u8::from(player.holds != 0)
-        + 64 * u8::from(player.feather > 0)
-        + 128 * u8::from(player.bubble.is_some());
-    let side = |value: f32, step: f32| (value / step).round();
-    let used = player.used | u16::from(player.stamina / 7) << 12;
-    (side(at.x, 3.0) as i16, side(at.y, 3.0) as i16, side(speed.x, 45.0) as i8, side(speed.y, 45.0) as i8, kind, used)
+    let flags = [player.grounded, player.holds != 0, player.bubble.is_some(), player.grace > 0, dives, crouched, kept.1 > 0.0];
+    let flags = flags.into_iter().enumerate().map(|(bit, set)| u16::from(set) << bit).sum();
+    let near = |value: f32, step: f32| (value / step).round() as i16;
+    let places = [near(at.x, PLACE), near(at.y, PLACE), near(speed.x, SPEED), near(speed.y, SPEED)];
+    let counts = [kind, left, player.dashes, player.stamina / 7, player.feather / 6];
+    (places, counts, flags, player.used)
 }
 
 #[cfg(test)]

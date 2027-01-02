@@ -11,7 +11,7 @@ use summit::map::areas::alone;
 use summit::map::blueprints::{all, Blueprint};
 use summit::map::items::Layer;
 use summit::map::room::{Room, TILE_PX};
-use summit::map::solver::Solver;
+use summit::map::solver::{Move, Skill, Solver};
 use summit::plugins::{Kind, Plugins};
 
 /// What only matters to a story, to another object, or that no map uses.
@@ -105,10 +105,30 @@ fn passages_can_be_done_from_both_sides() {
         let ends = [[from, to], [from, to].map(|at| mirrored(at, plan.width))];
         [false, true].into_iter().zip(ends).all(|(flipped, [from, to])| {
             let room = Room::parse(Arc::new(level(plan, flipped, &templates)), None);
-            Solver::new(&room).solve(from, to, 1).is_some()
+            let mut solver = Solver::new(&room);
+            let Some(path) = plan.path else { return solver.solve(from, to, 1).is_some() };
+            let moves = Move::read_all(path).expect(path).into_iter();
+            let moves: Vec<Move> = moves.map(|made| if flipped { made.mirrored() } else { made }).collect();
+            solver.follow(&moves, from, to, 1).is_some()
         })
     });
     assert!(failed.is_empty(), "no way through {failed:?}");
+}
+
+#[test]
+fn some_passages_need_a_technique() {
+    let (templates, plans) = (templates(), all());
+    let hard: Vec<Blueprint> = plans.into_iter().filter(|plan| plan.needs.is_some()).collect();
+    assert!(hard.len() > 6);
+    let easy = failing(&hard, |plan| {
+        let [from, to] = plan.ends().unwrap();
+        let room = Room::parse(Arc::new(level(plan, false, &templates)), None);
+        let mut solver = Solver::new(&room);
+        let needed = Skill::named(plan.needs.unwrap());
+        solver.skills.retain(|skill| needed.is_some_and(|needed| *skill != needed));
+        solver.solve(from, to, 1).is_none()
+    });
+    assert!(easy.is_empty(), "running, jumping and dashing is enough for {easy:?}");
 }
 
 #[test]
@@ -127,7 +147,7 @@ fn passages_need_what_they_are_about() {
         }
         let room = Room::parse(Arc::new(bare), None);
         let mut solver = Solver::new(&room);
-        solver.tricks = false;
+        solver.skills.clear();
         solver.solve(from, to, 1).is_none()
     });
     assert!(useless.is_empty(), "nobody needs the object of {useless:?}");

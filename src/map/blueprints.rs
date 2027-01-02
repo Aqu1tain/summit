@@ -43,6 +43,12 @@ pub struct Blueprint {
     pub room: Vec<(&'static str, Value)>,
     /// Why nothing could check that it can be done, if so.
     pub unchecked: bool,
+    /// The moves that it teaches, as the solver reads them.
+    pub path: Option<&'static str>,
+    /// The skill without which nobody gets to the end.
+    pub needs: Option<&'static str>,
+    /// Other words that it can be searched with.
+    pub also: &'static str,
     pub width: i32,
     pub height: i32,
     rows: Vec<Vec<char>>,
@@ -60,8 +66,12 @@ struct Kind {
 type Cell = (i32, i32);
 
 pub fn all() -> Vec<Blueprint> {
+    read_all(SOURCE)
+}
+
+pub fn read_all(source: &'static str) -> Vec<Blueprint> {
     let (mut category, mut found) = ("", Vec::new());
-    for block in SOURCE.split("\n\n").map(str::trim).filter(|block| !block.is_empty()) {
+    for block in source.split("\n\n").map(str::trim).filter(|block| !block.is_empty()) {
         let mut lines = block.lines().filter(|line| !line.starts_with("//")).peekable();
         if let Some(name) = lines.peek().and_then(|line| line.strip_prefix('[')) {
             category = name.trim_end_matches(']');
@@ -75,7 +85,8 @@ pub fn all() -> Vec<Blueprint> {
 fn read(category: &'static str, mut lines: impl Iterator<Item = &'static str>) -> Option<Blueprint> {
     let name = lines.next()?.strip_prefix("= ")?;
     let help = lines.next()?;
-    let (mut legend, mut room, mut unchecked, mut rows) = (BTreeMap::new(), Vec::new(), false, Vec::new());
+    let (mut legend, mut room, mut rows) = (BTreeMap::new(), Vec::new(), Vec::new());
+    let (mut unchecked, mut path, mut needs, mut also) = (false, None, None, "");
     for (letter, id) in USUAL {
         // The plainest spinner for the catalog is one made of dust.
         let settings = if id == "spinner" { vec![("dust", false.into())] } else { Vec::new() };
@@ -85,6 +96,9 @@ fn read(category: &'static str, mut lines: impl Iterator<Item = &'static str>) -
         match line.split_once(": ") {
             Some(("room", settings)) => room = settings.split(' ').filter_map(setting).collect(),
             Some(("unchecked", _)) => unchecked = true,
+            Some(("path", moves)) => path = Some(moves),
+            Some(("needs", skill)) => needs = Some(skill),
+            Some(("also", words)) => also = words,
             Some((letter, kind)) => {
                 let mut words = kind.split(' ');
                 let id = words.next()?;
@@ -97,7 +111,7 @@ fn read(category: &'static str, mut lines: impl Iterator<Item = &'static str>) -
         }
     }
     let (width, height) = (rows.iter().map(Vec::len).max()? as i32, rows.len() as i32);
-    Some(Blueprint { category, name, help, room, unchecked, width, height, rows, legend })
+    Some(Blueprint { category, name, help, room, unchecked, path, needs, also, width, height, rows, legend })
 }
 
 fn setting(text: &'static str) -> Option<(&'static str, Value)> {

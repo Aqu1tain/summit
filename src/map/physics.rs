@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use eframe::egui::{vec2, Vec2};
+use eframe::egui::{vec2, Rect, Vec2};
 use serde_json::Value;
 
 use crate::map::ground::Ground;
@@ -18,6 +18,10 @@ const JUMP_HOLD: f32 = 0.2;
 const DASH_SPEED: f32 = 240.0;
 pub(super) const DASH_TIME: f32 = 0.15;
 const AFTER_DASH: f32 = 160.0;
+/// What landing out of a dash that goes down does to her speed.
+const ULTRA: f32 = 1.2;
+/// Seconds during which the speed lost against a wall comes back once it is passed.
+const KEPT: f32 = 0.06;
 /// How far she is moved aside rather than bump into a corner.
 const CORNER: i32 = 4;
 
@@ -56,9 +60,14 @@ pub struct Flight {
     pub(super) speed: Vec2,
     pub(super) state: State,
     /// Seconds during which the direction held does nothing.
-    forced: f32,
+    pub(super) forced: f32,
     /// Speed kept while jump is held, and for how long.
-    rising: (f32, f32),
+    pub(super) rising: (f32, f32),
+    /// Speed she had before a wall, and for how long it can come back.
+    pub(super) kept: (f32, f32),
+    /// Her last dash went down and aside, and she has not landed since.
+    pub(super) dives: bool,
+    pub(super) crouched: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,7 +159,16 @@ impl Launch {
 
 impl Flight {
     pub(super) fn thrown(at: Vec2, speed: Vec2, forced: f32) -> Self {
-        Self { at, speed, state: State::Normal, forced, rising: (speed.y, JUMP_HOLD) }
+        Self {
+            at,
+            speed,
+            state: State::Normal,
+            forced,
+            rising: (speed.y, JUMP_HOLD),
+            kept: (0.0, 0.0),
+            dives: false,
+            crouched: false,
+        }
     }
 
     pub(super) fn jump(at: Vec2, direction: f32) -> Self {
@@ -175,6 +193,7 @@ impl Flight {
         self.state = State::Dash { left, toward };
         self.forced = 0.0;
         self.rising = (0.0, 0.0);
+        self.dives = toward.x != 0.0 && toward.y > 0.0;
         self
     }
 
@@ -219,21 +238,55 @@ impl Flight {
     /// Goes on for a frame.
     pub(super) fn step(&mut self, held: f32, ground: &Ground) -> Option<End> {
         let dashes = matches!(self.state, State::Dash { .. });
-        self.accelerate(held, dashes && ground.in_dream(self.at));
+        let in_dream = dashes && ground.in_dream(self.at);
+        self.recover(ground);
+        self.accelerate(held, in_dream);
         let red = matches!(self.state, State::Dash { left: None, .. });
         let blocked = self.slide(ground, dashes);
         if blocked && red {
             self.state = State::Normal;
         }
-        if ground.kills(self.at, self.speed) {
+        if in_dream && !ground.in_dream(self.at) {
+            self.state = State::Normal;
+        }
+        if ground.hurts(self.body(self.at), self.speed) {
             return Some(End::Died);
         }
         ground.beyond(self.at).or_else(|| self.stands(ground, dashes).then_some(End::Landed))
     }
 
+    pub(super) fn body(&self, at: Vec2) -> Rect {
+        Ground::body_of(at, self.crouched)
+    }
+
+    /// Gives back the speed lost against a wall that is no longer there.
+    fn recover(&mut self, ground: &Ground) {
+        let (speed, left) = self.kept;
+        if left <= 0.0 {
+            return;
+        }
+        let blocked = ground.hits(self.body(self.at + vec2(speed.signum(), 0.0)), false);
+        let turned = sign(self.speed.x) == -speed.signum();
+        if !blocked && !turned {
+            self.speed.x = speed;
+        }
+        self.kept.1 = if blocked && !turned { left - STEP } else { 0.0 };
+    }
+
     fn stands(&self, ground: &Ground, dashes: bool) -> bool {
         let falls = self.speed.y >= 0.0 && !dashes;
         falls && ground.holds(self.at)
+    }
+
+    fn land(&mut self) {
+        if !std::mem::take(&mut self.dives) {
+            return;
+        }
+        self.speed.x *= ULTRA;
+        self.crouched = true;
+        if let State::Dash { toward, .. } = &mut self.state {
+            *toward = vec2(toward.x.signum(), 0.0);
+        }
     }
 
     /// Moves pixel by pixel, one axis after the other. Tells whether something was in the way.
@@ -243,16 +296,19 @@ impl Flight {
         while left != 0.0 {
             let by = left.clamp(-1.0, 1.0);
             let next = self.at + vec2(by, 0.0);
-            if !ground.blocks(next, dashes) {
+            if !ground.hits(self.body(next), dashes) {
                 self.at = next;
                 left -= by;
                 continue;
             }
             let beside = (1..=CORNER).flat_map(|i| [-i, i]).map(|y| next + vec2(0.0, y as f32));
-            let free = beside.into_iter().find(|place| !ground.blocks(*place, dashes));
+            let free = beside.into_iter().find(|place| !ground.hits(self.body(*place), dashes));
             match free.filter(|_| dashes && self.speed.y == 0.0) {
                 Some(place) => self.at = place,
                 None => {
+                    if self.kept.1 <= 0.0 {
+                        self.kept = (self.speed.x, KEPT);
+                    }
                     self.speed.x = 0.0;
                     blocked = true;
                     break;
@@ -265,19 +321,23 @@ impl Flight {
             let by = left.clamp(-1.0, 1.0);
             let next = self.at + vec2(0.0, by);
             if by > 0.0 && ground.platform_between(self.at, next) {
+                self.land();
                 break;
             }
-            if !ground.blocks(next, dashes) {
+            if !ground.hits(self.body(next), dashes) {
                 self.at = next;
                 left -= by;
                 continue;
             }
             let side = self.speed.x;
             let beside = (1..=CORNER).flat_map(|i| [-i, i]).filter(|i| *i as f32 * side >= 0.0);
-            let free = beside.map(|x| next + vec2(x as f32, 0.0)).find(|place| !ground.blocks(*place, dashes));
+            let free = beside.map(|x| next + vec2(x as f32, 0.0)).find(|place| !ground.hits(self.body(*place), dashes));
             match free.filter(|_| by < 0.0) {
                 Some(place) => self.at = place,
                 None => {
+                    if by > 0.0 {
+                        self.land();
+                    }
                     self.speed.y = self.speed.y.max(0.0);
                     self.rising.1 = 0.0;
                     blocked = true;

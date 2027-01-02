@@ -10,8 +10,9 @@ use crate::map::physics::{hitboxes, End, Hitbox};
 use crate::map::room::{Room, TILE_PX};
 
 const BODY: Vec2 = vec2(8.0, 11.0);
-/// The part of her body that spikes and such look for.
-const FRAIL: f32 = 9.0;
+const CROUCHED: f32 = 6.0;
+/// Her feet are not hurt by what is beside them.
+const FEET: f32 = 2.0;
 
 /// Objects as hard as tiles.
 const SOLID: [&str; 27] = [
@@ -116,11 +117,19 @@ impl Ground {
     }
 
     pub fn body(at: Vec2) -> Rect {
-        Rect::from_min_size(pos2(at.x - BODY.x / 2.0, at.y - BODY.y), BODY)
+        Self::body_of(at, false)
+    }
+
+    pub fn body_of(at: Vec2, crouched: bool) -> Rect {
+        let height = if crouched { CROUCHED } else { BODY.y };
+        Rect::from_min_size(pos2(at.x - BODY.x / 2.0, at.y - height), vec2(BODY.x, height))
     }
 
     pub fn blocks(&self, at: Vec2, dashes: bool) -> bool {
-        let body = Self::body(at);
+        self.hits(Self::body(at), dashes)
+    }
+
+    pub fn hits(&self, body: Rect, dashes: bool) -> bool {
         let cell = |side: f32| (side / TILE_PX).floor().max(0.0) as usize;
         let last = |side: f32| ((side / TILE_PX).ceil().max(0.0) as usize).max(1);
         let rows = self.solid_tiles.iter().take(last(body.max.y)).skip(cell(body.min.y));
@@ -146,13 +155,17 @@ impl Ground {
 
     pub fn holds(&self, at: Vec2) -> bool {
         let below = at + vec2(0.0, 1.0);
-        self.blocks(below, false) || self.platform_between(at, below)
+        // What is over her head does not hold her.
+        self.hits(Self::body_of(below, true), false) || self.platform_between(at, below)
     }
 
     /// Spikes only hurt those who go against them.
     pub fn kills(&self, at: Vec2, speed: Vec2) -> bool {
-        let body = Self::body(at);
-        let frail = Rect::from_min_size(body.min, vec2(BODY.x, FRAIL));
+        self.hurts(Self::body(at), speed)
+    }
+
+    pub fn hurts(&self, body: Rect, speed: Vec2) -> bool {
+        let frail = Rect::from_min_max(body.min, body.max - vec2(0.0, FEET));
         let burns = self.circles.iter().any(|(center, radius)| {
             let nearest = center.clamp(frail.min, frail.max);
             nearest.distance(*center) < *radius
