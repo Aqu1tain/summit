@@ -69,8 +69,11 @@ impl Mods {
 
     /// First mod providing the file, as the game would resolve it.
     pub fn read(&self, file: &str) -> Option<Vec<u8>> {
-        let own = self.own.borrow().as_ref().and_then(|folder| fs::read(folder.join(file)).ok());
-        own.or_else(|| self.mods.iter().find_map(|m| m.read(file)))
+        self.read_own(file).or_else(|| self.mods.iter().find_map(|m| m.read(file)))
+    }
+
+    pub fn read_own(&self, file: &str) -> Option<Vec<u8>> {
+        self.own.borrow().as_ref().and_then(|folder| fs::read(folder.join(file)).ok())
     }
 
     pub fn work_in(&self, folder: Option<PathBuf>) {

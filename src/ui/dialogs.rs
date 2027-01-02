@@ -13,7 +13,7 @@ use crate::ui::panels::{LARGE_PICTURE, SHOT_BUDGET};
 use crate::ui::picture::Picture;
 use crate::ui::theme::{primary_button, TEXT, TEXT_MUTED};
 use crate::ui::widgets::{dialog, field, keys, paint_text, question, row, section};
-use crate::ui::{canvas, form, help, palette, tilesets, transitions};
+use crate::ui::{canvas, faces, form, help, palette, tilesets, transitions};
 
 fn map_picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("Celeste map", &["bin"])
@@ -158,6 +158,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         Dialog::SavePrefab(name) => save_prefab(editor, ctx, name),
         Dialog::PickBackground => pick_background(editor, ctx),
         Dialog::Transition(draft) => transitions::show(editor, ctx, draft.map(|draft| *draft)),
+        Dialog::Character(draft) => faces::show(editor, ctx, draft),
         Dialog::Tileset(draft) => tilesets::show(editor, ctx, draft),
     }
 }

@@ -451,6 +451,13 @@ fn decal_name(path: &str) -> Option<String> {
     (digits < 2 || is_first_frame).then(|| name.to_string())
 }
 
+/// An image of the game that is alone in its file.
+pub fn decode_file(path: &Path) -> io::Result<ColorImage> {
+    let mut image = PackedImage::new(BufReader::new(File::open(path)?))?;
+    let [width, height] = image.size;
+    image.part(Pos2::ZERO, egui::vec2(width as f32, height as f32))
+}
+
 pub fn decode_png(png: &[u8]) -> Option<ColorImage> {
     let image = image::load_from_memory(png).ok()?.to_rgba8();
     let size = [image.width() as usize, image.height() as usize];

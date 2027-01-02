@@ -2,6 +2,7 @@ pub mod art;
 pub mod camera;
 pub mod catalog;
 pub mod categories;
+pub mod characters;
 pub mod clipboard;
 pub mod contents;
 mod edit;

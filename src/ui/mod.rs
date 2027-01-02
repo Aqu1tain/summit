@@ -4,6 +4,7 @@ pub mod decor;
 pub mod dialogs;
 pub mod docks;
 pub mod effects_of_decals;
+pub mod faces;
 pub mod form;
 pub mod glowing;
 pub mod help;

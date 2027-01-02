@@ -28,7 +28,7 @@ use crate::play::recording::{self, Recording};
 use crate::play::{find_game, Playtest, Start, Status};
 use crate::project::Project;
 use crate::ui::tools::Tool;
-use crate::ui::tilesets;
+use crate::ui::{faces, tilesets};
 use crate::ui::transitions::Draft;
 
 const CHECK_AFTER: Duration = Duration::from_millis(600);
@@ -50,6 +50,8 @@ pub enum Dialog {
     Transition(Option<Box<Draft>>),
     /// A tileset being made or changed.
     Tileset(Box<tilesets::Draft>),
+    /// A character being made, for a line of the text being written.
+    Character(Box<faces::Draft>),
 }
 
 #[derive(Default)]
@@ -383,9 +385,10 @@ impl CelesteMapEditor {
 
     /// Files of the mod of the map go before those of other mods.
     pub fn work_in_project_of(&mut self, map: &Path) {
-        let Some(assets) = &self.assets else { return };
+        let Some(assets) = &mut self.assets else { return };
         let project = Project::of_map(map, &assets.mods_dir());
         assets.mods.work_in(project.map(|project| project.folder));
+        assets.reload_portraits();
         self.watch = Default::default();
     }
 

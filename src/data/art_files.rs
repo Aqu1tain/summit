@@ -116,6 +116,13 @@ pub fn with_decal(xml: &str, path: &str, properties: &[Property]) -> String {
     with_mark(xml, changed)
 }
 
+/// Adds an element at the end of a file, which is made if it is empty.
+pub fn with_element(xml: &str, root: &str, element: &str) -> String {
+    let empty = format!("<{root}>\n</{root}>\n");
+    let xml = if xml.trim().is_empty() { &empty } else { xml };
+    with_mark(xml, before_end(without_mark(xml), root, element))
+}
+
 fn is_decal(element: &Element, path: &str) -> bool {
     element.get("path").is_some_and(|other| other.replace('\\', "/").eq_ignore_ascii_case(path))
 }

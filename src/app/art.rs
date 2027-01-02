@@ -304,14 +304,14 @@ fn open_outside(file: &Path) -> io::Result<()> {
     command.arg(file).spawn().map(drop)
 }
 
-fn write_file(path: &Path, content: &str) -> io::Result<()> {
+pub(super) fn write_file(path: &Path, content: &str) -> io::Result<()> {
     fs::create_dir_all(path.parent().unwrap_or(path))?;
     let draft = path.with_extension("xml.tmp");
     fs::write(&draft, content)?;
     fs::rename(draft, path)
 }
 
-fn write_png(path: &Path, image: &ColorImage) -> io::Result<()> {
+pub(super) fn write_png(path: &Path, image: &ColorImage) -> io::Result<()> {
     fs::create_dir_all(path.parent().unwrap_or(path))?;
     let bytes: Vec<u8> = image.pixels.iter().flat_map(|pixel| pixel.to_srgba_unmultiplied()).collect();
     let [width, height] = image.size.map(|side| side as u32);

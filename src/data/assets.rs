@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::data::animations::{self, Loops, TileSprites};
 use crate::data::celeste_atlas::Atlas;
 use crate::data::mods::Mods;
-use crate::data::portraits::{portraits, Portraits};
+use crate::data::portraits::{portraits, FaceImages, Portraits};
 use crate::data::tile_xml::{load_tilesets, parse_tilesets, Tilesets};
 use crate::map::chapters::{list_chapters, Chapter};
 use crate::map::document::child;
@@ -37,6 +37,7 @@ pub struct CelesteAssets {
     pub loops: Loops,
     pub tile_sprites: TileSprites,
     pub portraits: Portraits,
+    pub faces: FaceImages,
     game_tilesets: [Tilesets; 2],
 }
 
@@ -62,15 +63,13 @@ impl CelesteAssets {
         let sprites = std::iter::once(fs::read(graphics.join("Sprites.xml")).ok())
             .chain(mods.iter().map(|m| m.read("Graphics/Sprites.xml")));
         let sprites: Vec<Vec<u8>> = sprites.flatten().collect();
-        let faces = std::iter::once(fs::read(graphics.join("Portraits.xml")).ok())
-            .chain(mods.iter().map(|m| m.read("Graphics/Portraits.xml")));
-        let faces: Vec<Vec<u8>> = faces.flatten().collect();
         let tile_sprites = fs::read(graphics.join("AnimatedTiles.xml")).unwrap_or_default();
 
         Ok(Self {
             loops: animations::loops(sprites.iter().map(Vec::as_slice)),
             tile_sprites: animations::tile_sprites(&tile_sprites),
-            portraits: portraits(faces.iter().map(Vec::as_slice)),
+            portraits: read_portraits(&content_dir, &mods),
+            faces: FaceImages::new(graphics.join("Atlases/Portraits"), mods.clone()),
             atlas,
             mods,
             plugins,
@@ -121,6 +120,11 @@ impl CelesteAssets {
         problem
     }
 
+    pub fn reload_portraits(&mut self) {
+        self.portraits = read_portraits(&self.content_dir, &self.mods);
+        self.faces.forget();
+    }
+
     pub fn maps_dir(&self) -> PathBuf {
         self.content_dir.join("Maps")
     }
@@ -128,6 +132,15 @@ impl CelesteAssets {
     pub fn mods_dir(&self) -> PathBuf {
         mods_dir(&self.content_dir)
     }
+}
+
+/// Those of the mod being worked on are read last, even if it is newer than the others.
+fn read_portraits(content_dir: &Path, mods: &Mods) -> Portraits {
+    const FILE: &str = "Graphics/Portraits.xml";
+    let of_game = fs::read(content_dir.join(FILE)).ok();
+    let files = std::iter::once(of_game).chain(mods.iter().map(|m| m.read(FILE))).chain([mods.read_own(FILE)]);
+    let files: Vec<Vec<u8>> = files.flatten().collect();
+    portraits(files.iter().map(Vec::as_slice))
 }
 
 /// Where Summit keeps its own files.
