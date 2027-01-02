@@ -90,16 +90,67 @@ local function getSpinnerSprite(entity, foreground)
     end
 end
 
+-- Summit: spinners of a room by cells as large as their reach, to only look at close ones.
+local cellsOfRooms = setmetatable({}, {__mode = "k"})
+
+local function getCells(room)
+    if cellsOfRooms[room] then
+        return cellsOfRooms[room]
+    end
+
+    local cells = {}
+
+    for index, target in ipairs(room.entities) do
+        if target._name == spinner.name and target.x and target.y then
+            local key = math.floor(target.x / 24) .. "," .. math.floor(target.y / 24)
+
+            cells[key] = cells[key] or {}
+            table.insert(cells[key], {index = index, entity = target})
+        end
+    end
+
+    cellsOfRooms[room] = cells
+
+    return cells
+end
+
+-- Those before the entity in the room, all of them when it is not there.
+local function getEarlierNeighbours(room, entity)
+    local cells = getCells(room)
+    local column, row = math.floor(entity.x / 24), math.floor(entity.y / 24)
+    local found, own = {}, math.huge
+
+    for x = column - 1, column + 1 do
+        for y = row - 1, row + 1 do
+            for _, spinner in ipairs(cells[x .. "," .. y] or {}) do
+                found[#found + 1] = spinner
+
+                if spinner.entity == entity then
+                    own = spinner.index
+                end
+            end
+        end
+    end
+
+    table.sort(found, function(a, b) return a.index < b.index end)
+
+    local earlier = {}
+
+    for _, spinner in ipairs(found) do
+        if spinner.index < own then
+            earlier[#earlier + 1] = spinner.entity
+        end
+    end
+
+    return earlier
+end
+
 local function getConnectionSprites(room, entity)
     -- TODO - This can create some overlaps, can be improved later
 
     local sprites = {}
 
-    for _, target in ipairs(room.entities) do
-        if target == entity then
-            break
-        end
-
+    for _, target in ipairs(getEarlierNeighbours(room, entity)) do
         if entity._name == target._name and not target.dust and entity.attachToSolid == target.attachToSolid then
             if utils.distanceSquared(entity.x, entity.y, target.x, target.y) < spinnerConnectionDistanceSquared then
                 local connectorData = {
