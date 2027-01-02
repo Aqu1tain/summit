@@ -12,8 +12,8 @@ use crate::ui::menus::{self, Entry, Item};
 
 const QUIT: &str = "quit";
 
-/// Label, whether it can be clicked and whether it is checked. Lines have none.
-type Shown = Option<(String, bool, Option<bool>)>;
+/// Label, keys, whether it can be clicked and whether it is checked. Lines have none.
+type Shown = Option<(String, String, bool, Option<bool>)>;
 
 pub struct SystemMenus {
     /// What the bar shows, one list of entries per menu.
@@ -60,7 +60,9 @@ pub fn update(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
 fn summary(entry: &Entry) -> Shown {
     match entry {
         Entry::Line => None,
-        Entry::Item(item) => Some((item.label.clone(), item.enabled, item.checked)),
+        Entry::Item(item) => {
+            Some((item.label.clone(), item.keys.clone(), item.enabled, item.checked))
+        }
     }
 }
 

@@ -21,6 +21,8 @@ Priorities come from what mapmakers report on r/celestegame, on the issue tracke
 | P2 | Prefabs | Done |
 | P2 | Camera and physics simulation | Springs, jumps and camera frame |
 | P2 | Visual history | Versions open as references, without thumbnails |
+| P2 | Groups, areas and alignment | Done, groups are the ones Lönn reads |
+| P2 | Tileset and decal registry editors | Not started |
 | P2 | Playtest analytics | Done without a companion mod, no comments from testers yet |
 | P3 | Real-time collaboration | To be evaluated |
 

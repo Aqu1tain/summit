@@ -2,7 +2,7 @@ use eframe::egui::{Pos2, Rect, Vec2};
 
 const PIXEL_SCALE: f32 = 2.5;
 /// Far enough to fit the largest map of the game on a small screen.
-const ZOOM_RANGE: std::ops::RangeInclusive<f32> = 0.002..=8.0;
+const ZOOM_RANGE: std::ops::RangeInclusive<f32> = 0.001..=8.0;
 const FRAME_MARGIN: f32 = 0.9;
 
 /// Maps Celeste pixels to screen points.
@@ -104,7 +104,7 @@ mod tests {
         assert_close(framed.center(), viewport.center());
         assert!(viewport.contains_rect(framed));
 
-        let farewell = Rect::from_min_size(pos2(0.0, 0.0), vec2(88000.0, 12000.0));
+        let farewell = Rect::from_min_size(pos2(0.0, 0.0), vec2(147000.0, 12000.0));
         let small = Rect::from_min_size(pos2(260.0, 40.0), vec2(736.0, 700.0));
         camera.frame(farewell, small);
         assert!(small.contains_rect(camera.rect_to_screen(farewell)));
