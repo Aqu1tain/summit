@@ -1,3 +1,6 @@
+// Without it, Windows opens a terminal next to the window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use eframe::egui::vec2;
 use summit::app::{Action, CelesteMapEditor};
 use summit::data::assets::config_dir;
