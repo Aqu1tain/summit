@@ -8,12 +8,17 @@ Summit is a graphical editor for Celeste maps. It reads and writes the game's bi
 
 - Draws rooms with the game's own tiles, decals and sprites, and runs the Lönn plugins of installed mods
 - Brushes, shapes and fills with autotiling, for both tile layers
+- Takes any part of a room, tiles and objects together, to move or repeat it
 - Finds objects by what players call them: `spike ball` gives Crystal Spinners
 - Edits one object or fifty at once, with handles on the map and every setting explained
-- Creates, moves, resizes and duplicates rooms, and copies them from a map to another
+- Lists what a room is made of, and selects every object of a kind in one click
+- Groups objects the way Lönn does, lines them up and spaces them evenly
+- Creates, moves, resizes and duplicates rooms, one or several, and copies them from a map to another
+- Keeps the whole map in sight in a corner, and reopens maps where you left them
+- Saves a room or the whole map as a picture
 - Plays the map in Celeste with F5, unsaved changes included, and follows the player live
 - Shows deaths, paths, hesitations and time per room after each test, yours or those you import
-- Previews backgrounds as the game frames them, and takes them from any chapter
+- Previews backgrounds, effects and lights as the game frames them, and takes them from any chapter
 - Lists what would break in the game, with a button to fix it
 - Shows hitboxes, and where springs and jumps lead
 - Keeps prefabs whose copies can be updated together
@@ -44,19 +49,25 @@ Cmd+K (Ctrl+K elsewhere) reaches every command, room and object by name.
 
 | Key | Action |
 |---|---|
-| V, B, U, L, G, P, M, K | Select, Brush, Rectangle, Line, Fill, Place, Rooms, Backgrounds |
-| F5, Shift+F5, F6 | Play the room, from the beginning, from the cursor |
-| Left and right click | Draw and erase, or place and edit |
-| Alt+drag, Cmd+D | Copy, duplicate |
-| R, Shift+H, Shift+V, N | Rotate, mirror, add a node |
-| I | Take the tile or object under the cursor |
-| 1 to 9 | Favorite objects, with their settings |
-| T, [ and ] | Other tile layer, brush size |
-| X | Move by pixels |
-| C | Player view |
-| Tab | Switch between the map and the reference |
+| ? | Every shortcut |
+| V, A, P | Select, Area, Place |
+| B, U, O, L, G | Brush, Rectangle, Ellipse, Line, Fill |
+| M, K | Rooms, Backgrounds |
+| S | Last tool |
+| F5, Shift+F5, F6 | Play the room, from the beginning, from the mouse |
+| Left and right drag | Draw and erase, or place and edit |
+| Double click | Select every object alike in the room |
+| Cmd+F, 1 to 9 | Find an object to place, favorites |
+| Shift+drag with Place | Place a trail |
+| Alt+drag, Cmd+D | Copy, duplicate with the same step again |
+| Cmd+G, Shift+Cmd+G | Group, ungroup |
+| R, Shift+H, Shift+V, N, F | Rotate, flip, add a node, change decal side |
+| Alt+click with Fill | Replace a tile in the whole room |
+| I, T, [ and ] | Pick, other tile layer, brush size |
+| Space, Alt+arrows, Z | Pan, next room over, fit |
+| C, H, Tab | Player view, hide the panels, reference map |
 
-Panning, drawing and zooming can be bound to other keys in View > Key bindings.
+Panning, drawing and zooming can be bound to other keys in Help > Key bindings. Those win over the keys of the tools.
 
 ## Project Structure
 
