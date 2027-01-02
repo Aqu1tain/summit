@@ -274,6 +274,13 @@ impl CelesteMapEditor {
         self.tool = Tool::Place;
     }
 
+    pub fn is_placing(&self, index: usize) -> bool {
+        let entry = &self.catalog.entries[index];
+        self.placing.as_ref().is_some_and(|placing| {
+            placing.layer == entry.layer && placing.name == entry.name
+        })
+    }
+
     pub fn place_entry(&mut self, index: usize) {
         let entry = &self.catalog.entries[index];
         let plugins = self.assets.as_ref().and_then(|a| a.plugins.as_ref());

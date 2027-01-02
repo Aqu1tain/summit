@@ -187,7 +187,7 @@ fn start(editor: &mut CelesteMapEditor, response: &Response, erase: bool) {
     editor.gesture = Some(match editor.tool {
         Tool::Select => start_select(editor, response, p, erase),
         Tool::Area => start_area(editor, p, erase, modifiers(response).alt),
-        Tool::Place if erase => start_select(editor, response, p, true),
+        Tool::Place if erase || editor.placing.is_none() => start_select(editor, response, p, true),
         Tool::Place => start_place(editor, response, p),
         Tool::Rooms => start_rooms(editor, p, erase, modifiers(response).shift),
         Tool::Fill => fill(editor, p, erase, modifiers(response).alt),
@@ -812,6 +812,9 @@ fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
         Key::S => editor.tool = editor.last_tools[1],
         Key::Z => editor.show_work(),
         Key::H if !held.shift => editor.panels_hidden = !editor.panels_hidden,
+        Key::Escape if editor.tool == Tool::Place && editor.placing.is_some() && editor.gesture.is_none() => {
+            editor.placing = None;
+        }
         Key::Escape => {
             editor.area = None;
             editor.cancel_gesture();

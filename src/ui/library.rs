@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::app::categories::Category;
 use crate::app::favorites::SLOTS;
 use crate::app::groups;
-use crate::app::CelesteMapEditor;
+use crate::app::{CelesteMapEditor, Placing};
 use crate::data::tile_xml::Tileset;
 use crate::map::arrange::Arrangement;
 use crate::map::items::{Layer, TileLayer};
@@ -24,6 +24,7 @@ use crate::ui::widgets::{icon_button, paint_text, row, search, section};
 
 const ROW_HEIGHT: f32 = 40.0;
 const CONTENTS_ROW: f32 = 32.0;
+const SETTING_HEIGHT: f32 = 36.0;
 const MANY_TILESETS: usize = 30;
 const THUMBNAIL: f32 = 32.0;
 const PREVIEW_BUDGET: Duration = Duration::from_millis(4);
@@ -166,16 +167,25 @@ fn objects(editor: &mut CelesteMapEditor, ui: &mut Ui) {
             editor.place_entry(first);
         }
     }
-    let settings_height = if editor.placing.is_some() { 264.0 } else { 0.0 };
-    let list_height = (ui.available_height() - settings_height).max(ROW_HEIGHT * 3.0);
+    let settings = editor.placing.as_ref().map_or(Vec::new(), |placing| placing_fields(editor, placing));
+    let settings_height = match editor.placing {
+        Some(_) => 52.0 + settings.len() as f32 * SETTING_HEIGHT,
+        None => 0.0,
+    };
+    let room = ui.available_height();
+    let list_height = (room - settings_height.min(room / 2.0)).max(ROW_HEIGHT * 3.0);
     if found.is_empty() {
         ui.label("Nothing by that name");
         return;
     }
     if let Some(index) = results(editor, ui, &found, list_height) {
-        editor.place_entry(index);
+        // Chosen again, an object is put back.
+        match editor.is_placing(index) {
+            true => editor.placing = None,
+            false => editor.place_entry(index),
+        }
     }
-    placing_settings(editor, ui);
+    placing_settings(editor, ui, &settings);
 }
 
 /// Searching looks everywhere, as one may not know what an object is for.
@@ -217,10 +227,7 @@ fn results(editor: &CelesteMapEditor, ui: &mut Ui, found: &[usize], height: f32)
             ui.spacing_mut().item_spacing.y = 0.0;
             for &index in &found[rows] {
                 let entry = &editor.catalog.entries[index];
-                let selected = editor
-                    .placing
-                    .as_ref()
-                    .is_some_and(|p| p.layer == entry.layer && p.name == entry.name);
+                let selected = editor.is_placing(index);
                 let kind = (entry.layer == Layer::Triggers).then_some("Trigger");
                 let detail = kind.into_iter().chain(entry.mods.iter().map(String::as_str));
                 let detail = detail.collect::<Vec<_>>().join(", ");
@@ -282,23 +289,34 @@ fn favorites(editor: &mut CelesteMapEditor, ui: &mut Ui) {
 }
 
 /// Settings of the next objects, so that they come out right the first time.
-fn placing_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+fn placing_settings(editor: &mut CelesteMapEditor, ui: &mut Ui, fields: &[Field]) {
     let Some(placing) = &editor.placing else { return };
-    ui.separator();
-    title(ui, &placing.name);
-    let fields: Vec<Field> = fields_of(editor, placing.layer, &placing.item)
-        .into_iter()
-        .filter(|field| field.key != "x" && field.key != "y")
-        .collect();
     let item = placing.item.clone();
+    ui.separator();
+    let mut put_back = false;
+    ui.horizontal(|ui| {
+        title(ui, &placing.name);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            put_back = icon_button(ui, icons::CLOSE, "Place nothing", "Esc").clicked();
+        });
+    });
+    if put_back {
+        editor.placing = None;
+        return;
+    }
     let change = egui::ScrollArea::vertical()
         .id_source("placing")
         .auto_shrink([false; 2])
-        .show(ui, |ui| form::show(ui, "placing", &fields, &item))
+        .show(ui, |ui| form::show(ui, "placing", fields, &item))
         .inner;
     if let (Some((key, value)), Some(placing)) = (change, &mut editor.placing) {
         placing.item[key] = value;
     }
+}
+
+fn placing_fields(editor: &CelesteMapEditor, placing: &Placing) -> Vec<Field> {
+    let fields = fields_of(editor, placing.layer, &placing.item).into_iter();
+    fields.filter(|field| field.key != "x" && field.key != "y").collect()
 }
 
 pub fn fields_of(editor: &CelesteMapEditor, layer: Layer, item: &Value) -> Vec<Field> {

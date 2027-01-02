@@ -781,3 +781,24 @@ fn moving_within_a_room_asks_nothing() {
     session.drag((at("x"), at("y")), (at("x") + 16.0, at("y")));
     assert!(session.editor.dropped.is_none());
 }
+
+#[test]
+fn what_is_being_placed_can_be_put_back() {
+    let mut session = Session::with_tool("put-back", Tool::Place);
+    session.editor.placing = Some(Placing {
+        name: "Spring".into(),
+        layer: Layer::Entities,
+        shape: Shape::Point,
+        nodes: 0,
+        item: json!({ "__name": "spring" }),
+    });
+    session.press(Key::Escape, Modifiers::default());
+    assert!(session.editor.placing.is_none());
+
+    let (count, x) = (session.entity_count(), session.item(REFILL)["x"].as_f64().unwrap() as f32);
+    session.click(session.at(160.0, 20.0));
+    assert_eq!(session.entity_count(), count);
+    let y = session.item(REFILL)["y"].as_f64().unwrap() as f32;
+    session.click(session.at(x, y));
+    assert_eq!(session.editor.selection.parts, [Part { item: REFILL, node: None }]);
+}

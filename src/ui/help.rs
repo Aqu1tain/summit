@@ -28,6 +28,7 @@ const COLUMNS: [&[Section]; 3] = [
         ("Objects", &[
             ("Cmd F", "Find an object to place"),
             ("1 to 9", "Favorites"),
+            ("Esc", "Put back what is being placed"),
             ("Shift drag", "Place a trail"),
             ("Double click", "Select all alike"),
             ("Alt drag", "Move a copy"),
