@@ -20,6 +20,7 @@ Summit is a graphical editor for Celeste maps. It reads and writes the game's bi
 - Saves a room or the whole map as a picture
 - Plays the map in Celeste with F5, unsaved changes included, and follows the player live
 - Adds a Back to Summit button to the pause menu of tests, which closes the game and shows deaths and time per room, paths and hesitations. Tests of others can be imported
+- Shows the transitions of the game to pick one, and makes new ones out of shapes
 - Previews backgrounds, effects and lights as the game frames them, and takes them from any chapter
 - Lists what would break in the game, with a button to fix it
 - Shows hitboxes, and where springs and jumps lead

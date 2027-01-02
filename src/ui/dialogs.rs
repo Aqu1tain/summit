@@ -10,7 +10,7 @@ use crate::plugins::Field;
 use crate::ui::theme::{primary_button, TEXT, TEXT_MUTED};
 use crate::ui::picture::Picture;
 use crate::ui::widgets::{dialog, field, keys, paint_text, question, row, section};
-use crate::ui::{form, help, palette};
+use crate::ui::{form, help, palette, transitions};
 
 fn map_picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("Celeste map", &["bin"])
@@ -154,6 +154,7 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         }
         Dialog::SavePrefab(name) => save_prefab(editor, ctx, name),
         Dialog::PickBackground => pick_background(editor, ctx),
+        Dialog::Transition(draft) => transitions::show(editor, ctx, draft.map(|draft| *draft)),
     }
 }
 
@@ -262,6 +263,11 @@ fn map_settings(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let meta = with_meta_defaults(&editor.map_settings());
     let open = dialog(ctx, "Map settings", 440.0, |ui| {
         ui.label(RichText::new("Empty settings keep those of the game").color(TEXT_MUTED));
+        form::row(ui, "Transition", "When Madeline dies, and around the map", |ui| {
+            if ui.button(transitions::label(&editor.transition())).clicked() {
+                editor.dialog = Some(Dialog::Transition(None));
+            }
+        });
         egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
             for (title, open, fields) in meta_sections() {
                 section(ui, title, open, |ui| {
@@ -284,7 +290,7 @@ fn map_settings(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
             editor.reload_tilesets();
         }
     }
-    if open {
+    if open && editor.dialog.is_none() {
         editor.dialog = Some(Dialog::MapSettings);
     }
 }
@@ -347,7 +353,6 @@ fn meta_sections() -> Vec<(&'static str, bool, Vec<Field>)> {
             number("BloomBase", "Bloom base", ""),
             number("BloomStrength", "Bloom strength", ""),
             text("ColorGrade", "Color grade", ""),
-            text("Wipe", "Wipe", "Like Celeste.AngledWipe"),
         ]),
         ("Sound", false, vec![
             text("audiostate.Music", "Music", "Event, like event:/music/lvl1/main"),

@@ -47,6 +47,11 @@ fn group_by_chapter(paths: impl Iterator<Item = PathBuf>) -> Vec<Chapter> {
     chapters
 }
 
+/// How the screen goes black in each chapter.
+const WIPES: [&str; 11] = [
+    "Curtain", "Angled", "Dream", "KeyDoor", "Wind", "Drop", "Fall", "Mountain", "Curtain", "Heart", "Starfield",
+];
+
 /// Writes in a copy of a chapter what the game only sets for the original, such as
 /// the lack of a dash in the prologue. Settings already in the map win.
 pub fn keep_rules(document: &mut Document, stem: &str) {
@@ -57,6 +62,7 @@ pub fn keep_rules(document: &mut Document, stem: &str) {
     for (key, value) in settings.as_object().into_iter().flatten() {
         set_if_missing(meta, key, value);
     }
+    set_if_missing(meta, "Wipe", &format!("Celeste.{}Wipe", WIPES[number as usize]).into());
     set_if_missing(child_or_insert(meta, "mode"), "Inventory", &inventory.into());
     for room in 0..document.levels.len() {
         document.level_mut(room).map(mark_default_spawn);

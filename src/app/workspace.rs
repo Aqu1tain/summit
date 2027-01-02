@@ -28,6 +28,7 @@ use crate::play::recording::{self, Recording};
 use crate::play::{find_game, Playtest, Start, Status};
 use crate::project::Project;
 use crate::ui::tools::Tool;
+use crate::ui::transitions::Draft;
 
 const CHECK_AFTER: Duration = Duration::from_millis(600);
 /// Spent on each frame, which leaves time for the rest at 120 frames per second.
@@ -44,6 +45,8 @@ pub enum Dialog {
     Recover(Unsaved),
     SavePrefab(String),
     PickBackground,
+    /// The gallery of transitions, or the one being made.
+    Transition(Option<Box<Draft>>),
 }
 
 #[derive(Default)]

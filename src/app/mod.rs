@@ -12,6 +12,7 @@ pub mod shortcuts;
 pub mod favorites;
 pub mod selection;
 pub mod texts;
+pub mod transitions;
 pub mod workspace;
 
 use std::collections::BTreeMap;
@@ -46,6 +47,7 @@ use crate::map::room::Room;
 use crate::map::styles::Side;
 use crate::ui::picture::Picture;
 use crate::ui::tools::{self, Gesture, Tool};
+use crate::ui::transitions::Gallery;
 #[cfg(target_os = "macos")]
 use crate::ui::system_menus::{self, SystemMenus};
 use crate::ui::docks::{self, Docks};
@@ -160,6 +162,7 @@ pub struct CelesteMapEditor {
     pub safety: Safety,
     pub prefabs: BTreeMap<String, Prefab>,
     pub writing: Writing,
+    pub gallery: Gallery,
     pub style: Option<(Side, usize)>,
     pub error: Option<String>,
     /// A word on what just worked, shown for a moment.
@@ -227,6 +230,7 @@ impl Default for CelesteMapEditor {
             safety: Safety::default(),
             prefabs: BTreeMap::new(),
             writing: Writing::default(),
+            gallery: Gallery::default(),
             style: None,
             error: None,
             notice: None,

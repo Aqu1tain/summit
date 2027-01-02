@@ -107,6 +107,7 @@ fn file(editor: &CelesteMapEditor) -> Vec<Entry> {
         item("Picture of the map…", has_map, |editor, _| save_picture(editor, true)),
         Entry::Line,
         item("Map settings…", has_map, |editor, _| editor.dialog = Some(Dialog::MapSettings)),
+        item("Transition…", has_map, |editor, _| editor.dialog = Some(Dialog::Transition(None))),
         item("Earlier versions…", has_map, |editor, _| editor.dialog = Some(Dialog::Versions)),
         item("Reference map…", has_map, |editor, _| pick_reference(editor)),
         item("Background from another map…", has_map, |editor, _| {

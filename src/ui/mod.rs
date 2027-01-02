@@ -20,4 +20,5 @@ pub mod texts;
 pub mod theme;
 pub mod toolbar;
 pub mod tools;
+pub mod transitions;
 pub mod widgets;

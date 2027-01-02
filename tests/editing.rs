@@ -503,7 +503,7 @@ fn default_keys_never_do_two_things() {
 #[test]
 fn every_dialog_shows_and_closes_with_escape() {
     let mut session = Session::with_tool("dialogs", Tool::Select);
-    let dialogs: [fn() -> Dialog; 8] = [
+    let dialogs: [fn() -> Dialog; 9] = [
         || Dialog::KeyBindings,
         || Dialog::Shortcuts,
         || Dialog::NewProject(Default::default()),
@@ -512,6 +512,7 @@ fn every_dialog_shows_and_closes_with_escape() {
         || Dialog::MapSettings,
         || Dialog::SavePrefab(String::new()),
         || Dialog::PickBackground,
+        || Dialog::Transition(None),
     ];
     for dialog in dialogs {
         session.editor.dialog = Some(dialog());
