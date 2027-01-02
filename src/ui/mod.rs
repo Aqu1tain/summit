@@ -8,6 +8,7 @@ pub mod effects_of_decals;
 pub mod faces;
 pub mod form;
 pub mod glowing;
+pub mod lesson;
 pub mod help;
 pub mod icons;
 pub mod library;

@@ -196,6 +196,11 @@ impl CelesteMapEditor {
         self.playing.folder = Some(folder);
     }
 
+    /// Where Summit keeps its own files.
+    pub fn folder(&self) -> Option<PathBuf> {
+        self.playing.folder.clone()
+    }
+
     /// Work that goes on between the actions of the user.
     pub fn keep_up(&mut self, ctx: &egui::Context) {
         let assets = self.assets.as_ref();

@@ -1009,3 +1009,41 @@ fn simple_mode_shows_less_and_more_is_a_click_away() {
     session.click(more);
     assert!(!session.editor.simple);
 }
+
+#[test]
+fn a_first_room_is_made_step_by_step() {
+    use summit::app::guide::Step;
+    use std::time::Duration;
+    let mut session = Session::start("guide");
+    session.editor.request(Action::Learn);
+    session.frame(vec![]);
+    session.frame(vec![]);
+    let step = |session: &mut Session| {
+        session.frame(vec![]);
+        std::thread::sleep(Duration::from_millis(1000));
+        session.frame(vec![]);
+        session.frame(vec![]);
+        session.editor.guide.as_ref().map(|guide| guide.step)
+    };
+    assert_eq!((session.editor.tool, session.room_count()), (Tool::Rectangle, 1));
+    let at = |session: &Session, x: f32, y: f32| session.editor.camera.to_screen(pos2(x, y));
+    let (from, to) = (at(&session, 4.0, 150.0), at(&session, 140.0, 180.0));
+    session.button(from, PointerButton::Primary, true);
+    session.frame(vec![Event::PointerMoved(to)]);
+    session.button(to, PointerButton::Primary, false);
+    assert_eq!(step(&mut session), Some(Step::Spawn));
+    assert_eq!((step(&mut session), session.entity_count()), (Some(Step::Spawn), 0), "nothing was placed yet");
+
+    session.editor.pointer = Some(pos2(20.0, 140.0));
+    session.editor.add_spawn_here();
+    assert_eq!(step(&mut session), Some(Step::Spikes));
+    assert_eq!((session.editor.tool, session.editor.search.as_str()), (Tool::Place, "spikes"));
+
+    for _ in [Step::Spikes, Step::Strawberry, Step::Passage, Step::Play] {
+        session.editor.next_step();
+    }
+    assert!(session.frame(vec![]).contains("Make it my mod"));
+    session.editor.keep_first_room();
+    assert!(session.editor.guide.is_none());
+    assert!(matches!(&session.editor.dialog, Some(Dialog::NewProject(form)) if form.with_map));
+}

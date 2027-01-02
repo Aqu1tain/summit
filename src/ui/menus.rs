@@ -263,6 +263,7 @@ fn window(editor: &CelesteMapEditor) -> Vec<Entry> {
 
 fn help() -> Vec<Entry> {
     vec![
+        item("First steps", true, |editor, _| editor.request(Action::Learn)),
         with("?", item("Keyboard shortcuts", true, |editor, _| editor.dialog = Some(Dialog::Shortcuts))),
         with("Cmd K", item("Command palette", true, |editor, _| {
             editor.dialog = Some(Dialog::Palette(Default::default()));

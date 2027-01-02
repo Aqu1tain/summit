@@ -4,7 +4,9 @@ use eframe::egui::{
     Sense, SidePanel, Stroke, Ui, Vec2,
 };
 
+use crate::app::guide::Guide;
 use crate::app::CelesteMapEditor;
+use crate::ui::lesson::DONE;
 use crate::ui::theme::{
     HAIRLINE, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY,
 };
@@ -49,6 +51,10 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                     continue;
                 }
                 let button = tool_button(ui, tool, editor.tool == tool, size);
+                if editor.guide.as_ref().and_then(Guide::points_to) == Some(tool) {
+                    let rect = button.rect.expand(1.0);
+                    ui.painter().rect_stroke(rect, Rounding::same(9.0), Stroke::new(2.0, DONE));
+                }
                 if button.clicked() {
                     editor.cancel_gesture();
                     editor.tool = tool;

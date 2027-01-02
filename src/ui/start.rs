@@ -37,6 +37,7 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui) {
             ui.add_space(24.0);
             match &editor.assets {
                 Some(_) => {
+                    first_steps(editor, ui);
                     recent_maps(editor, ui, columns);
                     chapters(editor, ui, columns);
                 }
@@ -60,6 +61,27 @@ fn header(editor: &mut CelesteMapEditor, ui: &mut Ui) {
             }
         });
     });
+}
+
+/// For those who never opened a map.
+fn first_steps(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    if editor.recent.maps().next().is_some() {
+        return;
+    }
+    egui::Frame::none().fill(PANEL).rounding(8.0).inner_margin(20.0).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(RichText::new("New to making maps?").heading().color(TEXT));
+                ui.label("Draw a first room and play it in Celeste, one step at a time");
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.add(primary_button("Make a first room")).clicked() {
+                    editor.start_guide();
+                }
+            });
+        });
+    });
+    ui.add_space(24.0);
 }
 
 fn recent_maps(editor: &mut CelesteMapEditor, ui: &mut Ui, columns: usize) {

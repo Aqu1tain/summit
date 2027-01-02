@@ -9,6 +9,7 @@ mod edit;
 pub mod families;
 pub mod flights;
 pub mod groups;
+pub mod guide;
 pub mod layout;
 pub mod plans;
 pub mod preferences;
@@ -39,6 +40,7 @@ use crate::app::flights::Known;
 use crate::app::shots::Shots;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
+use crate::app::guide::Guide;
 use crate::app::layout::{Layout, Side as WindowSide};
 use crate::app::plans::Plans;
 use crate::app::preferences::{Kept, Preferences};
@@ -63,7 +65,7 @@ use crate::ui::transitions::Gallery;
 use crate::ui::system_menus::{self, SystemMenus};
 use crate::ui::docks::{self, Docks};
 use crate::ui::context::{self, Opened};
-use crate::ui::{canvas, dialogs, panels, start, theme, tilesets, toolbar};
+use crate::ui::{canvas, dialogs, lesson, panels, start, theme, tilesets, toolbar};
 
 const ZOOM_STEP: f32 = 1.2;
 
@@ -117,6 +119,8 @@ pub enum Action {
     Open(PathBuf),
     /// Goes back to the start screen.
     Close,
+    /// Opens the guided first room.
+    Learn,
     Quit,
 }
 
@@ -182,6 +186,7 @@ pub struct CelesteMapEditor {
     pub favorites: Favorites,
 
     pub dialog: Option<Dialog>,
+    pub guide: Option<Guide>,
     /// What a right click opened.
     pub context: Option<Opened>,
     /// What was copied last, which menus can paste.
@@ -261,6 +266,7 @@ impl Default for CelesteMapEditor {
             search_focus: false,
             favorites: Favorites::default(),
             dialog: None,
+            guide: None,
             context: None,
             copied: None,
             reference: None,
@@ -457,6 +463,7 @@ impl CelesteMapEditor {
         match action {
             Action::Open(path) => self.open(&path),
             Action::Close => self.close(),
+            Action::Learn => self.start_guide(),
             Action::Quit => self.quitting = true,
         }
     }
@@ -528,6 +535,7 @@ impl CelesteMapEditor {
     pub fn show_map(&mut self, map: MapFile) {
         self.leave_map();
         (self.plans.held, self.plans.chosen) = (None, None);
+        self.guide = None;
         self.current_room = map.first_room();
         self.map = Some(map);
         self.focus_requested = true;
@@ -616,6 +624,7 @@ impl CelesteMapEditor {
                 None => start::show(self, ui),
             });
         docks::floating(self, ctx);
+        lesson::show(self, ctx);
         context::show(self, ctx);
         dialogs::show(self, ctx);
         dialogs::unsaved_changes(self, ctx);
