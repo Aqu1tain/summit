@@ -803,3 +803,87 @@ fn what_is_being_placed_can_be_put_back() {
     session.click(session.at(x, y));
     assert_eq!(session.editor.selection.parts, [Part { item: REFILL, node: None }]);
 }
+
+#[test]
+fn plans_are_drawn_moved_and_built() {
+    use summit::map::plans::{cells, plans};
+    let mut session = Session::with_tool("plan", Tool::Plan);
+    session.drag((84.0, 44.0), (107.0, 60.0));
+    let planned = |session: &Session| {
+        let plans = plans(session.editor.level(0).unwrap());
+        plans.iter().map(cells).map(|cells| (cells.x, cells.y, cells.width, cells.height)).collect::<Vec<_>>()
+    };
+    assert_eq!(planned(&session), [(10, 5, 4, 3)]);
+    assert_eq!(session.tile(10, 5), '0', "planning leaves the room alone");
+
+    session.drag((90.0, 50.0), (106.0, 66.0));
+    assert_eq!(planned(&session), [(12, 7, 4, 3)]);
+    session.press(Key::ArrowLeft, Modifiers::default());
+    assert_eq!(planned(&session), [(11, 7, 4, 3)]);
+
+    session.editor.build_plan();
+    assert!(planned(&session).is_empty());
+    assert_eq!([session.tile(11, 7), session.tile(14, 9), session.tile(15, 9)], ['3', '3', '0']);
+    session.undo();
+    assert_eq!((planned(&session), session.tile(11, 7)), (vec![(11, 7, 4, 3)], '0'));
+
+    session.editor.plans.chosen = Some((0, 0));
+    session.press(Key::Delete, Modifiers::default());
+    assert!(planned(&session).is_empty());
+    assert_eq!(session.entity_count(), 2, "objects are not what Delete is about here");
+}
+
+#[test]
+fn passages_are_placed_with_a_click_and_stay_in_the_file() {
+    use summit::map::plans::plans;
+    let mut session = Session::with_tool("passage", Tool::Plan);
+    let jump = session.editor.plans.library.iter().position(|plan| plan.name == "Jump a gap").unwrap();
+    session.editor.hold_blueprint(jump, false);
+    session.modifiers = Modifiers::SHIFT;
+    session.click(session.at(160.0, 60.0));
+    session.modifiers = Modifiers::default();
+    session.click(session.at(160.0, 120.0));
+    assert!(session.editor.plans.held.is_none(), "without Shift one click is for one plan");
+    session.click(session.at(20.0, 20.0));
+    assert!(session.editor.plans.chosen.is_none(), "a click beside plans only lets go of them");
+
+    assert!(session.editor.save());
+    session.editor.request(Action::Open(session.path.clone()));
+    session.frame(vec![]);
+    let names = |session: &Session| {
+        let plans = plans(session.editor.level(0).unwrap());
+        plans.iter().map(|plan| plan["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&session), ["Jump a gap", "Jump a gap"]);
+    session.editor.build_all_plans();
+    assert!(names(&session).is_empty());
+    assert!((0..40).any(|x| session.tile(x, 18) == '3'));
+}
+
+#[test]
+fn plans_on_top_are_built_over_the_others() {
+    let mut session = Session::with_tool("order", Tool::Plan);
+    session.editor.plans.sketch = summit::app::plans::Sketch::Note;
+    session.drag((4.0, 4.0), (40.0, 20.0));
+    session.editor.plans.sketch = summit::app::plans::Sketch::Ground;
+    for tile in ['5', '7'] {
+        session.editor.set_tile(tile);
+        session.editor.sketch_plan(0, summit::map::areas::Cells { x: 20, y: 10, width: 3, height: 1 });
+    }
+    session.editor.build_all_plans();
+    assert_eq!(session.tile(21, 10), '7');
+    assert_eq!(summit::map::plans::plans(session.editor.level(0).unwrap()).len(), 1, "notes stay");
+}
+
+#[test]
+fn the_name_of_a_note_is_typed_at_once() {
+    use summit::app::plans::Sketch;
+    let mut session = Session::with_tool("note", Tool::Plan);
+    session.editor.plans.sketch = Sketch::Note;
+    session.drag((84.0, 44.0), (180.0, 90.0));
+    session.frame(vec![Event::Text("boss".to_string())]);
+    session.frame(vec![Event::Text(" here".to_string())]);
+    assert_eq!(session.editor.chosen_plan().unwrap()["name"], "boss here");
+    assert_eq!(session.editor.tool, Tool::Plan, "letters go to the note, not to the tools");
+    assert!(session.editor.plans_to_build().is_empty());
+}

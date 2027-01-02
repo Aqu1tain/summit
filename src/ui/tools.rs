@@ -12,6 +12,7 @@ use crate::data::tile_xml::EMPTY_TILE;
 use crate::map::areas::Cells;
 use crate::map::document::children_mut;
 use crate::map::items::{self, tidy_number, ItemId, Layer, Part, TileLayer};
+use crate::map::plans;
 use crate::map::room::TILE_PX;
 use crate::map::rooms;
 
@@ -29,11 +30,12 @@ pub enum Tool {
     Fill,
     Place,
     Rooms,
+    Plan,
     Decor,
 }
 
 impl Tool {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Select,
         Self::Area,
         Self::Brush,
@@ -43,6 +45,7 @@ impl Tool {
         Self::Fill,
         Self::Place,
         Self::Rooms,
+        Self::Plan,
         Self::Decor,
     ];
 
@@ -57,6 +60,7 @@ impl Tool {
             Self::Fill => "Fill",
             Self::Place => "Place",
             Self::Rooms => "Rooms",
+            Self::Plan => "Plans",
             Self::Decor => "Backgrounds",
         }
     }
@@ -72,6 +76,7 @@ impl Tool {
             Self::Fill => Key::G,
             Self::Place => Key::P,
             Self::Rooms => Key::M,
+            Self::Plan => Key::D,
             Self::Decor => Key::K,
         }
     }
@@ -94,6 +99,7 @@ impl Tool {
             Self::Fill => "Click to fill what is connected, right click empties it, Alt replaces the tile in the whole room",
             Self::Place => "Click to place, drag to size, Shift paints a trail, right click edits an object",
             Self::Rooms => "Drag a room or its edges, drag on empty space for a new one, Shift selects several",
+            Self::Plan => "Drag to plan, drag a plan to move it, Delete removes it, build it from the panel",
             Self::Decor => "Move the mouse to see the decor as the game frames it",
         }
     }
@@ -118,6 +124,8 @@ pub enum Gesture {
     ResizeRoom { from: Pos2, edges: [i8; 2], original: Rect },
     NewRoom { from: Pos2 },
     LassoRooms { from: Pos2, kept: Vec<usize> },
+    MovePlan { from: Pos2, start: Cell },
+    SketchPlan { room: usize, from: Cell },
     Ignored,
 }
 
@@ -191,6 +199,7 @@ fn start(editor: &mut CelesteMapEditor, response: &Response, erase: bool) {
         Tool::Place => start_place(editor, response, p),
         Tool::Rooms => start_rooms(editor, p, erase, modifiers(response).shift),
         Tool::Fill => fill(editor, p, erase, modifiers(response).alt),
+        Tool::Plan => start_plan(editor, p, erase, modifiers(response).shift),
         Tool::Decor => Gesture::Ignored,
         _ => start_tiles(editor, p, erase),
     });
@@ -385,6 +394,46 @@ pub fn placement_position(p: Vec2, shape: Shape, step: f32) -> Vec2 {
     snap(p, step)
 }
 
+fn start_plan(editor: &mut CelesteMapEditor, p: Pos2, drop: bool, again: bool) -> Gesture {
+    if drop {
+        (editor.plans.held, editor.plans.chosen) = (None, None);
+        return Gesture::Ignored;
+    }
+    if editor.plans.held.is_some() {
+        let Some((room, cell)) = editor.spot_of_held() else {
+            editor.tell("Plans go in a room");
+            return Gesture::Ignored;
+        };
+        let plan = editor.plans.held.as_ref().map(|held| held.plan.clone());
+        plan.into_iter().for_each(|plan| editor.add_plan(room, plan, cell));
+        editor.go_to_room(room);
+        if !again {
+            editor.plans.held = None;
+        }
+        return Gesture::Ignored;
+    }
+    editor.plans.chosen = editor.plan_at(p);
+    if let Some(chosen) = editor.plans.chosen {
+        editor.go_to_room(chosen.0);
+        let start = editor.chosen_plan().map(plans::cells).map(|cells| (cells.x, cells.y));
+        if let Some(map) = &mut editor.map {
+            map.begin("Move plan");
+        }
+        return Gesture::MovePlan { from: p, start: start.unwrap_or_default() };
+    }
+    let Some(room) = target_room(editor, p) else { return Gesture::Ignored };
+    let from = editor.map.as_ref().map(|map| map.rooms[room].fg.unbounded_cell_at(p));
+    Gesture::SketchPlan { room, from: from.unwrap_or_default() }
+}
+
+/// Cells of the plan being drawn, once the mouse has moved.
+pub fn sketched_cells(editor: &CelesteMapEditor, room: usize, from: Cell) -> Option<Cells> {
+    let (p, map) = editor.pointer.or(editor.last_pointer).zip(editor.map.as_ref())?;
+    let grid = &map.rooms.get(room)?.fg;
+    let to = grid.unbounded_cell_at(p);
+    (from != to).then(|| Cells::between(from, to).within(grid.size()))?
+}
+
 fn start_rooms(editor: &mut CelesteMapEditor, p: Pos2, edit_only: bool, several: bool) -> Gesture {
     let camera = editor.camera;
     if several {
@@ -501,7 +550,16 @@ fn update(editor: &mut CelesteMapEditor, response: &Response) {
                 });
             }
         }
+        Gesture::MovePlan { from, start } => {
+            let moved = (p - *from) / TILE_PX;
+            let cell = (start.0 + moved.x.round() as i32, start.1 + moved.y.round() as i32);
+            let plan = editor.plans.chosen.zip(editor.chosen_plan().map(plans::cells));
+            if let Some((chosen, _)) = plan.filter(|(_, cells)| (cells.x, cells.y) != cell) {
+                editor.change_plan("Move plan", chosen, |plan| plans::put_at(plan, cell));
+            }
+        }
         Gesture::Shape { .. }
+        | Gesture::SketchPlan { .. }
         | Gesture::Lasso { .. }
         | Gesture::LassoRooms { .. }
         | Gesture::NewRoom { .. }
@@ -620,6 +678,12 @@ fn finish(editor: &mut CelesteMapEditor) {
                 Some(room) if editor.drops_change_room => editor.move_to_room(room),
                 Some(_) => editor.dropped = Some(editor.selection.clone()),
                 None => {}
+            }
+        }
+        Gesture::MovePlan { .. } => editor.give_plan_to_room_below(),
+        Gesture::SketchPlan { room, from } => {
+            if let Some(cells) = sketched_cells(editor, room, from) {
+                editor.sketch_plan(room, cells);
             }
         }
         Gesture::Lasso { from, kept } => {
@@ -816,6 +880,12 @@ fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
         Key::Escape if editor.tool == Tool::Place && editor.placing.is_some() && editor.gesture.is_none() => {
             editor.placing = None;
         }
+        Key::Escape if editor.tool == Tool::Plan && editor.gesture.is_none() => {
+            match editor.plans.held.take() {
+                Some(_) => {}
+                None => editor.plans.chosen = None,
+            }
+        }
         Key::Escape => {
             editor.area = None;
             editor.cancel_gesture();
@@ -827,6 +897,7 @@ fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
         Key::F => editor.swap_decals(),
         Key::N => add_node(editor),
         Key::R => transform(editor, "rotate", if held.shift { -1.0 } else { 1.0 }),
+        Key::H if held.shift && editor.tool == Tool::Plan => editor.flip_held_plan(),
         Key::H if held.shift => transform(editor, "flip", 0.0),
         Key::V if held.shift => transform(editor, "flip", 1.0),
         Key::T => editor.tile_layer = other_layer(editor.tile_layer),
@@ -862,6 +933,10 @@ fn nudge(editor: &mut CelesteMapEditor, direction: Vec2, held: Modifiers) {
         editor.commit();
         return;
     }
+    if editor.tool == Tool::Plan {
+        editor.nudge_plan((direction.x as i32, direction.y as i32));
+        return;
+    }
     if editor.tool == Tool::Rooms {
         let moved = editor.selected_rooms();
         editor.edit("Move room", |doc| rooms::translate(doc, &moved, direction * TILE_PX));
@@ -874,6 +949,10 @@ fn nudge(editor: &mut CelesteMapEditor, direction: Vec2, held: Modifiers) {
 pub fn delete_selection(editor: &mut CelesteMapEditor) {
     if editor.tool == Tool::Area {
         editor.clear_area();
+        return;
+    }
+    if editor.tool == Tool::Plan {
+        editor.remove_plan();
         return;
     }
     editor.edit_selection("Delete", items::remove);
@@ -924,6 +1003,10 @@ pub fn duplicate(editor: &mut CelesteMapEditor) {
     }
     if editor.tool == Tool::Area {
         editor.duplicate_area();
+        return;
+    }
+    if editor.tool == Tool::Plan {
+        editor.duplicate_plan();
         return;
     }
     let Some(mut copies) = editor.selected_objects() else { return };

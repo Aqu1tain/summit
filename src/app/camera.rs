@@ -24,6 +24,11 @@ impl Camera {
         Self { pos: corner.to_vec2() * scale, zoom: scale / PIXEL_SCALE }
     }
 
+    /// For what is drawn from the corner of the map, but stands at this point of it.
+    pub fn seen_from(self, corner: Pos2) -> Self {
+        Self { pos: self.pos - corner.to_vec2() * self.scale(), ..self }
+    }
+
     pub fn zoom(&self) -> f32 {
         self.zoom
     }

@@ -18,7 +18,7 @@ const GROUP_GAP: f32 = 17.0;
 const GROUPS: [&[Tool]; 3] = [
     &[Tool::Select, Tool::Area, Tool::Place],
     &[Tool::Brush, Tool::Rectangle, Tool::Ellipse, Tool::Line, Tool::Fill],
-    &[Tool::Rooms, Tool::Decor],
+    &[Tool::Rooms, Tool::Plan, Tool::Decor],
 ];
 
 pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
@@ -225,6 +225,20 @@ fn icon(tool: Tool) -> Icon {
             "....#......#",
             "....########",
             "............",
+        ],
+        Tool::Plan => [
+            "############",
+            "#oooooooooo#",
+            "#o.......oo#",
+            "#o.......oo#",
+            "#o...#####o#",
+            "#o...#...#o#",
+            "#o...#...oo#",
+            "#o####...oo#",
+            "#o.......oo#",
+            "#o.......oo#",
+            "#oooooooooo#",
+            "############",
         ],
         Tool::Decor => [
             ".........oo.",

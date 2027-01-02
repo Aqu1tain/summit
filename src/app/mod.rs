@@ -10,6 +10,7 @@ pub mod families;
 pub mod flights;
 pub mod groups;
 pub mod layout;
+pub mod plans;
 pub mod preferences;
 pub mod recent;
 pub mod shortcuts;
@@ -39,6 +40,7 @@ use crate::app::shots::Shots;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
 use crate::app::layout::{Layout, Side as WindowSide};
+use crate::app::plans::Plans;
 use crate::app::preferences::{Kept, Preferences};
 use crate::app::recent::Recent;
 use crate::app::selection::Selection;
@@ -77,6 +79,7 @@ pub struct ViewOptions {
     pub grid: bool,
     pub labels: bool,
     pub hitboxes: bool,
+    pub plans: bool,
     /// Lines from switches to what they open.
     pub links: bool,
     /// What the game would frame around the cursor, decor included.
@@ -97,6 +100,7 @@ impl Default for ViewOptions {
             grid: true,
             labels: true,
             hitboxes: false,
+            plans: true,
             links: true,
             player: false,
             tests: false,
@@ -129,6 +133,7 @@ pub struct CelesteMapEditor {
     pub chosen_rooms: Vec<usize>,
     pub groups: Groups,
     pub contents: Contents,
+    pub plans: Plans,
     pub shots: Shots,
     watch: Watch,
     pub flights: Known,
@@ -209,6 +214,7 @@ impl Default for CelesteMapEditor {
             chosen_rooms: Vec::new(),
             groups: Groups::default(),
             contents: Contents::default(),
+            plans: Plans::default(),
             shots: Shots::default(),
             watch: Watch::default(),
             flights: Known::default(),
@@ -288,6 +294,7 @@ impl CelesteMapEditor {
         self.catalog = assets.as_ref().map(Catalog::load).unwrap_or_default();
         self.checks = Checks::new(assets.as_ref());
         self.contents = Contents::default();
+        self.plans.forget_pictures();
         self.assets = assets;
         if let Some(map) = &mut self.map {
             map.reload_assets(self.assets.as_ref());
@@ -314,7 +321,11 @@ impl CelesteMapEditor {
     }
 
     pub fn tile(&self) -> char {
-        self.tiles[self.tile_layer as usize]
+        self.tile_of(self.tile_layer)
+    }
+
+    pub fn tile_of(&self, layer: TileLayer) -> char {
+        self.tiles[layer as usize]
     }
 
     pub fn set_tile(&mut self, tile: char) {
@@ -503,6 +514,7 @@ impl CelesteMapEditor {
 
     pub fn show_map(&mut self, map: MapFile) {
         self.leave_map();
+        (self.plans.held, self.plans.chosen) = (None, None);
         self.current_room = map.first_room();
         self.map = Some(map);
         self.focus_requested = true;

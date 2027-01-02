@@ -17,7 +17,7 @@ use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
 use crate::map::rooms;
 use crate::map::styles::Side;
 use crate::map::tentacles::Hair;
-use crate::ui::{overlays, picture};
+use crate::ui::{overlays, picture, plans};
 use crate::ui::paint::Batch;
 use crate::ui::theme::{self, ACCENT, CANVAS, TEXT};
 use crate::ui::tools::{self, edges_at, Gesture, Tool};
@@ -226,6 +226,9 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     if !player_view {
         overlays::start(editor, painter);
     }
+    if editor.view.plans && !player_view {
+        plans::draw(editor, painter);
+    }
     overlays::flights(editor, painter);
     overlays::live_player(editor, painter);
     draw_selection(editor, painter);
@@ -262,7 +265,7 @@ fn draw_overlay(editor: &CelesteMapEditor, painter: &Painter, room: &Room, curre
     let rect = editor.camera.rect_to_screen(room.bounds);
 
     if let Some(objects) = room.known_objects().filter(|_| editor.view.triggers && !editor.view.player) {
-        draw_triggers(editor, painter, room, objects);
+        draw_triggers(editor, painter, &editor.camera, room, objects);
     }
     let stroke = match current {
         true => Stroke::new(2.0, ACCENT),
@@ -428,13 +431,19 @@ fn draw_tiles(batch: &mut Batch, grid: &TileGrid, fallback: Color32, time: Optio
     batch.images(grid.standing.iter().map(|standing| standing.at(time.unwrap_or_default())));
 }
 
-fn draw_triggers(editor: &CelesteMapEditor, painter: &Painter, room: &Room, objects: &Objects) {
+pub fn draw_triggers(
+    editor: &CelesteMapEditor,
+    painter: &Painter,
+    camera: &Camera,
+    room: &Room,
+    objects: &Objects,
+) {
     let hidden = &editor.groups.hidden;
     for (index, trigger) in objects.triggers.iter().enumerate() {
         if !room.shows(ItemId { layer: Layer::Triggers, index }, hidden) {
             continue;
         }
-        let rect = editor.camera.rect_to_screen(trigger.rect);
+        let rect = camera.rect_to_screen(trigger.rect);
         if !rect.intersects(painter.clip_rect()) {
             continue;
         }

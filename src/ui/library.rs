@@ -12,7 +12,7 @@ use crate::map::arrange::Arrangement;
 use crate::map::items::Layer;
 use crate::plugins::Field;
 use crate::app::workspace::Dialog;
-use crate::ui::{decor, effects_of_decals, picker, tilesets, form, icons, texts};
+use crate::ui::{decor, effects_of_decals, picker, plans, tilesets, form, icons, texts};
 use crate::ui::paint::paint_preview;
 use crate::ui::theme::{HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::tools::{self, Tool};
@@ -31,6 +31,7 @@ pub fn properties(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         Tool::Select => selection(editor, ui),
         Tool::Area => area_panel(editor, ui),
         Tool::Decor => decor::panel(editor, ui),
+        Tool::Plan => plans::panel(editor, ui),
         _ => tilesets::panel(editor, ui),
     }
 }

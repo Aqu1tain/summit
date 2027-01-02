@@ -17,6 +17,7 @@ pub mod palette;
 pub mod panels;
 pub mod picker;
 pub mod picture;
+pub mod plans;
 pub mod start;
 #[cfg(target_os = "macos")]
 pub mod system_menus;
