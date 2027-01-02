@@ -187,6 +187,7 @@ mod tests {
         let packed = installed.get("NightClimb_zip").unwrap();
         assert_eq!(packed.name(), "Night Climb");
         assert!(packed.contains("Maps/Ana/Night Climb/1-Night Climb.bin"));
+        drop(installed);
         fs::remove_dir_all(mods).unwrap();
         fs::remove_dir_all(shared).unwrap();
     }

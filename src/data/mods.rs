@@ -245,6 +245,7 @@ mod tests {
         assert_eq!(mods.read("Loenn/entities/b.lua").unwrap(), b"return 2");
         let archive = mods.get("Zip_v1_zip").unwrap();
         assert_eq!(archive.files_under("Loenn/").collect::<Vec<_>>(), ["Loenn/entities/b.lua"]);
+        drop(mods);
         fs::remove_dir_all(root).unwrap();
     }
 }
