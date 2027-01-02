@@ -116,6 +116,16 @@ impl Catalog {
         self.entries.iter().find(|entry| entry.layer == layer && entry.id == id)
     }
 
+    /// An object of the game the way one expects it, whatever it is for.
+    pub fn usual(&self, id: &str) -> Option<&Entry> {
+        let of_game = |entry: &Entry| {
+            let of_mod = entry.mods.iter().any(|name| name != "Everest");
+            entry.layer.kind().is_some() && !of_mod && entry.item["__name"] == id
+        };
+        let alike: Vec<usize> = (0..self.entries.len()).filter(|&index| of_game(&self.entries[index])).collect();
+        Some(&self.entries[families::most_usual(&alike, &self.entries)?])
+    }
+
     /// The object with the settings it lacks, as maps leave out those that were never changed.
     pub fn completed(&self, layer: Layer, item: &Value) -> Value {
         const OWN: [&str; 7] = ["x", "y", "width", "height", "id", "originX", "originY"];

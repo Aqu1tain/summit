@@ -60,15 +60,19 @@ pub fn gather(entries: &[Entry]) -> Vec<Family> {
         }
     }
     for family in &mut families {
-        let usual = |index: &&usize| {
-            let parts = parts(&entries[**index].name);
-            let plain = parts.iter().filter(|part| USUAL.contains(&part.to_lowercase().as_str())).count();
-            (parts.is_empty(), plain)
-        };
-        // The first of those that are as usual.
-        family.usual = *family.entries.iter().rev().max_by_key(usual).unwrap_or(&family.usual);
+        family.usual = most_usual(&family.entries, entries).unwrap_or(family.usual);
     }
     families
+}
+
+/// The first of those that are as usual.
+pub fn most_usual(among: &[usize], entries: &[Entry]) -> Option<usize> {
+    let usual = |index: &&usize| {
+        let parts = parts(&entries[**index].name);
+        let plain = parts.iter().filter(|part| USUAL.contains(&part.to_lowercase().as_str())).count();
+        (parts.is_empty(), plain)
+    };
+    among.iter().rev().max_by_key(usual).copied()
 }
 
 fn common() -> HashMap<(Layer, &'static str), (usize, &'static str)> {

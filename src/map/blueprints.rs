@@ -77,7 +77,9 @@ fn read(category: &'static str, mut lines: impl Iterator<Item = &'static str>) -
     let help = lines.next()?;
     let (mut legend, mut room, mut unchecked, mut rows) = (BTreeMap::new(), Vec::new(), false, Vec::new());
     for (letter, id) in USUAL {
-        legend.insert(letter, Kind { id, settings: Vec::new(), nodes: Vec::new() });
+        // The plainest spinner for the catalog is one made of dust.
+        let settings = if id == "spinner" { vec![("dust", false.into())] } else { Vec::new() };
+        legend.insert(letter, Kind { id, settings, nodes: Vec::new() });
     }
     for line in lines {
         match line.split_once(": ") {
@@ -165,6 +167,7 @@ impl Blueprint {
             "spikesLeft" | "triggerSpikesLeft" | "triggerSpikesOriginalLeft" => vec2(end.x, corner.y),
             "wallSpringLeft" => vec2(corner.x, (corner.y + end.y) / 2.0),
             "wallSpringRight" => vec2(end.x, (corner.y + end.y) / 2.0),
+            "everest/customBirdTutorial" => vec2((corner.x + end.x) / 2.0, end.y),
             "cloud" => vec2((corner.x + end.x) / 2.0, corner.y),
             id if BY_CORNER.contains(&id) || sized != [false; 2] => corner,
             id if BY_FEET.contains(&id) => vec2((corner.x + end.x) / 2.0, end.y),
@@ -242,9 +245,9 @@ impl Blueprint {
             };
             for (key, value) in &mut kind.settings {
                 *value = match (*key, &*value) {
-                    (_, Value::String(side)) if side.contains("Left") => side.replace("Left", "Right").into(),
-                    (_, Value::String(side)) if side.contains("Right") => side.replace("Right", "Left").into(),
-                    ("left" | "leftSide" | "right" | "flipX" | "clockwise", Value::Bool(side)) => (!side).into(),
+                    (_, Value::String(text)) => other_side(text).into(),
+                    ("cameraX", Value::Number(offset)) => (-offset.as_f64().unwrap_or_default()).into(),
+                    ("left" | "faceLeft" | "leftSide" | "right" | "flipX" | "clockwise", Value::Bool(side)) => (!side).into(),
                     _ => continue,
                 };
             }
@@ -253,6 +256,40 @@ impl Blueprint {
     }
 }
 
+fn other_side(text: &str) -> String {
+    let swapped = |part: &str| part.replace("Right", "Left");
+    text.split("Left").map(swapped).collect::<Vec<_>>().join("Right")
+}
+
 fn least(cells: &[Cell], side: impl Fn(&Cell) -> i32) -> f32 {
     cells.iter().map(side).min().unwrap_or_default() as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flipped(name: &str) -> Vec<(String, Value)> {
+        let plans = all();
+        let plan = plans.iter().find(|plan| plan.name == name).unwrap().flipped();
+        let kinds = plan.legend.values().flat_map(|kind| kind.settings.iter());
+        kinds.map(|(key, value)| (key.to_string(), value.clone())).collect()
+    }
+
+    #[test]
+    fn what_has_a_side_is_mirrored_too() {
+        assert!(flipped("Look at a place").contains(&("positionMode".to_string(), "RightToLeft".into())));
+        assert!(flipped("Look ahead").contains(&("cameraX".to_string(), (-2.0).into())));
+        assert!(flipped("Head wind").contains(&("pattern".to_string(), "Right".into())));
+    }
+
+    #[test]
+    fn blocks_look_like_the_ground() {
+        let plans = all();
+        let plan = plans.iter().find(|plan| plan.name == "Dash block").unwrap();
+        let template = |id: &str| Some((Layer::Entities, json!({ "__name": id, "width": 8, "height": 8, "tiletype": "3" })));
+        let level = crate::map::areas::alone(&plan.piece('a', false, template));
+        let entities = crate::map::document::child(&level, "entities").unwrap();
+        assert!(entities["__children"].as_array().unwrap().iter().all(|block| block["tiletype"] == "a"));
+    }
 }
