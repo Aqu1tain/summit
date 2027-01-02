@@ -28,7 +28,7 @@ Summit is a graphical editor for Celeste maps. It reads and writes the game's bi
 - Lists what would break in the game, with a button to fix it
 - Shows hitboxes, where jumps, dashes, springs and bubbles lead, and what switches open
 - Keeps prefabs whose copies can be updated together
-- Lays blue plans and notes over the map, to build once they fit. 127 passages are ready to plan, at least one for each mechanic of the game, from walls to climb to Badeline's boss
+- Lays blue plans and notes over the map, to build once they fit. 166 passages are ready to plan, for the objects of the game and for what players do with them, from a first jump to chained ultras
 - Lets you move, float, fold, close and group its panels in tabs, and brings them back from the Window menu
 - Undoes anything or jumps to any step, keeps a version every minute and recovers work after a crash
 - Creates mods and exports them with their dependencies
