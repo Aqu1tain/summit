@@ -28,7 +28,8 @@ pub fn show(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let margin = Margin::symmetric((WIDTH - BUTTON) / 2.0, 12.0);
     let frame = Frame::none().fill(PANEL).inner_margin(margin);
     let panel = SidePanel::left("tools").frame(frame).resizable(false);
-    panel.width_range(WIDTH..=WIDTH).default_width(WIDTH).show(ctx, |ui| {
+    // The margins are added to this width.
+    panel.width_range(BUTTON..=BUTTON).default_width(BUTTON).show(ctx, |ui| {
         ui.set_width(BUTTON);
         ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
         for (i, group) in GROUPS.iter().enumerate() {
