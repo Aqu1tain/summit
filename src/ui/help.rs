@@ -19,7 +19,7 @@ const COLUMNS: [&[Section]; 3] = [
         ("Right drag", "Erase"),
         ("I", "Pick what is under the mouse"),
         ("T", "Switch front and back tiles"),
-        ("[ ]", "Brush size"),
+        ("- +", "Brush size"),
         ("Shift", "Outline only"),
         ("Alt", "Square or circle"),
         ("Alt click", "Fill: replace in the whole room"),

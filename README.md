@@ -63,7 +63,7 @@ Cmd+K (Ctrl+K elsewhere) reaches every command, room and object by name.
 | Cmd+G, Shift+Cmd+G | Group, ungroup |
 | R, Shift+H, Shift+V, N, F | Rotate, flip, add a node, change decal side |
 | Alt+click with Fill | Replace a tile in the whole room |
-| I, T, [ and ] | Pick, other tile layer, brush size |
+| I, T, - and + | Pick, other tile layer, brush size |
 | Space, Alt+arrows, Z | Pan, next room over, fit |
 | C, H, Tab | Player view, hide the panels, reference map |
 

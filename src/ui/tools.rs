@@ -87,7 +87,7 @@ impl Tool {
         match self {
             Self::Select => "Drag to move, Alt copies, Cmd moves by pixels, double click takes all alike",
             Self::Area => "Drag to take tiles and objects, drag inside to move them, Alt copies, Delete empties it",
-            Self::Brush => "Hold to paint, right click erases, I picks a tile, [ and ] change size",
+            Self::Brush => "Hold to paint, right click erases, I picks a tile, - and + change size",
             Self::Rectangle => "Drag to fill, right click erases, Shift draws the outline, Alt makes a square",
             Self::Ellipse => "Drag to fill, right click erases, Shift draws the outline, Alt makes a circle",
             Self::Line => "Drag to draw, right click erases",
@@ -746,8 +746,9 @@ pub fn handle_keys(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
                 delete_selection(editor);
             }
             egui::Event::Paste(text) => paste(editor, &text),
-            egui::Event::Text(text) if text == "[" => resize_brush(editor, -1),
-            egui::Event::Text(text) if text == "]" => resize_brush(editor, 1),
+            egui::Event::Text(text) if text == "[" || text == "-" => resize_brush(editor, -1),
+            // `=` is `+` without Shift.
+            egui::Event::Text(text) if ["]", "+", "="].contains(&text.as_str()) => resize_brush(editor, 1),
             egui::Event::Text(text) if text == "?" => editor.dialog = Some(Dialog::Shortcuts),
             egui::Event::Key { key, pressed: true, modifiers } if !editor.is_bound(key, modifiers) => {
                 press(editor, key, modifiers)

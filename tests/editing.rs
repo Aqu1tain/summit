@@ -555,3 +555,12 @@ fn every_tool_shows_its_panel() {
         assert_eq!(session.editor.tool, tool);
     }
 }
+
+#[test]
+fn plus_and_minus_change_the_brush() {
+    let mut session = Session::with_tool("brush-size", Tool::Brush);
+    for text in ["+", "=", "]", "-"] {
+        session.frame(vec![Event::Text(text.to_string())]);
+    }
+    assert_eq!(session.editor.brush_size, 3);
+}
