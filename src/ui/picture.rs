@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use eframe::egui::{vec2, Color32, Painter, Rect, Vec2};
 
@@ -63,6 +64,8 @@ pub fn advance(editor: &mut CelesteMapEditor, painter: &Painter) {
     let Some(mut picture) = editor.picture.take() else { return };
     painter.ctx().request_repaint();
     let Some(pixels) = &picture.pixels else {
+        let assets = editor.assets.as_ref();
+        while editor.map.as_mut().is_some_and(|map| map.review(assets, Duration::from_secs(1))) {}
         match draw(editor, &mut picture, painter) {
             Ok(()) => editor.picture = Some(picture),
             Err(problem) if picture.frame.is_none() => editor.error = Some(problem),

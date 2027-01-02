@@ -5,6 +5,7 @@ mod syntax;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -157,8 +158,9 @@ impl Plugins {
         self.call("decodeRoom", level).map(PluginRoom)
     }
 
-    pub fn draw(&self, room: &PluginRoom) -> Vec<Drawn> {
-        self.call("draw", &room.0).map(parse_drawn).unwrap_or_default()
+    pub fn draw(&self, room: &PluginRoom, entities: Range<usize>) -> Vec<Drawn> {
+        let arguments = (&room.0, entities.start + 1, entities.end);
+        self.call("draw", arguments).map(parse_drawn).unwrap_or_default()
     }
 
     pub fn draw_one(&self, room: &PluginRoom, item: &Value) -> Vec<Drawn> {

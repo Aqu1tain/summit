@@ -29,6 +29,8 @@ use crate::project::Project;
 use crate::ui::tools::Tool;
 
 const CHECK_AFTER: Duration = Duration::from_millis(600);
+/// Spent on each frame, which leaves time for the rest at 120 frames per second.
+const REVIEW_TIME: Duration = Duration::from_millis(4);
 const BACKUP_EVERY: Duration = Duration::from_secs(60);
 
 pub enum Dialog {
@@ -181,6 +183,10 @@ impl CelesteMapEditor {
 
     /// Work that goes on between the actions of the user.
     pub fn keep_up(&mut self, ctx: &egui::Context) {
+        let assets = self.assets.as_ref();
+        if self.map.as_mut().is_some_and(|map| map.review(assets, REVIEW_TIME)) {
+            ctx.request_repaint();
+        }
         let Some(map) = &self.map else { return };
         if self.checks.update(map.document(), self.assets.as_ref()) {
             ctx.request_repaint_after(CHECK_AFTER);

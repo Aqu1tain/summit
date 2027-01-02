@@ -48,11 +48,11 @@ Same Mac, same Celeste folder and mods, Lönn 1.0.13, best of two or three runs 
 | Map | Opening, Summit | Opening, Lönn | Moving, Summit | Moving, Lönn | Memory, Summit | Memory, Lönn |
 |---|---|---|---|---|---|---|
 | Forsaken City | 1.1 s | 9.5 s | 1 ms | 8 ms | 340 MB | 231 MB |
-| The Summit | 1.8 s | 21.0 s | 22 ms | 16 ms | 633 MB | 304 MB |
-| Farewell | 1.5 s | 24.3 s | 19 ms | 84 ms | 551 MB | 307 MB |
-| The Sentient Forest | 2.5 s | 25.3 s | 101 ms | 72 ms | 599 MB | 303 MB |
+| The Summit | 1.8 s | 21.0 s | 8 ms | 16 ms | 633 MB | 304 MB |
+| Farewell | 1.5 s | 24.3 s | 5 ms | 84 ms | 551 MB | 307 MB |
+| The Sentient Forest | 2.5 s | 25.3 s | 8 ms | 72 ms | 599 MB | 303 MB |
 
-With the whole map on screen, a frame takes Summit 1 to 6 ms and Lönn 0.6 to 6 ms. Summit uses more memory, and is slower to redraw rooms full of objects from mods. Rysy was not timed, it needs .NET 10.
+With the whole map on screen, a frame takes Summit 1 to 6 ms and Lönn 0.6 to 6 ms. Summit draws what moved at once and looks at the rest of the room over the next frames, Lönn redraws all the entities of the room. Summit uses more memory. Rysy was not timed, it needs .NET 10.
 
 ## References
 

@@ -2,6 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use cairn::{decode_map, encode_map, DecodedElement};
 use eframe::egui::Pos2;
@@ -18,6 +19,8 @@ pub struct MapFile {
     pub history: History,
     document: Document,
     saved: Option<Document>,
+    /// Room whose tiles are being painted.
+    painted: Option<usize>,
 }
 
 impl MapFile {
@@ -41,6 +44,7 @@ impl MapFile {
             history: History::default(),
             document,
             saved: None,
+            painted: None,
         }
     }
 
@@ -122,6 +126,10 @@ impl MapFile {
     pub fn commit(&mut self, assets: Option<&CelesteAssets>) -> bool {
         let changed = self.history.commit(&self.document);
         self.refresh(assets);
+        if let Some(room) = self.painted.take().filter(|&room| room < self.rooms.len()) {
+            let old = self.rooms.remove(room);
+            self.rooms.insert(room, old.look_again(assets));
+        }
         changed
     }
 
@@ -168,6 +176,17 @@ impl MapFile {
         let level = self.document.levels[room].clone();
         let old = self.rooms.remove(room);
         self.rooms.insert(room, old.with_new_tiles(level, assets));
+        self.painted = Some(room);
+    }
+
+    /// Goes on looking at the objects around what changed. Returns whether there is more to do.
+    pub fn review(&mut self, assets: Option<&CelesteAssets>, time: Duration) -> bool {
+        let Some(assets) = assets else { return false };
+        let until = Instant::now() + time;
+        for room in self.rooms.iter_mut().filter(|room| room.is_in_review()) {
+            room.review(assets, until);
+        }
+        self.rooms.iter().any(Room::is_in_review)
     }
 
     /// Rebuilds the rooms whose content changed, and only those.

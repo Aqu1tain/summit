@@ -2,6 +2,7 @@ use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::Instant;
 
 use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, Vec2};
 use serde_json::Value;
@@ -18,6 +19,10 @@ use crate::plugins::{Drawn, Kind, PluginRoom, Plugins, Shape};
 pub const TILE_PX: f32 = 8.0;
 const CIRCLE_SEGMENTS: usize = 24;
 const DECAL_DELAY: f32 = 1.0 / 12.0;
+
+/// More changed objects than that are not worth telling apart from the others.
+const MOST_REDRAWN: usize = 64;
+const REVIEWED_AT_ONCE: usize = 8;
 
 const SCREEN: &str = "playbackBillboard";
 const SCREEN_COLOR: Color32 = Color32::from_rgb(29, 24, 56);
@@ -48,6 +53,16 @@ pub struct Objects {
     pub moving_fg_decals: Vec<Option<Animated>>,
     pub moving_bg_decals: Vec<Option<Animated>>,
     pub plugin_room: Option<PluginRoom>,
+    review: Option<Review>,
+}
+
+/// Objects can look at each other, such as spinners that connect. After a change only
+/// those that changed are drawn again at once, and then all of them little by little.
+#[derive(Default)]
+struct Review {
+    next: usize,
+    sprites: Vec<PlacedSprite>,
+    labels: Vec<Label>,
 }
 
 pub struct PlacedSprite {
@@ -59,6 +74,7 @@ pub struct PlacedSprite {
 }
 
 pub struct Label {
+    entity: usize,
     pub position: Pos2,
     pub text: String,
     pub color: Color32,
@@ -105,22 +121,62 @@ impl Room {
         }
     }
 
-    /// The room after a change, keeping the tiles already drawn when they are the same.
-    pub fn changed(self, level: Arc<Value>, assets: Option<&CelesteAssets>) -> Self {
-        let same = |key: &str| self.level[key] == level[key];
-        let same_tiles = ["solids", "bg"].iter().all(|name| child(&self.level, name) == child(&level, name));
-        let same_place = ["x", "y", "width", "height"].into_iter().all(same);
-        if !(same_tiles && same_place) {
+    /// The room after a change, keeping what was already drawn and is still right.
+    pub fn changed(mut self, level: Arc<Value>, assets: Option<&CelesteAssets>) -> Self {
+        let same_place =
+            ["x", "y", "width", "height"].into_iter().all(|key| self.level[key] == level[key]);
+        if !same_place {
             return Self::parse(level, assets);
         }
-        Self {
-            name: room_name(&level).to_string(),
-            fg_decals: place_decals(&level, Layer::FgDecals, self.bounds.min, assets),
-            bg_decals: place_decals(&level, Layer::BgDecals, self.bounds.min, assets),
-            objects: OnceCell::new(),
-            level,
-            ..self
+        let before = std::mem::replace(&mut self.level, level);
+        let level = &self.level;
+        let same = |layer: &str| child(&before, layer) == child(level, layer);
+        if !same("solids") {
+            self.fg = TileGrid::parse(level, TileLayer::Foreground, self.bounds, assets);
         }
+        if !same("bg") {
+            self.bg = TileGrid::parse(level, TileLayer::Background, self.bounds, assets);
+        }
+        self.name = room_name(level).to_string();
+        self.fg_decals = place_decals(level, Layer::FgDecals, self.bounds.min, assets);
+        self.bg_decals = place_decals(level, Layer::BgDecals, self.bounds.min, assets);
+        let drawn = self.objects.take();
+        if let Some(objects) = drawn.and_then(|drawn| drawn.follow(&before, &self, assets?)) {
+            self.objects = OnceCell::from(objects);
+        }
+        self
+    }
+
+    /// Looks at the objects again once their surroundings have changed.
+    pub fn look_again(self, assets: Option<&CelesteAssets>) -> Self {
+        let level = self.level.clone();
+        self.changed(level, assets)
+    }
+
+    pub fn is_in_review(&self) -> bool {
+        self.objects.get().is_some_and(|objects| objects.review.is_some())
+    }
+
+    /// Goes on with the review until a given time.
+    pub fn review(&mut self, assets: &CelesteAssets, until: Instant) {
+        let (Some(objects), Some(plugins)) = (self.objects.get_mut(), &assets.plugins) else { return };
+        let Some((review, plugin_room)) = objects.review.as_mut().zip(objects.plugin_room.as_ref()) else {
+            return;
+        };
+        let origin = self.bounds.min.to_vec2();
+        let drawing = Drawing { level: &self.level, origin, assets, plugins, plugin_room };
+        let count = drawing.entities().len();
+        while review.next < count {
+            if Instant::now() > until {
+                return;
+            }
+            let last = (review.next + REVIEWED_AT_ONCE).min(count);
+            drawing.draw(review.next..last, &mut review.sprites, &mut review.labels);
+            review.next = last;
+        }
+        let Review { mut sprites, labels, .. } = std::mem::take(review);
+        sort_by_depth(&mut sprites);
+        (objects.sprites, objects.labels, objects.review) = (sprites, labels, None);
     }
 
     /// Follows a change of tiles only, without asking plugins again.
@@ -208,48 +264,70 @@ impl Objects {
             Some((assets, plugins)) => objects.ask_plugins(room, assets, plugins),
             None => objects.guess_items(room),
         }
-        objects.list_decals(room, Layer::FgDecals, &room.fg_decals);
-        objects.list_decals(room, Layer::BgDecals, &room.bg_decals);
-        if let Some(assets) = assets {
-            objects.moving_fg_decals = moving_decals(room, Layer::FgDecals, &assets.atlas);
-            objects.moving_bg_decals = moving_decals(room, Layer::BgDecals, &assets.atlas);
-        }
+        objects.add_decals(room, assets);
         objects
+    }
+
+    fn add_decals(&mut self, room: &Room, assets: Option<&CelesteAssets>) {
+        self.list_decals(room, Layer::FgDecals, &room.fg_decals);
+        self.list_decals(room, Layer::BgDecals, &room.bg_decals);
+        if let Some(assets) = assets {
+            self.moving_fg_decals = moving_decals(room, Layer::FgDecals, &assets.atlas);
+            self.moving_bg_decals = moving_decals(room, Layer::BgDecals, &assets.atlas);
+        }
+    }
+
+    /// Objects after a change of the room, those that are the same being left as they were
+    /// until the review. Nothing when too many changed.
+    fn follow(self, before: &Value, room: &Room, assets: &CelesteAssets) -> Option<Self> {
+        let plugins = assets.plugins.as_ref()?;
+        let entities = |level| children(child(level, Layer::Entities.element()));
+        let (before, now) = (entities(before), entities(&room.level));
+        let places = new_places(before, now);
+        let mut is_new = vec![true; now.len()];
+        places.iter().flatten().for_each(|&place| is_new[place] = false);
+        let new: Vec<usize> = (0..now.len()).filter(|&index| is_new[index]).collect();
+        if new.len() > MOST_REDRAWN {
+            return None;
+        }
+
+        let plugin_room = plugins.room(&room.level)?;
+        let mut objects = Self { review: Some(Review::default()), ..Self::default() };
+        let place = |entity: usize| places.get(entity).copied().flatten();
+        objects.sprites = self.sprites;
+        objects.sprites.retain_mut(|sprite| {
+            place(sprite.entity).map(|place| sprite.entity = place).is_some()
+        });
+        objects.labels = self.labels;
+        objects.labels.retain_mut(|label| place(label.entity).map(|place| label.entity = place).is_some());
+
+        let origin = room.bounds.min.to_vec2();
+        let drawing = Drawing { level: &room.level, origin, assets, plugins, plugin_room: &plugin_room };
+        for index in new {
+            drawing.draw(index..index + 1, &mut objects.sprites, &mut objects.labels);
+        }
+        sort_by_depth(&mut objects.sprites);
+        objects.place_items(room, plugins, &plugin_room);
+        objects.add_decals(room, Some(assets));
+        objects.plugin_room = Some(plugin_room);
+        Some(objects)
     }
 
     fn ask_plugins(&mut self, room: &Room, assets: &CelesteAssets, plugins: &Plugins) {
         let Some(plugin_room) = plugins.room(&room.level) else { return };
         let origin = room.bounds.min.to_vec2();
+        let drawing = Drawing { level: &room.level, origin, assets, plugins, plugin_room: &plugin_room };
+        drawing.draw(0..drawing.entities().len(), &mut self.sprites, &mut self.labels);
+        sort_by_depth(&mut self.sprites);
+        self.place_items(room, plugins, &plugin_room);
+        self.plugin_room = Some(plugin_room);
+    }
 
-        let painter = Painter { assets, origin };
-        let mut images = Vec::new();
-        let entities = children(child(&room.level, Layer::Entities.element()));
-        let is_screen = |entity: usize| entities.get(entity).is_some_and(|e| e["__name"] == SCREEN);
-        for drawn in plugins.draw(&plugin_room) {
-            let entity = drawn.item;
-            let fills_screen = is_screen(entity) && matches!(drawn.shape, Shape::Sprite { id: 0, .. });
-            let mut animated = painter.animation(&drawn, &assets.loops);
-            painter.paint(drawn, &mut images, &mut self.labels);
-            for (depth, image) in images.drain(..) {
-                let animated = animated.take();
-                let image = if fills_screen { image.tinted(SCREEN_COLOR) } else { image };
-                self.sprites.push(PlacedSprite { depth, image, animated, entity });
-                if fills_screen {
-                    let noise = screen_noise(image.bounds(), &assets.atlas).into_iter();
-                    self.sprites.extend(noise.map(|noise| PlacedSprite {
-                        depth,
-                        image: noise.frames[0],
-                        animated: Some(noise),
-                        entity,
-                    }));
-                }
-            }
-        }
-        self.sprites.sort_by(|a, b| b.depth.total_cmp(&a.depth));
-
+    fn place_items(&mut self, room: &Room, plugins: &Plugins, plugin_room: &PluginRoom) {
+        let origin = room.bounds.min.to_vec2();
         for layer in [Layer::Entities, Layer::Triggers] {
             let Some(kind) = layer.kind() else { continue };
-            for (index, rects) in plugins.selections(&plugin_room, kind).into_iter().enumerate() {
+            for (index, rects) in plugins.selections(plugin_room, kind).into_iter().enumerate() {
                 let mut rects = rects.into_iter().map(|[x, y, width, height]| {
                     Rect::from_min_size(pos2(x, y) + origin, vec2(width, height))
                 });
@@ -261,10 +339,9 @@ impl Objects {
 
         let trigger_rects = self.items.iter().filter(|item| item.id.layer == Layer::Triggers);
         self.triggers = trigger_rects
-            .zip(plugins.triggers(&plugin_room))
+            .zip(plugins.triggers(plugin_room))
             .map(|(item, (text, color))| Trigger { rect: item.rect, text, color: opaque(color) })
             .collect();
-        self.plugin_room = Some(plugin_room);
     }
 
     /// Without plugins, objects are only known by their position.
@@ -298,6 +375,69 @@ impl Objects {
                 Rect::from_center_size(center, Vec2::splat(TILE_PX))
             });
             self.items.push(Item { id: ItemId { layer, index }, rect, nodes: Vec::new() });
+        }
+    }
+}
+
+/// Where entities that stay the same are after a change, `None` for the others.
+fn new_places(before: &[Value], now: &[Value]) -> Vec<Option<usize>> {
+    if before.len() == now.len() {
+        return before.iter().zip(now).enumerate().map(|(i, (a, b))| (a == b).then_some(i)).collect();
+    }
+    let shared = before.len().min(now.len());
+    let start = before.iter().zip(now).take_while(|(a, b)| a == b).count();
+    let pairs = before.iter().rev().zip(now.iter().rev());
+    let end = pairs.take(shared - start).take_while(|(a, b)| a == b).count();
+    let places = (0..before.len()).map(|index| match index {
+        index if index < start => Some(index),
+        index if index >= before.len() - end => Some(index + now.len() - before.len()),
+        _ => None,
+    });
+    places.collect()
+}
+
+fn sort_by_depth(sprites: &mut [PlacedSprite]) {
+    sprites.sort_by(|a, b| b.depth.total_cmp(&a.depth));
+}
+
+/// What it takes to have plugins draw the entities of a room.
+struct Drawing<'a> {
+    level: &'a Value,
+    origin: Vec2,
+    assets: &'a CelesteAssets,
+    plugins: &'a Plugins,
+    plugin_room: &'a PluginRoom,
+}
+
+impl Drawing<'_> {
+    fn entities(&self) -> &[Value] {
+        children(child(self.level, Layer::Entities.element()))
+    }
+
+    fn draw(&self, range: Range<usize>, sprites: &mut Vec<PlacedSprite>, labels: &mut Vec<Label>) {
+        let painter = Painter { assets: self.assets, origin: self.origin };
+        let mut images = Vec::new();
+        let entities = self.entities();
+        let is_screen = |entity: usize| entities.get(entity).is_some_and(|e| e["__name"] == SCREEN);
+        for drawn in self.plugins.draw(self.plugin_room, range) {
+            let entity = drawn.item;
+            let fills_screen = is_screen(entity) && matches!(drawn.shape, Shape::Sprite { id: 0, .. });
+            let mut animated = painter.animation(&drawn, &self.assets.loops);
+            painter.paint(drawn, &mut images, labels);
+            for (depth, image) in images.drain(..) {
+                let animated = animated.take();
+                let image = if fills_screen { image.tinted(SCREEN_COLOR) } else { image };
+                sprites.push(PlacedSprite { depth, image, animated, entity });
+                if fills_screen {
+                    let noise = screen_noise(image.bounds(), &self.assets.atlas).into_iter();
+                    sprites.extend(noise.map(|noise| PlacedSprite {
+                        depth,
+                        image: noise.frames[0],
+                        animated: Some(noise),
+                        entity,
+                    }));
+                }
+            }
         }
     }
 }
@@ -371,7 +511,7 @@ impl Painter<'_> {
                 sprites.extend(segments.map(|line| (depth, line.tinted(tint))));
             }
             Shape::Text { position, text } => {
-                labels.push(Label { position: point(position), text, color: tint });
+                labels.push(Label { entity: drawn.item, position: point(position), text, color: tint });
             }
             Shape::Tiles { position, tiles, background } => {
                 let images = self.tiles(point(position), &tiles, background);
@@ -751,5 +891,15 @@ mod tests {
     fn colors_are_read_from_hex() {
         assert_eq!(parse_color("ff8000"), Some(Color32::from_rgb(255, 128, 0)));
         assert_eq!(parse_color("nope"), None);
+    }
+
+    #[test]
+    fn entities_left_alone_are_found_again() {
+        let list = |names: &str| names.chars().map(|c| json!(c.to_string())).collect::<Vec<_>>();
+        assert_eq!(new_places(&list("abc"), &list("axc")), [Some(0), None, Some(2)]);
+        assert_eq!(new_places(&list("abcd"), &list("acd")), [Some(0), None, Some(1), Some(2)]);
+        assert_eq!(new_places(&list("ab"), &list("axyb")), [Some(0), Some(3)]);
+        assert_eq!(new_places(&list("aa"), &list("aaa")), [Some(0), Some(1)]);
+        assert_eq!(new_places(&list("ab"), &list("")), [None, None]);
     }
 }

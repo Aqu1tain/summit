@@ -756,13 +756,14 @@ local function drawItem(room, item, index)
     end
 end
 
-function host.draw(room)
+-- Draws the objects from the first to the last one asked for.
+function host.draw(room, first, last)
     host.currentRoom = room
     loadedState.map.rooms = {room}
     begin()
 
-    for i, item in ipairs(room.entities) do
-        drawItem(room, item, i)
+    for i = first, math.min(last, #room.entities) do
+        drawItem(room, room.entities[i], i)
     end
 
     return finish()
