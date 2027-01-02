@@ -1,5 +1,6 @@
 pub mod blend;
 pub mod canvas;
+pub mod context;
 pub mod decor;
 pub mod dialogs;
 pub mod docks;

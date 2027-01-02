@@ -17,6 +17,7 @@ type Section = (&'static str, &'static [(&'static str, &'static str)]);
 const COLUMNS: [&[Section]; 3] = [
     &[("Draw", &[
         ("Right drag", "Erase"),
+        ("Right click", "What can be done here"),
         ("I", "Pick what is under the mouse"),
         ("T", "Switch front and back tiles"),
         ("- +", "Brush size"),

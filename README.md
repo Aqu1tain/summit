@@ -63,7 +63,8 @@ Cmd+K (Ctrl+K elsewhere) reaches every command, room and object by name.
 | M, D, K | Rooms, Plans, Backgrounds |
 | S | Last tool |
 | F5, Shift+F5, F6 | Play the room, from the beginning, from the mouse |
-| Left and right drag | Draw and erase, or place and edit |
+| Left and right drag | Draw and erase |
+| Right click | What can be done with what is under the mouse |
 | Double click | Select every object alike in the room |
 | Cmd+F, 1 to 9 | Find an object to place, favorites |
 | Shift+drag with Place | Place a trail |

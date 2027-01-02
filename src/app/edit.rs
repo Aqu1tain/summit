@@ -1,7 +1,7 @@
 //! Changes to the map asked for by the interface.
 
 use eframe::egui::{vec2, Rect, Vec2};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::app::families::Family;
 use crate::app::catalog::Shape;
@@ -11,7 +11,8 @@ use crate::app::{CelesteMapEditor, Placing};
 use crate::data::assets::CelesteAssets;
 use crate::map::document::{children, number, Document};
 use crate::map::file::MapFile;
-use crate::map::items::{self, ItemId, Layer, Part};
+use crate::map::items::{self, ItemId, Layer, Part, TileLayer};
+use crate::map::room::TILE_PX;
 use crate::map::rooms;
 use crate::plugins::LuaArgument;
 use crate::ui::tools::{transformed_decal, Tool};
@@ -424,6 +425,31 @@ impl CelesteMapEditor {
             self.selection.clear();
             self.go_to_room(room);
             self.reveal_requested = true;
+        }
+    }
+
+    /// A place to start from, standing in the tile under the mouse.
+    pub fn add_spawn_here(&mut self) {
+        let room = self.pointer.and_then(|p| Some((p, self.map.as_ref()?.room_at(p)?)));
+        let Some((p, room)) = room else { return };
+        let corner = self.map.as_ref().map(|map| map.rooms[room].bounds.min).unwrap_or_default();
+        let cell = ((p - corner) / TILE_PX).floor();
+        let usual = self.catalog.usual("player").map(|entry| entry.item.clone());
+        let mut spawn = usual.unwrap_or_else(|| json!({ "__name": "player" }));
+        spawn["x"] = items::tidy_number(cell.x * TILE_PX + TILE_PX / 2.0);
+        spawn["y"] = items::tidy_number((cell.y + 1.0) * TILE_PX);
+        self.add_objects("Add spawn", room, vec![(Layer::Entities, spawn)]);
+    }
+
+    pub fn paint_cells(&mut self, label: &str, room: usize, layer: TileLayer, cells: &[(usize, usize)], tile: char) {
+        if self.read_only() {
+            return;
+        }
+        let assets = self.assets.as_ref();
+        if let Some(map) = &mut self.map {
+            map.begin(label);
+            map.paint_tiles(room, layer, cells, tile, assets);
+            map.commit(assets);
         }
     }
 

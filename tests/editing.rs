@@ -166,13 +166,13 @@ fn tools_are_chosen_from_their_icons() {
 }
 
 #[test]
-fn right_click_erases_and_rectangles_fill() {
+fn right_drag_erases_and_rectangles_fill() {
     let mut session = Session::with_tool("rectangle", Tool::Rectangle);
     session.editor.tile_layer = TileLayer::Background;
     session.drag((4.0, 4.0), (28.0, 20.0));
     assert_eq!((session.tile(3, 2), session.tile(4, 2)), ('1', '0'));
-    session.drag_with(PointerButton::Secondary, (12.0, 12.0), (12.0, 12.0));
-    assert_eq!((session.tile(1, 1), session.tile(0, 0)), ('0', '1'));
+    session.drag_with(PointerButton::Secondary, (12.0, 12.0), (20.0, 12.0));
+    assert_eq!([session.tile(1, 1), session.tile(2, 1), session.tile(0, 0)], ['0', '0', '1']);
 }
 
 #[test]
@@ -916,4 +916,70 @@ fn results_of_tests_can_be_hidden_from_the_map() {
         session.click(canvas.center_bottom() + vec2(x, -44.0));
     }
     assert!(!session.editor.view.tests);
+}
+
+impl Session {
+    /// Right clicks a point of the room, then the entry with this label.
+    fn choose(&mut self, x: f32, y: f32, label: &str) {
+        let at = self.at(x, y);
+        self.button(at, PointerButton::Secondary, true);
+        self.button(at, PointerButton::Secondary, false);
+        let shown = self.frame(vec![]);
+        assert!(shown.contains(label), "{label} is not offered");
+        let place = self.place_of(label);
+        self.click(place);
+    }
+
+    /// Where a text is on screen.
+    fn place_of(&mut self, label: &str) -> Pos2 {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0))),
+            ..Default::default()
+        };
+        let editor = &mut self.editor;
+        let shapes = self.ctx.run(input, |ctx| editor.show(ctx)).shapes;
+        let found = shapes.into_iter().rev().find_map(|shape| match shape.1 {
+            eframe::egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos + text.galley.size() / 2.0),
+            _ => None,
+        });
+        found.unwrap_or_else(|| panic!("{label} is not on screen"))
+    }
+}
+
+#[test]
+fn a_right_click_offers_what_can_be_done() {
+    let mut session = Session::with_tool("menu", Tool::Brush);
+    session.choose(40.0, 40.0, "Delete");
+    assert_eq!((session.entity_count(), session.editor.context.is_some()), (1, false));
+    session.undo();
+
+    session.choose(20.0, 100.0, "Add a spawn here");
+    let spawn = session.item(ItemId { layer: Layer::Entities, index: 2 });
+    assert_eq!((&spawn["__name"], &spawn["x"], &spawn["y"]), (&json!("player"), &json!(20), &json!(104)));
+
+    session.editor.tool = Tool::Brush;
+    session.drag((4.0, 140.0), (30.0, 140.0));
+    session.choose(12.0, 140.0, "Erase this tile");
+    assert_eq!([session.tile(0, 17), session.tile(1, 17), session.tile(2, 17)], ['3', '0', '3']);
+
+    session.choose(100.0, -12.0, "New room here");
+    assert_eq!(session.room_count(), 2);
+}
+
+#[test]
+fn a_menu_closes_without_touching_the_map() {
+    let mut session = Session::with_tool("dismissed", Tool::Brush);
+    let at = session.at(100.0, 120.0);
+    for at in [at, session.at(60.0, 20.0)] {
+        session.button(at, PointerButton::Secondary, true);
+        session.frame(vec![]);
+        session.button(at, PointerButton::Secondary, false);
+        assert!(session.editor.context.is_some());
+    }
+    session.press(Key::Escape, Modifiers::default());
+    assert!(session.editor.context.is_none());
+    session.button(at, PointerButton::Secondary, true);
+    session.button(at, PointerButton::Secondary, false);
+    session.click(session.at(8.0, 8.0));
+    assert!(session.editor.context.is_none() && !session.is_modified());
 }

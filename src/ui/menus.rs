@@ -1,6 +1,6 @@
 //! The menus of the editor, shown by the system on macOS and in the window elsewhere.
 
-use eframe::egui::{self, vec2, Align2, Rounding, Sense, Stroke, TextStyle, Ui};
+use eframe::egui::{self, vec2, Align2, Rounding, Sense, Stroke, TextStyle, Ui, Vec2};
 
 use crate::app::layout::{Layout, Panel};
 use crate::app::recent;
@@ -17,12 +17,13 @@ use crate::ui::widgets::paint_keys;
 const ZOOM_STEP: f32 = 1.2;
 const RECENT: usize = 6;
 const ROW: f32 = 28.0;
+const LINE: f32 = 13.0;
 const WIDTH: f32 = 264.0;
 const EDGE: f32 = 6.0;
 const TEXT_INSET: f32 = 12.0;
 const CHECK_COLUMN: f32 = 20.0;
 
-type Run = Box<dyn Fn(&mut CelesteMapEditor, &egui::Context)>;
+pub type Run = Box<dyn Fn(&mut CelesteMapEditor, &egui::Context)>;
 
 pub struct Item {
     pub label: String,
@@ -59,7 +60,7 @@ pub fn all(editor: &CelesteMapEditor) -> Vec<Menu> {
     menus
 }
 
-fn item(
+pub fn item(
     label: impl Into<String>,
     enabled: bool,
     run: impl Fn(&mut CelesteMapEditor, &egui::Context) + 'static,
@@ -69,7 +70,7 @@ fn item(
 }
 
 /// Shows how to do the same from the keyboard.
-fn with(keys: impl Into<String>, mut entry: Entry) -> Entry {
+pub fn with(keys: impl Into<String>, mut entry: Entry) -> Entry {
     if let Entry::Item(item) = &mut entry {
         item.keys = keys.into();
     }
@@ -146,7 +147,7 @@ fn edit(editor: &CelesteMapEditor) -> Vec<Entry> {
         with("Cmd Z", named("Undo", history.and_then(|h| h.undo_label()), |editor, _| editor.undo())),
         with("Shift Cmd Z", named("Redo", history.and_then(|h| h.redo_label()), |editor, _| editor.redo())),
         Entry::Line,
-        with("Cmd C", item("Copy", selected, |editor, ctx| tools::copy(editor, ctx))),
+        with("Cmd C", item("Copy", selected, tools::copy)),
         with("Cmd D", item("Duplicate", selected, |editor, _| tools::duplicate(editor))),
         with("Delete", item("Delete", selected, |editor, _| tools::delete_selection(editor))),
         with("Cmd A", item("Select all", true, |editor, _| tools::select_all(editor))),
@@ -291,7 +292,13 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut Ui) -> bool {
     open
 }
 
-fn entries(ui: &mut Ui, entries: Vec<Entry>) -> Option<Run> {
+/// How large a list of entries is.
+pub fn size(entries: &[Entry]) -> Vec2 {
+    let heights = entries.iter().map(|entry| if matches!(entry, Entry::Line) { LINE } else { ROW });
+    vec2(WIDTH, heights.sum::<f32>() + EDGE * 2.0)
+}
+
+pub fn entries(ui: &mut Ui, entries: Vec<Entry>) -> Option<Run> {
     ui.set_width(WIDTH);
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.add_space(EDGE);
@@ -315,7 +322,7 @@ fn entries(ui: &mut Ui, entries: Vec<Entry>) -> Option<Run> {
 }
 
 fn line(ui: &mut Ui) {
-    let (rect, _) = ui.allocate_exact_size(vec2(WIDTH, 13.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(WIDTH, LINE), Sense::hover());
     let across = rect.shrink2(vec2(TEXT_INSET, 0.0)).x_range();
     ui.painter().hline(across, rect.center().y, Stroke::new(1.0, HAIRLINE));
 }

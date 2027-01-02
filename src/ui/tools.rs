@@ -7,16 +7,19 @@ use crate::app::groups;
 use crate::app::shortcuts::Area;
 use crate::app::workspace::{Dialog, PlayFrom};
 use crate::app::{Action, CelesteMapEditor};
+use crate::ui::context;
 use crate::config::keybindings::InputBinding;
 use crate::data::tile_xml::EMPTY_TILE;
 use crate::map::areas::Cells;
 use crate::map::document::children_mut;
 use crate::map::items::{self, tidy_number, ItemId, Layer, Part, TileLayer};
 use crate::map::plans;
-use crate::map::room::TILE_PX;
+use crate::map::room::{TileGrid, TILE_PX};
 use crate::map::rooms;
 
 const HANDLE_REACH: f32 = 8.0;
+/// How far the mouse can slip during a click, in points.
+const STILL: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tool {
@@ -92,12 +95,12 @@ impl Tool {
         match self {
             Self::Select => "Drag to move, Alt copies, Cmd moves by pixels, double click takes all alike",
             Self::Area => "Drag to take tiles and objects, drag inside to move them, Alt copies, Delete empties it",
-            Self::Brush => "Hold to paint, right click erases, I picks a tile, - and + change size",
-            Self::Rectangle => "Drag to fill, right click erases, Shift draws the outline, Alt makes a square",
-            Self::Ellipse => "Drag to fill, right click erases, Shift draws the outline, Alt makes a circle",
-            Self::Line => "Drag to draw, right click erases",
-            Self::Fill => "Click to fill what is connected, right click empties it, Alt replaces the tile in the whole room",
-            Self::Place => "Click to place, drag to size, Shift paints a trail, right click edits an object",
+            Self::Brush => "Hold to paint, right drag erases, I picks a tile, - and + change size",
+            Self::Rectangle => "Drag to fill, right drag erases, Shift draws the outline, Alt makes a square",
+            Self::Ellipse => "Drag to fill, right drag erases, Shift draws the outline, Alt makes a circle",
+            Self::Line => "Drag to draw, right drag erases",
+            Self::Fill => "Click to fill what is connected, Alt replaces the tile in the whole room, right click to empty it",
+            Self::Place => "Click to place, drag to size, Shift paints a trail",
             Self::Rooms => "Drag a room or its edges, drag on empty space for a new one, Shift selects several",
             Self::Plan => "Drag to plan, drag a plan to move it, Delete removes it, build it from the panel",
             Self::Decor => "Move the mouse to see the decor as the game frames it",
@@ -124,6 +127,8 @@ pub enum Gesture {
     ResizeRoom { from: Pos2, edges: [i8; 2], original: Rect },
     NewRoom { from: Pos2 },
     LassoRooms { from: Pos2, kept: Vec<usize> },
+    /// The right button is down: a menu if it is released there, erasing if it moves.
+    RightPress { from: Pos2 },
     MovePlan { from: Pos2, start: Cell },
     SketchPlan { room: usize, from: Cell },
     Ignored,
@@ -192,6 +197,10 @@ fn snap(v: Vec2, step: f32) -> Vec2 {
 
 fn start(editor: &mut CelesteMapEditor, response: &Response, erase: bool) {
     let Some(p) = editor.pointer else { return };
+    if erase && matches!(editor.key_bindings.remove_block, InputBinding::MouseButton(_)) {
+        editor.gesture = Some(Gesture::RightPress { from: p });
+        return;
+    }
     editor.gesture = Some(match editor.tool {
         Tool::Select => start_select(editor, response, p, erase),
         Tool::Area => start_area(editor, p, erase, modifiers(response).alt),
@@ -206,7 +215,7 @@ fn start(editor: &mut CelesteMapEditor, response: &Response, erase: bool) {
     update(editor, response);
 }
 
-fn target_room(editor: &mut CelesteMapEditor, p: Pos2) -> Option<usize> {
+pub fn target_room(editor: &mut CelesteMapEditor, p: Pos2) -> Option<usize> {
     if !editor.view.all_rooms {
         return editor.current_room().map(|_| editor.current_room);
     }
@@ -472,6 +481,16 @@ fn update(editor: &mut CelesteMapEditor, response: &Response) {
     let Some(mut gesture) = editor.gesture.take() else { return };
     let held = modifiers(response);
     let step = grid_step(editor, held);
+    if let Gesture::RightPress { from } = gesture {
+        let moved = (editor.camera.to_screen(p) - editor.camera.to_screen(from)).length() > STILL;
+        let erases = editor.tool.paints_tiles() && !editor.read_only();
+        gesture = match (moved, erases) {
+            (false, _) => gesture,
+            (true, true) if editor.tool == Tool::Fill => Gesture::Ignored,
+            (true, true) => start_tiles(editor, from, true),
+            (true, false) => Gesture::Ignored,
+        };
+    }
 
     match &mut gesture {
         Gesture::Paint { room, tile, last } => {
@@ -559,6 +578,7 @@ fn update(editor: &mut CelesteMapEditor, response: &Response) {
             }
         }
         Gesture::Shape { .. }
+        | Gesture::RightPress { .. }
         | Gesture::SketchPlan { .. }
         | Gesture::Lasso { .. }
         | Gesture::LassoRooms { .. }
@@ -679,6 +699,11 @@ fn finish(editor: &mut CelesteMapEditor) {
                 Some(_) => editor.dropped = Some(editor.selection.clone()),
                 None => {}
             }
+        }
+        Gesture::RightPress { from } => {
+            let at = editor.camera.to_screen(from);
+            context::open(editor, at, from);
+            return;
         }
         Gesture::MovePlan { .. } => editor.give_plan_to_room_below(),
         Gesture::SketchPlan { room, from } => {
@@ -877,6 +902,8 @@ fn press(editor: &mut CelesteMapEditor, key: Key, held: Modifiers) {
         Key::S => editor.tool = editor.last_tools[1],
         Key::Z => editor.show_work(),
         Key::H if !held.shift => editor.panels_hidden = !editor.panels_hidden,
+        // The menu that is open closes, and nothing else.
+        Key::Escape if editor.context.is_some() => {}
         Key::Escape if editor.tool == Tool::Place && editor.placing.is_some() && editor.gesture.is_none() => {
             editor.placing = None;
         }
@@ -959,7 +986,7 @@ pub fn delete_selection(editor: &mut CelesteMapEditor) {
     editor.selection.clear();
 }
 
-pub fn copy(editor: &CelesteMapEditor, ctx: &egui::Context) {
+pub fn copy(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
     let clipping = match editor.tool {
         Tool::Area => editor.area_piece().map(Clipping::Area),
         Tool::Rooms => {
@@ -971,7 +998,9 @@ pub fn copy(editor: &CelesteMapEditor, ctx: &egui::Context) {
             .and_then(|level| Clipping::objects(level, editor.selection.items())),
     };
     if let Some(clipping) = clipping {
-        ctx.output().copied_text = clipping.to_text();
+        let text = clipping.to_text();
+        ctx.output().copied_text = text.clone();
+        editor.copied = Some(text);
     }
 }
 
@@ -1139,6 +1168,11 @@ fn line_cells(from: Cell, to: Cell) -> Vec<Cell> {
     let steps = (to.0 - from.0).abs().max((to.1 - from.1).abs());
     let at = |a: i32, b: i32, i: i32| a + ((b - a) as f32 * i as f32 / steps.max(1) as f32).round() as i32;
     (0..=steps).map(|i| (at(from.0, to.0, i), at(from.1, to.1, i))).collect()
+}
+
+/// Cells of the same tile as this one, side by side.
+pub fn connected(grid: &TileGrid, cell: (usize, usize)) -> Vec<(usize, usize)> {
+    connected_cells(cell, grid.size(), |cell| grid.get(cell))
 }
 
 fn connected_cells(

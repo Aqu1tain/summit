@@ -62,6 +62,7 @@ use crate::ui::transitions::Gallery;
 #[cfg(target_os = "macos")]
 use crate::ui::system_menus::{self, SystemMenus};
 use crate::ui::docks::{self, Docks};
+use crate::ui::context::{self, Opened};
 use crate::ui::{canvas, dialogs, panels, start, theme, tilesets, toolbar};
 
 const ZOOM_STEP: f32 = 1.2;
@@ -181,6 +182,10 @@ pub struct CelesteMapEditor {
     pub favorites: Favorites,
 
     pub dialog: Option<Dialog>,
+    /// What a right click opened.
+    pub context: Option<Opened>,
+    /// What was copied last, which menus can paste.
+    pub copied: Option<String>,
     pub reference: Option<Reference>,
     pub playing: Playing,
     pub checks: Checks,
@@ -254,6 +259,8 @@ impl Default for CelesteMapEditor {
             search_focus: false,
             favorites: Favorites::default(),
             dialog: None,
+            context: None,
+            copied: None,
             reference: None,
             playing: Playing::default(),
             checks: Checks::default(),
@@ -424,7 +431,7 @@ impl CelesteMapEditor {
     /// Keeps the press that dismisses a menu from also editing the map.
     pub fn block_canvas(&mut self, overlay_open: bool, ctx: &egui::Context) {
         let still_pressed = ctx.input().pointer.any_down();
-        let overlay_open = overlay_open || self.pending.is_some() || self.dialog.is_some();
+        let overlay_open = overlay_open || self.pending.is_some() || self.dialog.is_some() || self.context.is_some();
         self.canvas_blocked = overlay_open || (self.canvas_blocked && still_pressed);
     }
 
@@ -605,6 +612,7 @@ impl CelesteMapEditor {
                 None => start::show(self, ui),
             });
         docks::floating(self, ctx);
+        context::show(self, ctx);
         dialogs::show(self, ctx);
         dialogs::unsaved_changes(self, ctx);
         if let Some(assets) = &self.assets {
