@@ -2,7 +2,7 @@
 
 use eframe::egui::{vec2, Vec2};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::data::tile_xml::EMPTY_TILE;
 use crate::map::document::{child, children};
@@ -65,6 +65,12 @@ pub struct Piece {
     tiles: [Vec<String>; 2],
     /// Objects by layer, placed from the corner of the piece.
     objects: Vec<(String, Value)>,
+}
+
+impl Piece {
+    pub fn new(width: i32, height: i32, tiles: [Vec<String>; 2], objects: Vec<(String, Value)>) -> Self {
+        Self { width, height, tiles, objects }
+    }
 }
 
 fn objects_in(level: &Value, cells: Cells, scope: &Scope) -> Vec<ItemId> {
@@ -146,10 +152,20 @@ pub fn put(level: &mut Value, piece: &Piece, at: (i32, i32), size: (usize, usize
     cells
 }
 
+/// A room made of a piece alone.
+pub fn alone(piece: &Piece) -> Value {
+    let (width, height) = (piece.width * 8, piece.height * 8);
+    let mut level = json!({
+        "__name": "level", "name": "plan", "x": 0, "y": 0, "width": width, "height": height,
+        "__children": [{ "__name": "solids" }, { "__name": "bg" }, { "__name": "entities" }, { "__name": "triggers" }],
+    });
+    put(&mut level, piece, (0, 0), (piece.width as usize, piece.height as usize));
+    level
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn everything() -> Scope {
         Scope { tiles: vec![TileLayer::Foreground, TileLayer::Background], objects: Layer::ALL.to_vec() }

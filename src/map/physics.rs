@@ -16,7 +16,7 @@ const AIR_ACCELERATION: f32 = 650.0;
 const AIR_REDUCTION: f32 = 260.0;
 const JUMP_HOLD: f32 = 0.2;
 const DASH_SPEED: f32 = 240.0;
-const DASH_TIME: f32 = 0.15;
+pub(super) const DASH_TIME: f32 = 0.15;
 const AFTER_DASH: f32 = 160.0;
 /// How far she is moved aside rather than bump into a corner.
 const CORNER: i32 = 4;
@@ -26,7 +26,7 @@ const FRAMES: usize = 150;
 /// Frames between two moments at which a dash is tried.
 const DASH_EVERY: usize = 4;
 const DIAGONAL: f32 = std::f32::consts::FRAC_1_SQRT_2;
-const DIRECTIONS: [Vec2; 8] = [
+pub(super) const DIRECTIONS: [Vec2; 8] = [
     vec2(1.0, 0.0),
     vec2(DIAGONAL, -DIAGONAL),
     vec2(0.0, -1.0),
@@ -41,7 +41,7 @@ const DIRECTIONS: [Vec2; 8] = [
 pub const REACH_CELL: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum State {
+pub(super) enum State {
     Normal,
     /// Seconds left, or none for the bubble that only stops at walls.
     Dash { left: Option<f32>, toward: Vec2 },
@@ -52,9 +52,9 @@ enum State {
 /// Madeline in the air, by the middle of her feet.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Flight {
-    at: Vec2,
-    speed: Vec2,
-    state: State,
+    pub(super) at: Vec2,
+    pub(super) speed: Vec2,
+    pub(super) state: State,
     /// Seconds during which the direction held does nothing.
     forced: f32,
     /// Speed kept while jump is held, and for how long.
@@ -149,11 +149,11 @@ impl Launch {
 }
 
 impl Flight {
-    fn thrown(at: Vec2, speed: Vec2, forced: f32) -> Self {
+    pub(super) fn thrown(at: Vec2, speed: Vec2, forced: f32) -> Self {
         Self { at, speed, state: State::Normal, forced, rising: (speed.y, JUMP_HOLD) }
     }
 
-    fn jump(at: Vec2, direction: f32) -> Self {
+    pub(super) fn jump(at: Vec2, direction: f32) -> Self {
         Self::thrown(at, vec2(direction * (MAX_RUN + 40.0), -105.0), 0.0)
     }
 
@@ -166,7 +166,7 @@ impl Flight {
         flight
     }
 
-    fn dashing(mut self, toward: Vec2, left: Option<f32>) -> Self {
+    pub(super) fn dashing(mut self, toward: Vec2, left: Option<f32>) -> Self {
         let kept = self.speed.x;
         self.speed = toward * DASH_SPEED;
         if kept.signum() == self.speed.x.signum() && kept.abs() > self.speed.x.abs() && toward.x != 0.0 {
@@ -217,7 +217,7 @@ impl Flight {
     }
 
     /// Goes on for a frame.
-    fn step(&mut self, held: f32, ground: &Ground) -> Option<End> {
+    pub(super) fn step(&mut self, held: f32, ground: &Ground) -> Option<End> {
         let dashes = matches!(self.state, State::Dash { .. });
         self.accelerate(held, dashes && ground.in_dream(self.at));
         let red = matches!(self.state, State::Dash { left: None, .. });

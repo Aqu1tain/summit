@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 use crate::map::document::{children_mut, number, Document};
 use crate::map::items::{position, shift, shift_tiles, shift_with_nodes, tidy_number, Layer};
+use crate::map::plans;
 use crate::map::room::TILE_PX;
 
 pub const MINIMUM_SIZE: Vec2 = Vec2::new(8.0, 8.0);
@@ -94,6 +95,7 @@ pub fn set_bounds(level: &mut Value, new: Rect) {
     if offset == Vec2::ZERO {
         return;
     }
+    plans::shift_all(level, offset);
     let layers = Layer::ALL.map(Layer::element);
     for layer in children_mut(level).iter_mut() {
         if !layers.iter().any(|name| layer["__name"] == *name) {

@@ -16,7 +16,7 @@ const FRAIL: f32 = 9.0;
 /// Objects as hard as tiles.
 const SOLID: [&str; 27] = [
     "fallingBlock", "zipMover", "swapBlock", "moveBlock", "dashBlock", "switchGate", "templeGate",
-    "lockBlock", "crushBlock", "bounceBlock", "crumbleBlock", "floatySpaceBlock", "invisibleBarrier",
+    "blockField", "crushBlock", "bounceBlock", "crumbleBlock", "floatySpaceBlock", "invisibleBarrier",
     "negaBlock", "iceBlock", "introCrusher", "exitBlock", "conditionBlock", "starJumpBlock",
     "finalBossFallingBlock", "finalBossMovingBlock", "goldenBlock", "glassBlock", "templeCrackedBlock",
     "redBlocks", "greenBlocks", "yellowBlocks",
@@ -33,6 +33,8 @@ pub struct Ground {
     circles: Vec<(Pos2, f32)>,
     /// Spikes, with the way they point.
     spikes: Vec<(Rect, Vec2)>,
+    /// What kills from any side, such as lightning.
+    deadly: Vec<Rect>,
 }
 
 impl Ground {
@@ -45,16 +47,24 @@ impl Ground {
             platforms: Vec::new(),
             circles: Vec::new(),
             spikes: Vec::new(),
+            deadly: Vec::new(),
         }
     }
 
     pub fn of(room: &Room) -> Self {
+        Self::with(room, |_, _| true)
+    }
+
+    /// The ground with only some of the entities, by their place in the room.
+    pub fn with(room: &Room, keeps: impl Fn(usize, &Value) -> bool) -> Self {
         let mut ground = Self::empty(room.bounds.size());
         let (columns, rows) = room.fg.size();
         let solid = |y: usize| (0..columns).map(|x| room.fg.get((x, y)) != EMPTY_TILE).collect();
         ground.solid_tiles = (0..rows).map(solid).collect();
-        for entity in children(child(&room.level, Layer::Entities.element())) {
-            ground.add(entity);
+        for (index, entity) in children(child(&room.level, Layer::Entities.element())).iter().enumerate() {
+            if keeps(index, entity) {
+                ground.add(entity);
+            }
         }
         ground
     }
@@ -63,11 +73,21 @@ impl Ground {
         self.solids.push(rect);
     }
 
-    fn add(&mut self, entity: &Value) {
+    pub fn add(&mut self, entity: &Value) {
         let name = entity["__name"].as_str().unwrap_or_default();
         let at = position(entity).to_pos2();
         let size = |key, usual| number(entity, key).unwrap_or(usual);
         let (width, height) = (size("width", 8.0), size("height", 8.0));
+        // Gates that close behind her are open until then.
+        if name == "templeGate" && entity["type"].as_str().is_some_and(|kind| kind.starts_with("CloseBehind")) {
+            return;
+        }
+        if ["lightning", "killbox"].contains(&name) {
+            return self.deadly.push(Rect::from_min_size(at, vec2(width, height)).shrink(1.0));
+        }
+        if name == "lockBlock" {
+            return self.add_solid(Rect::from_min_size(at, Vec2::splat(32.0)));
+        }
         if SOLID.contains(&name) {
             return self.add_solid(Rect::from_min_size(at, vec2(width, height)));
         }
@@ -95,7 +115,7 @@ impl Ground {
         }
     }
 
-    fn body(at: Vec2) -> Rect {
+    pub fn body(at: Vec2) -> Rect {
         Rect::from_min_size(pos2(at.x - BODY.x / 2.0, at.y - BODY.y), BODY)
     }
 
@@ -141,7 +161,8 @@ impl Ground {
             let side = if points.y < 0.0 { &body } else { &frail };
             overlap(rect, side) && speed.dot(*points) <= 0.0
         };
-        burns || self.spikes.iter().any(|(rect, points)| touches(rect, points))
+        let hit = self.deadly.iter().any(|rect| overlap(rect, &body));
+        burns || hit || self.spikes.iter().any(|(rect, points)| touches(rect, points))
     }
 
     pub fn beyond(&self, at: Vec2) -> Option<End> {
@@ -153,7 +174,7 @@ impl Ground {
 }
 
 /// Unlike for egui, things side by side do not touch.
-fn overlap(a: &Rect, b: &Rect) -> bool {
+pub fn overlap(a: &Rect, b: &Rect) -> bool {
     a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
 }
 

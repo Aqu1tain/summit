@@ -45,7 +45,8 @@ const WORDS: [(Category, &str); 13] = [
 ];
 
 /// Names that say something else than what they are.
-const NAMES: [(Category, &str); 4] = [
+const NAMES: [(Category, &str); 5] = [
+    (Category::Hazards, "friendlyghost"),
     (Category::Movement, "bigspinner"),
     (Category::Movement, "infinitestar"),
     (Category::Movement, "refill"),
@@ -122,7 +123,7 @@ mod tests {
         for (category, ids) in [
             (Category::Start, "player changeRespawnTrigger summitcheckpoint"),
             (Category::Text, "minitextboxTrigger everest/dialogTrigger everest/npc everest/memorial"),
-            (Category::Hazards, "spikesUp spinner lightning slider seeker fireBall risingLava finalBoss"),
+            (Category::Hazards, "spikesUp spinner lightning slider seeker fireBall risingLava finalBoss friendlyGhost"),
             (Category::Platforms, "jumpThru dashBlock crushBlock zipMover fallingBlock cassetteBlock invisibleBarrier"),
             (Category::Movement, "bigSpinner refill infiniteStar spring booster dreamBlock flingBird windTrigger badelineBoost water"),
             (Category::Items, "cassette strawberry glider theoCrystal blackGem"),
