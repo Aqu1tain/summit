@@ -299,6 +299,7 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let alike = selected.iter().all(|(id, item)| {
         id.layer == first_id.layer && item["__name"] == first["__name"]
     });
+    let same_texture = selected.iter().all(|(_, item)| item["texture"] == first["texture"]);
     let count = selected.len();
     let (layer, mut item) = (first_id.layer, first.clone());
     let name = editor.catalog.name_of(layer, &item);
@@ -306,7 +307,14 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let grouped = selected.iter().any(|(_, item)| groups::of(item) != 0);
     let has_decals = selected.iter().any(|(id, _)| id.layer.kind().is_none());
     let prefab = editor.selected_prefab();
-    title(ui, &if alike { name } else { format!("{count} objects") });
+    let noun = if !alike {
+        Some("objects")
+    } else if layer.kind().is_none() && !same_texture {
+        Some("decals")
+    } else {
+        None
+    };
+    title(ui, &noun.map_or(name, |noun| format!("{count} {noun}")));
     if alike && count > 1 {
         ui.label(format!("{count} selected, changes apply to all"));
     } else if alike {
@@ -361,6 +369,9 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         let mut fields = fields_of(editor, layer, &item);
         if count > 1 {
             fields.retain(|field| field.key != "x" && field.key != "y");
+        }
+        if layer.kind().is_none() && !same_texture {
+            fields.retain(|field| field.key != "texture");
         }
         let change = egui::ScrollArea::vertical()
             .auto_shrink([false; 2])

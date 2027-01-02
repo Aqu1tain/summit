@@ -51,8 +51,9 @@ fn history(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let undo = named("Undo", map.history.undo_label());
     let redo = named("Redo", map.history.redo_label());
     let mut step = |icon, label: Option<String>, nothing, keys| {
+        let possible = label.is_some();
         let label = label.as_deref().unwrap_or(nothing);
-        icon_button(ui, icon, label, keys).clicked()
+        ui.add_enabled_ui(possible, |ui| icon_button(ui, icon, label, keys).clicked()).inner
     };
     let back = step(icons::UNDO, undo, "Nothing to undo", "Cmd Z");
     let forward = step(icons::REDO, redo, "Nothing to redo", "Shift Cmd Z");
