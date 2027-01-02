@@ -102,10 +102,15 @@ pub fn search(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
         return field;
     }
     let clear = Rect::from_center_size(field.rect.right_center() - vec2(14.0, 0.0), Vec2::splat(20.0));
-    let button = ui.interact(clear, field.id.with("clear"), Sense::click());
-    let color = if button.hovered() { TEXT } else { TEXT_MUTED };
+    // The field takes every click over it, so the cross looks at where those are.
+    let pointer = ui.input().pointer.interact_pos();
+    let over = field.hovered() && pointer.is_some_and(|pointer| clear.contains(pointer));
+    if over {
+        ui.output().cursor_icon = egui::CursorIcon::PointingHand;
+    }
+    let color = if over { TEXT } else { TEXT_MUTED };
     icons::paint_scaled(ui.painter(), icons::CLOSE, clear.center(), color, 1.0);
-    if button.clicked() || (field.lost_focus() && ui.input().key_pressed(Key::Escape)) {
+    if (over && field.clicked()) || (field.lost_focus() && ui.input().key_pressed(Key::Escape)) {
         text.clear();
     }
     field
@@ -178,4 +183,35 @@ fn window(
             ui.add_space(8.0);
             contents(ui);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::{Context, Event, Modifiers, PointerButton, RawInput};
+
+    #[test]
+    fn the_cross_empties_a_search() {
+        let (ctx, mut text) = (Context::default(), "bi".to_string());
+        let frame = |events: Vec<Event>, text: &mut String| {
+            let screen = Rect::from_min_size(Pos2::ZERO, vec2(300.0, 200.0));
+            let mut field = Rect::NOTHING;
+            let input = RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| field = search(ui, text, "Search").rect);
+            });
+            field
+        };
+        let cross = frame(vec![], &mut text).right_center() - vec2(14.0, 0.0);
+        for pressed in [true, false] {
+            let click = Event::PointerButton {
+                pos: cross,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::default(),
+            };
+            frame(vec![Event::PointerMoved(cross), click], &mut text);
+        }
+        assert_eq!(text, "");
+    }
 }
