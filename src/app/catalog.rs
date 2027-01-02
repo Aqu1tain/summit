@@ -334,4 +334,37 @@ mod tests {
         assert!(is_one_typo_away("blcok", "block"));
         assert!(!is_one_typo_away("spring", "string1"));
     }
+
+    #[test]
+    fn searching_from_far_down_the_list_is_safe() {
+        use crate::app::CelesteMapEditor;
+        use crate::map::document::Document;
+        use crate::map::file::MapFile;
+        use crate::ui::tools::Tool;
+        use eframe::egui::{pos2, vec2, Context, Event, RawInput, Rect};
+
+        let entry = |i: u32| {
+            let name = if i.is_multiple_of(20) { format!("Spring {i}") } else { format!("Block {i}") };
+            Entry { name: name.clone(), ..decal(name, Layer::Entities) }
+        };
+        let mut editor = CelesteMapEditor {
+            catalog: Catalog { entries: (0..500).map(entry).collect(), ..Catalog::default() },
+            tool: Tool::Place,
+            ..Default::default()
+        };
+        editor.show_map(MapFile::new(std::path::Path::new("a.bin"), Document::empty("a"), None));
+        let ctx = Context::default();
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0));
+        let frame = |editor: &mut CelesteMapEditor, events| {
+            let input = RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            format!("{:?}", ctx.run(input, |ctx| editor.show(ctx)).shapes)
+        };
+        let list = pos2(1100.0, 400.0);
+        for _ in 0..40 {
+            frame(&mut editor, vec![Event::PointerMoved(list), Event::Scroll(vec2(0.0, -400.0))]);
+        }
+        assert!(!frame(&mut editor, vec![]).contains("Spring 0"), "the list was not scrolled");
+        editor.search = "spring".to_string();
+        assert!(frame(&mut editor, vec![]).contains("Spring 0"));
+    }
 }

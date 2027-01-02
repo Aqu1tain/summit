@@ -219,13 +219,17 @@ fn categories(editor: &mut CelesteMapEditor, ui: &mut Ui) {
 fn results(editor: &CelesteMapEditor, ui: &mut Ui, found: &[usize], height: f32) -> Option<usize> {
     let started = Instant::now();
     let mut chosen = None;
-    egui::ScrollArea::vertical().max_height(height).auto_shrink([false; 2]).show_rows(
+    // Another search is another list, which starts from its top.
+    let list = ("results", editor.library_layer, editor.category.map(Category::label), &editor.search);
+    let area = egui::ScrollArea::vertical().id_source(list).max_height(height).auto_shrink([false; 2]);
+    area.show_rows(
         ui,
         ROW_HEIGHT - ui.spacing().item_spacing.y,
         found.len(),
         |ui, rows| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for &index in &found[rows] {
+            // The rows are those of the last frame, when the list could be longer.
+            for &index in found.iter().skip(rows.start).take(rows.len()) {
                 let entry = &editor.catalog.entries[index];
                 let selected = editor.is_placing(index);
                 let kind = (entry.layer == Layer::Triggers).then_some("Trigger");
