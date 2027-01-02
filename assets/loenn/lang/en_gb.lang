@@ -1,0 +1,1996 @@
+# Lönn Language File
+# Comments start with '#'
+
+
+# -- Window title --
+window_title.new_map=New map
+
+
+# -- Scenes --
+# scenes.sceneName.*
+scenes.loading.loading=Loading
+
+scenes.editor.no_map_loaded=No map loaded
+
+scenes.startup.windows=Please select Celeste.exe in the dialog or drag the file into the window.\nIf you drag Celeste.exe in, you will have to manually close the dialog window.
+scenes.startup.linux=Please select the Celeste executable in the dialog or drag the file into the window.\nIf you drag the executable in, you will have to manually close the dialog window.
+scenes.startup.os_x=Please select Celeste.exe or Celeste.app in the dialog.
+
+
+# -- Layers --
+# layers.name.layerName
+# layers.description.layerName
+layers.name.allLayers=All
+layers.name.tilesFg=Foreground Tiles
+layers.name.tilesBg=Background Tiles
+layers.name.decalsFg=Foreground Decals
+layers.name.decalsBg=Background Decals
+layers.name.entities=Entities
+layers.name.triggers=Triggers
+
+
+# -- Tools --
+# tools.name.toolName
+# tools.description.toolName
+# tools.toolName.mode.name.modeName
+# tools.toolName.mode.description.modeName
+tools.name.brush=Brush
+
+tools.name.line=Line
+
+tools.name.bucket=Bucket
+
+tools.name.rectangle=Rectangle
+
+tools.rectangle.modes.name.fill=Fill
+tools.rectangle.modes.description.fill=Fills the whole selected area.
+tools.rectangle.modes.name.line=Line
+tools.rectangle.modes.description.line=Fills only the border of the selected area.
+
+tools.name.circle=Circle
+
+tools.circle.modes.name.fill=Fill
+tools.circle.modes.description.fill=Fills the whole circle.
+tools.circle.modes.name.line=Line
+tools.circle.modes.description.line=Fills only the border of the circle.
+
+tools.name.ellipse=Ellipse
+
+tools.ellipse.modes.name.fill=Fill
+tools.ellipse.modes.description.fill=Fills the whole ellipse.
+tools.ellipse.modes.name.line=Line
+tools.ellipse.modes.description.line=Fills only the border of the ellipse.
+
+tools.name.selection=Selection
+
+tools.name.placement=Placement
+
+tools.name.room=Rooms
+tools.room.modes.name.placement=Place Room
+tools.room.modes.description.placement=Create a room.
+tools.room.modes.name.selection=Select Room
+tools.room.modes.description.selection=Selects rooms and fillers.
+
+
+# -- Decals --
+# decals.attribute
+# decals.description
+
+# Default
+decals.attribute.x=X
+decals.attribute.y=Y
+decals.attribute.scaleX=Scale X
+decals.attribute.scaleY=Scale Y
+decals.attribute.texture=Texture
+decals.attribute.rotation=Rotation
+decals.attribute.color=Colour
+decals.attribute.depth=Depth
+decals.description.x=X position of the decal.
+decals.description.y=Y position of the decal.
+decals.description.scaleX=Horizontal scale of the decal.
+decals.description.scaleY=Vertical scale of the decal.
+decals.description.texture=Texture path of the decal.
+decals.description.rotation=Rotation of the decal in degrees.
+decals.description.color=Colour of the decal.
+decals.description.depth=Depth of the decal. Determines render order.\nLeave this empty to use the default depth of this decal.\nLower values put the decal further into the foreground.
+
+
+# -- Entities --
+# entities.entityName.placements.name.*
+# entities.entityName.placements.description.*
+# entities.entityName.attributes.name.*
+# entities.entityName.attributes.description.*
+
+# Default
+entities.default.attributes.placements.name.x=X
+entities.default.attributes.placements.name.y=Y
+entities.default.attributes.placements.name.width=Width
+entities.default.attributes.placements.name.height=Height
+entities.default.attributes.placements.name.nodes=Nodes
+entities.default.attributes.description.x=X position of the entity.
+entities.default.attributes.description.y=Y position of the entity.
+entities.default.attributes.description.width=Width of the entity.
+entities.default.attributes.description.height=Height of the entity.
+entities.default.attributes.description.nodes=Nodes for the entity.
+
+# Refill
+entities.refill.placements.name.one_dash=Refill
+entities.refill.placements.name.two_dashes=Refill (Two Dashes)
+entities.refill.placements.name.one_dash_crystal=Dash Crystal
+entities.refill.placements.name.two_dashes_crystal=Dash Crystal (Two Dashes)
+entities.refill.attributes.description.twoDash=Whether the refill should give two dashes.
+entities.refill.attributes.description.oneUse=Whether the refill should respawn after being used.
+
+# Bonfire
+entities.bonfire.placements.name.bonfire=Bonfire
+entities.bonfire.placements.name.campfire=Campfire
+entities.bonfire.attributes.description.mode=Changes the bonfire between lit, unlit, or smoking.
+
+# Booster
+entities.booster.placements.name.green=Booster (Green)
+entities.booster.placements.name.red=Booster (Red)
+entities.booster.attributes.description.red=Determines whether the booster is green and short distance, or red and infinite distance.
+entities.booster.attributes.description.ch9_hub_booster=If set to true, the player is unable to dash out of the booster.
+
+# Cloud
+entities.cloud.placements.name.normal=Cloud
+entities.cloud.placements.name.fragile=Cloud (Fragile)
+entities.cloud.attributes.description.fragile=Determines whether the cloud will temporarily disappear after being touched.
+entities.cloud.attributes.description.small=Reduces the surface area of the cloud.
+
+# Door
+entities.door.placements.name.wood=Door (Wood)
+entities.door.placements.name.metal=Door (Metal)
+entities.door.attributes.description.type=Changes the door to metal or wood.
+
+# Trapdoor
+entities.trapdoor.placements.name.trapdoor=Trapdoor
+
+# Dream Mirror
+entities.dreammirror.placements.name.normal=Dream Mirror
+
+# Feather
+entities.infiniteStar.placements.name.normal=Feather
+entities.infiniteStar.attributes.description.shielded=Determines whether the feather is surrounded by a shield that must be dashed into to activate.
+entities.infiniteStar.attributes.description.singleUse=Determines whether the feather is single-use, not reappearing after usage.
+
+# Flutterbird
+entities.flutterbird.placements.name.normal=Flutterbird
+
+# Jumpthru
+entities.jumpThru.placements.name.wood=Jump Through (Wood)
+entities.jumpThru.placements.name.dream=Jump Through (Dream)
+entities.jumpThru.placements.name.temple=Jump Through (Temple)
+entities.jumpThru.placements.name.templeB=Jump Through (Temple B)
+entities.jumpThru.placements.name.cliffside=Jump Through (Cliffside)
+entities.jumpThru.placements.name.reflection=Jump Through (Reflection)
+entities.jumpThru.placements.name.core=Jump Through (Core)
+entities.jumpThru.placements.name.moon=Jump Through (Moon)
+entities.jumpThru.attributes.description.texture=Changes the appearance of the platform.
+entities.jumpThru.attributes.description.surfaceIndex=Footstep sound when walking on the platform.\nLeave at Default for game to decide automatically based on texture.
+
+# Player
+entities.player.placements.name.player=Player (Spawn Point)
+entities.player.attributes.name.isDefaultSpawn=Default Spawn
+entities.player.attributes.description.isDefaultSpawn=Whether this should be the spawn point that the player appears at when first starting the map. Only works if the room is the starting room.
+
+# Wire
+entities.wire.placements.name.wire=Wire
+entities.wire.attributes.description.above=Determines whether the wire is placed in the foreground or background.
+entities.wire.attributes.description.color=Determines the colour of the wire.
+
+# Cliff Side Flagline
+entities.cliffflag.placements.name.cliffflag=Cliffside Flagline
+
+# Clothesline
+entities.clothesline.placements.name.clothesline=Clothes Line
+
+# Bridge
+entities.bridge.placements.name.bridge=Bridge
+
+# Bridge Fixed
+entities.bridgeFixed.placements.name.bridge_fixed=Bridge (Fixed)
+
+# Crystal Heart
+entities.blackGem.placements.name.crystal_heart=Crystal Heart
+entities.blackGem.attributes.description.fake=Whether the heart is fake and should visually be grey. Triggers the Farewell fake heart cutscene.
+entities.blackGem.attributes.description.removeCameraTriggers=Whether the heart should remove camera triggers once triggered. Only usable if fake attribute is set.
+entities.blackGem.attributes.description.fakeHeartDialog=Initial dialogue for the fake heart.
+entities.blackGem.attributes.description.keepGoingDialog=Dialogue after the fake heart shatters.
+
+# Strawberry
+entities.strawberry.placements.name.normal=Strawberry
+entities.strawberry.placements.name.normal_winged=Strawberry (Winged)
+entities.strawberry.placements.name.moon=Moonberry
+entities.strawberry.attributes.description.winged=The strawberry attempts to vertically rise offscreen when the player dashes.
+entities.strawberry.attributes.description.checkpointID=Manually determine what checkpoint section strawberries are visually grouped up in, showing up on the start menu during gameplay and level select. Overrides Everest's automatic berry IDs. (Default = -1)
+entities.strawberry.attributes.description.order=Manually determines what order strawberries are visually placed in on the pause menu during gameplay and in level select. Overrides Everest's automatic berry IDs. (Default = -1)
+entities.strawberry.attributes.description.moon=Makes the strawberry render as a moon berry.\nDoes not work with wings or nodes in the base game.
+
+# Golden Strawberry
+entities.goldenBerry.placements.name.golden=Golden Strawberry
+entities.goldenBerry.placements.name.golden_winged=Golden Strawberry (Winged)
+entities.goldenBerry.attributes.description.winged=The strawberry attempts to vertically rise offscreen when the player dashes.
+
+# Golden Strawberry (No Dash)
+entities.memorialTextController.placements.name.golden_no_dash=Golden Strawberry (No Dash)
+
+# Golden Block
+entities.goldenBlock.placements.name.golden_block=Golden Block
+
+# Springs
+entities.spring.placements.name.up=Spring (Up)
+entities.spring.attributes.description.playerCanUse=Determines whether the player is able to interact with the spring.
+
+entities.wallSpringLeft.placements.name.right=Spring (Right)
+entities.wallSpringLeft.attributes.description.playerCanUse=Determines whether the player is able to interact with the spring.
+
+entities.wallSpringRight.placements.name.left=Spring (Left)
+entities.wallSpringRight.attributes.description.playerCanUse=Determines whether the player is able to interact with the spring.
+
+# Spikes Up
+entities.spikesUp.placements.name.up_default=Spikes (Up, Default)
+entities.spikesUp.placements.name.up_outline=Spikes (Up, Outline)
+entities.spikesUp.placements.name.up_cliffside=Spikes (Up, Cliffside)
+entities.spikesUp.placements.name.up_reflection=Spikes (Up, Reflection)
+entities.spikesUp.placements.name.up_tentacles=Spikes (Up, Tentacles)
+entities.spikesUp.attributes.description.type=Determines the visual appearance of the spike.
+
+# Spikes Right
+entities.spikesRight.placements.name.right_default=Spikes (Right, Default)
+entities.spikesRight.placements.name.right_outline=Spikes (Right, Outline)
+entities.spikesRight.placements.name.right_cliffside=Spikes (Right, Cliffside)
+entities.spikesRight.placements.name.right_reflection=Spikes (Right, Reflection)
+entities.spikesRight.placements.name.right_tentacles=Spikes (Right, Tentacles)
+entities.spikesRight.attributes.description.type=Determines the visual appearance of the spike.
+
+# Spikes Down
+entities.spikesDown.placements.name.down_default=Spikes (Down, Default)
+entities.spikesDown.placements.name.down_outline=Spikes (Down, Outline)
+entities.spikesDown.placements.name.down_cliffside=Spikes (Down, Cliffside)
+entities.spikesDown.placements.name.down_reflection=Spikes (Down, Reflection)
+entities.spikesDown.placements.name.down_tentacles=Spikes (Down, Tentacles)
+entities.spikesDown.attributes.description.type=Determines the visual appearance of the spike.
+
+# Spikes Left
+entities.spikesLeft.placements.name.left_default=Spikes (Left, Default)
+entities.spikesLeft.placements.name.left_outline=Spikes (Left, Outline)
+entities.spikesLeft.placements.name.left_cliffside=Spikes (Left, Cliffside)
+entities.spikesLeft.placements.name.left_reflection=Spikes (Left, Reflection)
+entities.spikesLeft.placements.name.left_tentacles=Spikes (Left, Tentacles)
+entities.spikesLeft.attributes.description.type=Determines the visual appearance of the spike.
+
+# Resort Lantern
+entities.resortLantern.placements.name.lantern=Resort Lantern
+
+# Resort Roof Ending
+entities.resortRoofEnding.placements.name.resort_roof_ending=Resort Roof Ending
+
+# Resort Mirror
+entities.resortmirror.placements.name.mirror=Resort Mirror
+
+# Dream Block
+entities.dreamBlock.placements.name.dream_block=Dream Block
+entities.dreamBlock.placements.name.space_jam=Space Jam
+entities.dreamBlock.attributes.description.fastMoving=Changes the dream block between two speeds.
+entities.dreamBlock.attributes.description.oneUse=Determines whether the dream block should disappear after one use.
+entities.dreamBlock.attributes.description.below=Determines whether the dream block should render in the background or foreground.
+
+# Bumper
+entities.bigSpinner.placements.name.bumper=Bumper
+
+# Floating Debris
+entities.floatingDebris.placements.name.floating_debris=Floating Debris
+
+# Foreground Debris
+entities.foregroundDebris.placements.name.foreground_debris=Foreground Debris
+
+# Hanging Lamp
+entities.hanginglamp.placements.name.hanging_lamp=Hanging Lamp
+
+# Badeline Boost
+entities.badelineBoost.placements.name.boost=Badeline Boost
+entities.badelineBoost.attributes.description.lockCamera=Upon activation, the camera cannot pan away from the entity.
+entities.badelineBoost.attributes.description.canSkip=Badeline will skip to the next position if the player is too far to the right of the current one (100 pixels).
+entities.badelineBoost.attributes.description.finalCh9Boost=Whether this boost should be able to end the level, transporting the player to room "end-granny". If the player has a golden berry, and this isn't a golden boost, they are transported to the golden room "end-golden" instead.\nRequires a Blackhole in the background, does not work if it is in the foreground.
+entities.badelineBoost.attributes.description.finalCh9GoldenBoost=Used to indicate that we are in the golden room and boosting out. Prevents the check in finalCh9Boost, and always ends the level if finalCh9Boost is also set.
+entities.badelineBoost.attributes.description.finalCh9Dialog=If finalCh9Boost is also set and doesn't go to golden room, this will trigger the Farewell ending dialog.
+
+# Badeline Boss
+entities.finalBoss.placements.name.boss=Badeline Boss
+entities.finalBoss.attributes.description.startHit=Determines whether Badeline waits to attack until the first hit or starts attacking upon room entry.
+entities.finalBoss.attributes.description.patternIndex=Determines what pattern of attack Badeline uses.\n 0 - Badeline transforms into the boss after being hit once\n 1 - Shoots orbs\n 2 - Shoots laser followed by one orb\n 3 - Shoots five streams of two orbs\n 4 - Shoots five streams of two orbs followed by one laser\n 5 - Shoots laser followed by three streams of two orbs\n 6 - Shoots lasers\n 7 - Shoots orbs with less delay\n 8 - Shoots lasers with less delay\n 9 - Shoots streams of two orbs\n 10 - Does nothing\n 11 - Shoots orbs with more delay\n 12 - Does nothing\n 13 - Shoots orbs after getting hit once\n 14 - Shoots lasers with very short delay\n 15 - Shoots lasers with more delay
+entities.finalBoss.attributes.description.cameraLockY=Whether the camera should be locked vertically, functioning similarly to a killbox.
+
+# Oshiro Boss
+entities.friendlyGhost.placements.name.oshiro_boss=Oshiro Boss
+
+# Oshiro Door
+entities.oshirodoor.placements.name.oshiro_door=Oshiro Door
+
+# Fire Ball
+entities.fireBall.placements.name.fireball=Fireball
+entities.fireBall.placements.name.iceball=Iceball
+entities.fireBall.attributes.description.amount=Determines the number of fireballs on a track.
+entities.fireBall.attributes.description.offset=Determines how far into the path the fireball starts.
+entities.fireBall.attributes.description.speed=Determines how fast a fireball reaches the end of the track.
+entities.fireBall.attributes.description.notCoreMode=Determines whether the fireball should ignore the current core mode and default to ice variant.
+
+# Fire Barrier
+entities.fireBarrier.placements.name.fire_barrier=Fire Barrier
+
+# Ice Block
+entities.iceBlock.placements.name.ice_block=Ice Block
+
+# Nega Block
+entities.negaBlock.placements.name.nega_block=Nega Block
+
+# Invisible Barrier
+entities.invisibleBarrier.placements.name.invisible_barrier=Invisible Barrier
+
+# Strawberry Blockfield
+entities.blockField.placements.name.block_field=Strawberry Blockfield
+
+# Killbox
+entities.killbox.placements.name.killbox=Killbox
+
+# Tentacles
+entities.tentacles.placements.name.tentacles=Tentacles
+entities.tentacles.attributes.description.slide_until=Changes how far tentacles fall back when Madeline comes into fear distance.
+entities.tentacles.attributes.description.fear_distance=Determines the distance Madeline has to be at for the tentacles to fall back.
+
+# Seeker
+entities.seeker.placements.name.seeker=Seeker
+
+# Seeker Statue
+entities.seekerStatue.placements.name.seeker_statue=Seeker Statue
+entities.seekerStatue.attributes.description.hatch=Determines whether the statue releases its seeker when the player is to the right of it, or when the player gets close enough.
+
+# Seeker Barrier
+entities.seekerBarrier.placements.name.seeker_barrier=Seeker Barrier
+
+# Player Seeker
+entities.playerSeeker.placements.name.player_seeker=Player Seeker
+
+# Chapter Checkpoint
+entities.checkpoint.attributes.name.bg=Background
+entities.checkpoint.attributes.description.inventory=Determines the player's inventory when loading from the given chapter.\n Automatic keeps the inventory from Metadata\n Prologue: 0 dashes, dream blocks disabled, wearing a backpack, ground refills enabled\n Default: 1 dash, dream blocks enabled, wearing a backpack, ground refills enabled\n OldSite: 1 dash, dream blocks disabled, wearing a backpack, ground refills enabled\n CH6End: 2 dashes, dream blocks enabled, wearing a backpack, ground refills enabled\n TheSummit: 2 dashes, dream blocks enabled, not wearing a backpack, ground refills enabled\n Core: 2 dashes, dream blocks enabled, wearing a backpack, ground refills disabled
+entities.checkpoint.attributes.description.dreaming=Determines the dreaming state when loading from the given chapter.\nAutomatic keeps the dreaming state from Metadata.
+entities.checkpoint.attributes.description.checkpointID=Manually determine the order in which the checkpoints are placed on the level selection screen. Overrides Everest's automatic checkpoint system. (Default = -1)
+entities.checkpoint.attributes.description.allowOrigin=Whether the Checkpoint shouldn't be special cased and automatically set by Everest if position is (0, 0).
+entities.checkpoint.attributes.description.bg=Image to use for the Checkpoint background.\nValue "9" will give the full path of "objects/checkpoint/bg/9.png", leave blank for no image.
+
+# Rotate Spinner
+entities.rotateSpinner.placements.name.blade_clockwise=Rotating Spinner (Blade, Clockwise)
+entities.rotateSpinner.placements.name.blade_counter_clockwise=Rotating Spinner (Blade, Counter Clockwise)
+entities.rotateSpinner.placements.name.dust_clockwise=Rotating Spinner (Dust, Clockwise)
+entities.rotateSpinner.placements.name.dust_counter_clockwise=Rotating Spinner (Dust, Counter Clockwise)
+entities.rotateSpinner.placements.name.starfish_clockwise=Rotating Spinner (Starfish, Clockwise)
+entities.rotateSpinner.placements.name.starfish_counter_clockwise=Rotating Spinner (Starfish, Counter Clockwise)
+entities.rotateSpinner.attributes.description.clockwise=The spinning blade will run clockwise.
+entities.rotateSpinner.attributes.description.dust=Changes the appearance of the blade into a dust sprite.
+entities.rotateSpinner.attributes.description.star=Changes the appearance of the blade into a star.
+
+# Spinner
+entities.spinner.placements.name.dust_sprite=Dust Sprite
+entities.spinner.placements.name.blue=Crystal Spinner (Blue)
+entities.spinner.placements.name.red=Crystal Spinner (Red)
+entities.spinner.placements.name.purple=Crystal Spinner (Purple)
+entities.spinner.placements.name.core=Crystal Spinner (Core)
+entities.spinner.placements.name.rainbow=Crystal Spinner (Rainbow)
+entities.spinner.attributes.description.attachToSolid=Whether the spinner attaches to entities or blocks, and can be moved by them.
+
+# Track Spinner
+entities.trackSpinner.placements.name.blade_slow=Track Spinner (Blade, Slow)
+entities.trackSpinner.placements.name.blade_normal=Track Spinner (Blade, Normal)
+entities.trackSpinner.placements.name.blade_fast=Track Spinner (Blade, Fast)
+entities.trackSpinner.placements.name.dust_slow=Track Spinner (Dust, Slow)
+entities.trackSpinner.placements.name.dust_normal=Track Spinner (Dust, Normal)
+entities.trackSpinner.placements.name.dust_fast=Track Spinner (Dust, Fast)
+entities.trackSpinner.placements.name.starfish_slow=Track Spinner (Star, Slow)
+entities.trackSpinner.placements.name.starfish_normal=Track Spinner (Star, Normal)
+entities.trackSpinner.placements.name.starfish_fast=Track Spinner (Star, Fast)
+entities.trackSpinner.attributes.description.speed=Changes the speed of the spinner's rotation.
+entities.trackSpinner.attributes.description.startCenter=The spinner will start at the end of the track.
+entities.trackSpinner.attributes.description.dust=Changes the appearance of the blade into a dust sprite.
+entities.trackSpinner.attributes.description.star=Changes the appearance of the blade into a star.
+
+# Watchtower
+entities.towerviewer.placements.name.watchtower=Watchtower
+entities.towerviewer.placements.name.lookout=Lookout
+entities.towerviewer.placements.name.binoculars=Binoculars
+entities.towerviewer.attributes.description.summit=Whether the watchtower should zoom on the final node. Requires nodes to function, otherwise the game will crash.
+entities.towerviewer.attributes.description.onlyY=Whether the watchtower can only move vertically. If the watchtower has nodes, it will still follow them.
+
+# Wall Booster
+entities.wallBooster.placements.name.booster_left=Wall Booster (Left)
+entities.wallBooster.placements.name.booster_right=Wall Booster (Right)
+entities.wallBooster.placements.name.ice_left=Ice Wall (Left)
+entities.wallBooster.placements.name.ice_right=Ice Wall (Right)
+entities.wallBooster.attributes.description.left=Whether the entity attaches to the left wall.
+entities.wallBooster.attributes.description.notCoreMode=Determines whether the entity should ignore the current core mode and default to ice variant.
+
+# Bounce Block
+entities.bounceBlock.placements.name.fire=Core Block
+entities.bounceBlock.placements.name.fire_bounce=Bounce Block
+entities.bounceBlock.placements.name.ice=Ice Crumble Block
+entities.bounceBlock.attributes.description.notCoreMode=Determines whether the entity should ignore the current core mode and default to ice variant.
+
+# Dark Chaser
+entities.darkChaser.placements.name.dark_chaser=Badeline Chaser
+entities.darkChaser.attributes.description.canChangeMusic=Whether the chaser should be able to change the music to the "chasing" track.
+
+# Dark Chaser Barrier
+entities.darkChaserEnd.placements.name.barrier=Badeline Chaser Barrier
+
+# Final Boss
+entities.finalBoss.attributes.description.canChangeMusic=Whether the boss should be able to change the music to the boss track.
+
+# Moving Platform
+entities.movingPlatform.placements.name.default=Platform (Moving, Default)
+entities.movingPlatform.placements.name.cliffside=Platform (Moving, Cliffside)
+entities.movingPlatform.attributes.description.texture=What texture to use for the platform.
+
+# Sinking Platform
+entities.sinkingPlatform.placements.name.default=Platform (Sinking, Default)
+entities.sinkingPlatform.placements.name.cliffside=Platform (Sinking, Cliffside)
+entities.sinkingPlatform.attributes.description.texture=What texture to use for the platform.
+
+# Crumble Block
+entities.crumbleBlock.placements.name.default=Crumble Block (Default)
+entities.crumbleBlock.placements.name.cliffside=Crumble Block (Cliffside)
+entities.crumbleBlock.attributes.description.texture=What texture to use for the crumble block.
+
+# Fake Block
+entities.fakeBlock.placements.name.fake_block=Fake Block
+entities.fakeBlock.attributes.description.tiletype=Changes the visual appearance of the wall.
+entities.fakeBlock.attributes.description.playTransitionReveal=Determines whether entering the block should play the reveal jingle.
+
+# Glass Block
+entities.glassBlock.placements.name.glass_block=Glass Block
+entities.glassBlock.attributes.description.sinks=Whether the tile should sink when the player is on top.
+
+# Kevin's PC
+entities.kevins_pc.placements.name.kevins_pc=Kevin's PC
+
+# Internet Café
+entities.wavedashmachine.placements.name.cafe=Internet Café
+
+# Cobweb
+entities.cobweb.placements.name.cobweb=Cobweb
+entities.cobweb.attributes.description.color=Determines the colour of the cobweb.
+
+# Lightbeam
+entities.lightbeam.placements.name.lightbeam=Lightbeam
+entities.lightbeam.attributes.description.rotation=Determines the rotation of the lightbeam.
+entities.lightbeam.attributes.description.flag=Only show up if the given flag is set, or always if left empty.
+
+# Theo Crystal
+entities.theoCrystal.placements.name.theo_crystal=Theo Crystal
+
+# Theo Crystal Pedestal
+entities.theoCrystalPedestal.placements.name.pedestal=Theo Crystal Pedestal
+
+# Torch
+entities.torch.placements.name.torch=Torch
+entities.torch.attributes.description.startLit=Changes whether the light will start lit or have the player's touch activate it.
+
+# Heart Door
+entities.heartGemDoor.placements.name.door=Heart Door
+entities.heartGemDoor.attributes.description.requires=Determines the number of crystal hearts required to open the heart door. Everest keeps track of hearts collected within the level set.
+entities.heartGemDoor.attributes.description.startHidden=Whether the door should start hidden and come crashing down when the player approaches.\nWill destroy dash blocks as it crashes down.
+
+# Move Block
+entities.moveBlock.placements.name.up_steer_fast=Move Block (Up, Steerable, Fast)
+entities.moveBlock.placements.name.up_steer_slow=Move Block (Up, Steerable, Slow)
+entities.moveBlock.placements.name.up_nosteer_fast=Move Block (Up, Fast)
+entities.moveBlock.placements.name.up_nosteer_slow=Move Block (Up, Slow)
+entities.moveBlock.placements.name.down_steer_fast=Move Block (Down, Steerable, Fast)
+entities.moveBlock.placements.name.down_steer_slow=Move Block (Down, Steerable, Slow)
+entities.moveBlock.placements.name.down_nosteer_fast=Move Block (Down, Fast)
+entities.moveBlock.placements.name.down_nosteer_slow=Move Block (Down, Slow)
+entities.moveBlock.placements.name.right_steer_fast=Move Block (Right, Steerable, Fast)
+entities.moveBlock.placements.name.right_steer_slow=Move Block (Right, Steerable, Slow)
+entities.moveBlock.placements.name.right_nosteer_fast=Move Block (Right, Fast)
+entities.moveBlock.placements.name.right_nosteer_slow=Move Block (Right, Slow)
+entities.moveBlock.placements.name.left_steer_fast=Move Block (Left, Steerable, Fast)
+entities.moveBlock.placements.name.left_steer_slow=Move Block (Left, Steerable, Slow)
+entities.moveBlock.placements.name.left_nosteer_fast=Move Block (Left, Fast)
+entities.moveBlock.placements.name.left_nosteer_slow=Move Block (Left, Slow)
+entities.moveBlock.attributes.description.canSteer=Determines whether the move block can be moved by the player.
+entities.moveBlock.attributes.description.fast=Changes the move block between two speeds.
+entities.moveBlock.attributes.description.direction=Determines the direction the move block moves in upon activation.
+
+# Forsaken City Satellite
+entities.birdForsakenCityGem.placements.name.satellite=Forsaken City Satellite
+
+# White Block
+entities.whiteblock.placements.name.white_block=White Block
+
+# Reflection Heart Statue
+entities.reflectionHeartStatue.placements.name.statue=Reflection Heart Statue
+
+# Touch Switch
+entities.touchSwitch.placements.name.touch_switch=Touch Switch
+
+# Switch Gate
+entities.switchGate.placements.name.block=Switch Gate (Stone)
+entities.switchGate.placements.name.mirror=Switch Gate (Mirror)
+entities.switchGate.placements.name.temple=Switch Gate (Temple)
+entities.switchGate.placements.name.stars=Switch Gate (Moon)
+entities.switchGate.attributes.description.persistent=Will stay open once activated, even if the player dies.
+entities.switchGate.attributes.description.sprite=Changes the visual appearance of the switch gate.
+
+# Cliffside Flag
+entities.cliffside_flag.placements.name.cliffside_flag=Cliffside Big Flag
+entities.cliffside_flag.attributes.description.index=Changes the visual appearance of the flag.
+
+# Dash Switch Horizontal
+entities.dashSwitchH.placements.name.right_default=Dash Switch (Right) (Temple A)
+entities.dashSwitchH.placements.name.right_mirror=Dash Switch (Right) (Temple B)
+entities.dashSwitchH.placements.name.left_default=Dash Switch (Left) (Temple A)
+entities.dashSwitchH.placements.name.left_mirror=Dash Switch (Left) (Temple B)
+entities.dashSwitchH.attributes.description.persistent=Once turned on, it will stay activated, even if the player dies.
+entities.dashSwitchH.attributes.description.sprite=Changes the visual appearance of the switch.
+entities.dashSwitchH.attributes.description.leftSide=Flips the switch entity horizontally so that it can be attached to wall surfaces facing right.
+entities.dashSwitchH.attributes.description.allGates=Whether the switch should open all temple gates instead of opening only the closest one.
+
+# Dash Switch Vertical
+entities.dashSwitchV.placements.name.up_default=Dash Switch (Up) (Temple A)
+entities.dashSwitchV.placements.name.up_mirror=Dash Switch (Up) (Temple B)
+entities.dashSwitchV.placements.name.down_default=Dash Switch (Down) (Temple A)
+entities.dashSwitchV.placements.name.down_mirror=Dash Switch (Down) (Temple B)
+entities.dashSwitchV.attributes.description.persistent=Once turned on, it will stay activated, even if the player dies.
+entities.dashSwitchV.attributes.description.sprite=Changes the visual appearance of the switch.
+entities.dashSwitchV.attributes.description.ceiling=Flips the switch entity vertically so that it can be attached to ceiling surfaces.
+entities.dashSwitchV.attributes.description.allGates=Whether the switch should open all temple gates instead of opening only the closest one.
+
+# Memorial
+entities.memorial.attributes.description.dreaming=Changes the memorial's text to the dream state from Old Site.
+
+# Memorial (Everest)
+entities.everest/memorial.placements.name.memorial=Custom Memorial
+entities.everest/memorial.attributes.description.dreaming=Changes the memorial's text to the dream state from Old Site.
+entities.everest/memorial.attributes.description.dialog=What dialog ID to pull the memorial's text from.
+entities.everest/memorial.attributes.description.sprite=What sprite to render for the memorial.
+entities.everest/memorial.attributes.description.spacing=The spacing for the letters.
+
+# Water
+entities.water.placements.name.water=Water
+entities.water.attributes.description.hasBottom=Determines whether or not the water has a bottom.
+
+# NPC
+entities.npc.attributes.description.npc=Changes which NPC entity appears from a list of entities. Certain entities carry dialogue from certain scenes in the game.
+
+# NPC (Everest)
+entities.everest/npc.placements.name.npc=Custom NPC
+entities.everest/npc.attributes.description.indicatorOffsetX=Offset for the chat icon on the X axis.
+entities.everest/npc.attributes.description.indicatorOffsetY=Offset for the chat icon on the Y axis.
+entities.everest/npc.attributes.description.dialogId=The dialog ID to use for the dialogue.
+entities.everest/npc.attributes.description.flipY=Flips the sprite of the NPC vertically.
+entities.everest/npc.attributes.description.flipX=Flips the sprite of the NPC horizontally.
+entities.everest/npc.attributes.description.onlyOnce=Whether the dialogue should only be completable once.
+entities.everest/npc.attributes.description.endLevel=Whether finishing the dialogue should count as completing the map.
+entities.everest/npc.attributes.description.approachWhenTalking=Whether Madeline should walk towards the NPC when talking.
+entities.everest/npc.attributes.description.spriteRate=The animation rate for the sprite.
+entities.everest/npc.attributes.description.approachDistance=How far away from the NPC Madeline should stop when approaching.
+entities.everest/npc.attributes.description.sprite=Which sprite to use. `player/idle` will use the full path `Graphics/Atlases/Gameplay/characters/player/idle00` and loop from 00 through 01, 02... upwards, depending on the number of matching file names.
+
+# Slider
+entities.slider.placements.name.clockwise=Slider (Clockwise)
+entities.slider.attributes.description.clockwise=Whether the slider will run clockwise or counter-clockwise.
+entities.slider.attributes.description.surface=Attaches the slider to a surface.
+
+# Lock Block
+entities.lockBlock.placements.name.wood=Lock Block (Wood)
+entities.lockBlock.placements.name.temple_a=Lock Block (Temple A)
+entities.lockBlock.placements.name.temple_b=Lock Block (Temple B)
+entities.lockBlock.placements.name.moon=Lock Block (Moon)
+entities.lockBlock.placements.name.wood_key_door=Key Door (Wood)
+entities.lockBlock.placements.name.temple_a_key_door=Key Door (Temple A)
+entities.lockBlock.placements.name.temple_b_key_door=Key Door (Temple B)
+entities.lockBlock.placements.name.moon_key_door=Key Door (Moon)
+entities.lockBlock.attributes.description.sprite=Changes the visual appearance of the locked door.
+entities.lockBlock.attributes.description.unlock_sfx=The sound to play when unlocking the door. Leave empty for default.
+entities.lockBlock.attributes.description.stepMusicProgress=Whether unlocking the door should increment the music progress by 1.
+
+# Key
+entities.key.placements.name.normal=Key
+entities.key.placements.name.with_return=Key (With Return)
+
+# Payphone
+entities.payphone.placements.name.payphone=Payphone
+
+# Pico Console
+entities.picoconsole.placements.name.pico_console=Pico Console
+
+# Trigger Spikes Up
+entities.triggerSpikesOriginalUp.placements.name.up_default=Trigger Spikes (Up, Default)
+entities.triggerSpikesOriginalUp.placements.name.up_outline=Trigger Spikes (Up, Outline)
+entities.triggerSpikesOriginalUp.placements.name.up_cliffside=Trigger Spikes (Up, Cliffside)
+entities.triggerSpikesOriginalUp.placements.name.up_reflection=Trigger Spikes (Up, Reflection)
+entities.triggerSpikesOriginalUp.attributes.description.type=Determines the visual appearance of the spike.
+
+# Trigger Spikes Right
+entities.triggerSpikesOriginalRight.placements.name.right_default=Trigger Spikes (Right, Default)
+entities.triggerSpikesOriginalRight.placements.name.right_outline=Trigger Spikes (Right, Outline)
+entities.triggerSpikesOriginalRight.placements.name.right_cliffside=Trigger Spikes (Right, Cliffside)
+entities.triggerSpikesOriginalRight.placements.name.right_reflection=Trigger Spikes (Right, Reflection)
+entities.triggerSpikesOriginalRight.attributes.description.type=Determines the visual appearance of the spike.
+
+# Trigger Spikes Down
+entities.triggerSpikesOriginalDown.placements.name.down_default=Trigger Spikes (Down, Default)
+entities.triggerSpikesOriginalDown.placements.name.down_outline=Trigger Spikes (Down, Outline)
+entities.triggerSpikesOriginalDown.placements.name.down_cliffside=Trigger Spikes (Down, Cliffside)
+entities.triggerSpikesOriginalDown.placements.name.down_reflection=Trigger Spikes (Down, Reflection)
+entities.triggerSpikesOriginalDown.attributes.description.type=Determines the visual appearance of the spike.
+
+# Trigger Spikes Left
+entities.triggerSpikesOriginalLeft.placements.name.left_default=Trigger Spikes (Left, Default)
+entities.triggerSpikesOriginalLeft.placements.name.left_outline=Trigger Spikes (Left, Outline)
+entities.triggerSpikesOriginalLeft.placements.name.left_cliffside=Trigger Spikes (Left, Cliffside)
+entities.triggerSpikesOriginalLeft.placements.name.left_reflection=Trigger Spikes (Left, Reflection)
+entities.triggerSpikesOriginalLeft.attributes.description.type=Determines the visual appearance of the spike.
+
+# Trigger Spikes Dust
+entities.triggerSpikesUp.placements.name.up=Trigger Spikes (Up, Dust)
+entities.triggerSpikesDown.placements.name.down=Trigger Spikes (Down, Dust)
+entities.triggerSpikesRight.placements.name.right=Trigger Spikes (Right, Dust)
+entities.triggerSpikesLeft.placements.name.left=Trigger Spikes (Left, Dust)
+
+# Coverup Wall
+entities.coverupWall.placements.name.coverup_wall=Coverup Wall
+entities.coverupWall.attributes.description.tiletype=Changes the visual appearance of the wall.
+
+# Fall Plateau
+entities.plateau.placements.name.plateau=Plateau
+
+# Lamp
+entities.lamp.placements.name.normal=Lamp
+entities.lamp.placements.name.broken=Lamp (Broken)
+entities.lamp.attributes.description.broken=Changes the visual appearance of the lamp to be broken.
+
+# Falling Block
+entities.fallingBlock.placements.name.falling_block=Falling Block
+entities.fallingBlock.attributes.description.climbFall=After a delay, the block will physically fall down until it comes into contact with another block.
+entities.fallingBlock.attributes.description.tiletype=Changes the visual appearance of the falling block.
+entities.fallingBlock.attributes.description.behind=Whether the block should visually be further behind in the scene.
+
+# Fake Wall
+entities.fakeWall.placements.name.fake_wall=Fake Wall
+entities.fakeWall.attributes.description.tiletype=Changes the visual appearance of the wall.
+entities.fakeBlock.attributes.description.playTransitionReveal=Determines whether entering the wall should play the reveal jingle.
+
+# Spinner
+entities.spinner.attributes.description.color=Changes the colour of the spinner.
+entities.spinner.attributes.description.dust=Changes the spinner into a dust sprite.
+
+# Intro Crusher
+entities.introCrusher.placements.name.intro_crusher=Intro Crusher
+entities.introCrusher.attributes.description.tiletype=Determines the visual appearance of the wall.
+entities.introCrusher.attributes.description.flags=Comma-separated list of room names. If any of these rooms have been visited, the entity will rest at its end node instead.
+
+# Dash Block
+entities.dashBlock.placements.name.dash_block=Dash Block
+entities.dashBlock.attributes.description.canDash=Whether the player can break the block by dashing into it.
+entities.dashBlock.attributes.description.blendin=Blends the block with the walls it touches, making it less apparent.
+entities.dashBlock.attributes.description.tiletype=Determines the visual appearance of the wall.
+entities.dashBlock.attributes.description.permanent=Once broken, the block will remain that way, even if the player dies.
+
+# Exit Block
+entities.exitBlock.placements.name.exit_block=Exit Block
+entities.exitBlock.attributes.description.tileType=Determines the visual appearance of the wall.
+entities.exitBlock.attributes.description.playTransitionReveal=Determines whether revealing the block should play the reveal jingle.
+
+# Cassette
+entities.cassette.placements.name.cassette=Cassette
+
+# Cassette Block
+entities.cassetteBlock.placements.name.cassette_block_0=Cassette Block (0 - Blue)
+entities.cassetteBlock.placements.name.cassette_block_1=Cassette Block (1 - Rose)
+entities.cassetteBlock.placements.name.cassette_block_2=Cassette Block (2 - Bright Sun)
+entities.cassetteBlock.placements.name.cassette_block_3=Cassette Block (3 - Malachite)
+entities.cassetteBlock.attributes.description.index=The colour of the cassette block.
+entities.cassetteBlock.attributes.description.tempo=The tempo of the cassette blocks. The first cassette block with a tempo other than 1.0 decides the tempo for all cassette blocks in the room. A multiplier of 1.0 triggers one beat every 10 frames. Refer to the cassette section in map metadata for details.
+
+# Temple Gate
+entities.templeGate.placements.name.theo_holdingtheo=Temple Gate (Theo, Holding Theo)
+entities.templeGate.placements.name.default_closebehindplayer=Temple Gate (Default, Close Behind)
+entities.templeGate.placements.name.mirror_closebehindplayer=Temple Gate (Mirror, Close Behind)
+entities.templeGate.placements.name.default_nearestswitch=Temple Gate (Default, Nearest Switch)
+entities.templeGate.placements.name.mirror_nearestswitch=Temple Gate (Mirror, Nearest Switch)
+entities.templeGate.placements.name.default_touchswitches=Temple Gate (Default, Touch Switches)
+entities.templeGate.attributes.description.sprite=Determines the visual appearance of the gate.
+entities.templeGate.attributes.description.type=Determines the condition for opening/closing the gate.
+
+# Temple Mirror
+entities.templeMirror.placements.name.mirror=Temple Mirror
+entities.templeMirror.attributes.description.reflectX=The horizontal offset for the reflection.
+entities.templeMirror.attributes.description.reflectY=The vertical offset for the reflection.
+
+# Temple Mirror Portal
+entities.templeMirrorPortal.placements.name.temple_mirror_portal=Temple Mirror Portal
+
+# Temple Eye
+entities.templeEye.placements.name.temple_eye=Temple Eye
+
+# Big Temple Eye
+entities.templeBigEyeball.placements.name.temple_big_eyeball=Temple Big Eyeball
+
+# Sandwich Lava
+entities.sandwichLava.placements.name.lava_sandwich=Lava Sandwich
+
+# Rising Lava
+entities.risingLava.placements.name.rising_lava=Rising Lava
+entities.risingLava.attributes.description.intro=Determines whether the lava rises up from below the bottom of the screen or starts already present near the bottom.
+
+# Ridge Gate
+entities.ridgeGate.placements.name.ridge_gate=Ridge Gate
+entities.ridgeGate.attributes.description.strawberries=Determines when the gate will appear, creating a block after certain strawberries are collected. If keys attribute is set, these will also need to be collected.\n\nFormat: (room:id) for one berry or (room1:id1,room2:id2,...) for multiple\nExample: "a-01:4" and "a-01:4,a-02:5"
+entities.ridgeGate.attributes.description.keys=Determines when the gate will appear, creating a block after certain keys are collected. If strawberries attribute is set, these will also need to be collected.\n\nFormat: (room:id) for one key or (room1:id1,room2:id2,...) for multiple\nExample: "a-01:4" and "a-01:4,a-02:5"
+entities.ridgeGate.attributes.description.texture=The visual appearance of the gate. Defaults to "objects/ridgeGate".
+
+# Summit Cloud
+entities.summitcloud.placements.name.summit_cloud=Summit Cloud
+
+# Summit Checkpoints
+entities.summitcheckpoint.placements.name.summit_checkpoint=Summit Checkpoint
+entities.summitcheckpoint.attributes.description.number=Changes the number on the checkpoint card. (Max = 99)
+
+# Bird
+entities.bird.placements.name.bird=Bird NPC
+entities.bird.attributes.description.mode=Determines what properties the bird has.
+entities.bird.attributes.description.onlyOnce=Determines whether the bird should only show itself once when in "MoveToNodes" mode.
+entities.bird.attributes.description.onlyIfPlayerLeft=The bird will only spawn if the player starts to the left of it.
+
+# Custom Tutorial Bird (Everest)
+entities.everest/customBirdTutorial.placements.name.bird=Custom Bird Tutorial
+entities.everest/customBirdTutorial.attributes.description.birdId=The unique id of the bird when used in combination with Custom Tutorial Bird triggers. Useful for extra control over multiple birds in one room.
+entities.everest/customBirdTutorial.attributes.description.controls=The controls to display in the bubble, separated by commas. Each part can be:\n- a path to a texture in the Gui atlas (for example "tinyarrow")\n- a direction: Down, DownRight, Right, UpRight, Up, UpLeft, Left, DownLeft\n- a button: Jump, Dash, CrouchDash, Grab, Talk, ESC, Pause, MenuLeft, MenuRight, MenuUp, MenuDown, MenuConfirm, MenuCancel, MenuJournal, QuickRestart\n- a dialog ID, if you prefix it with "dialog:" (for example, "dialog:TUTORIAL_DREAMJUMP")\n- plain text
+entities.everest/customBirdTutorial.attributes.description.info=The speech bubble title. Can either be a dialog ID or a path to a texture in the GUI atlas.
+entities.everest/customBirdTutorial.attributes.description.faceLeft=Whether the bird should face left or right.
+entities.everest/customBirdTutorial.attributes.description.caw=Whether the bird should caw upon displaying the speech bubble.
+entities.everest/customBirdTutorial.attributes.description.onlyOnce=Whether the bird should respawn after displaying the speech bubble and flying away.
+
+# Gondola
+entities.gondola.placements.name.gondola=Gondola
+entities.gondola.attributes.description.active=Whether the gondola is active or not. If the gondola is active, it starts at the entity position, otherwise it starts at the node.
+
+# Intro Car
+entities.introCar.placements.name.intro_car=Intro Car
+entities.introCar.attributes.description.hasRoadAndBarriers=Determines whether the car should come with road and barriers.
+
+# Core Mode Toggle
+entities.coreModeToggle.placements.name.both=Core Mode Toggle (Both)
+entities.coreModeToggle.placements.name.fire=Core Mode Toggle (Fire)
+entities.coreModeToggle.placements.name.ice=Core Mode Toggle (Ice)
+entities.coreModeToggle.attributes.description.onlyIce=Whether the switch can only turn the core mode to ice.
+entities.coreModeToggle.attributes.description.onlyFire=Whether the switch can only turn the core mode to fire.
+entities.coreModeToggle.attributes.description.persistent=Whether the core mode persists after death instead of resetting to initial room entry state.
+
+# Clutter Door
+entities.clutterDoor.placements.name.yellow=Clutter Door (Boxes)
+entities.clutterDoor.placements.name.red=Clutter Door (Laundry)
+entities.clutterDoor.placements.name.green=Clutter Door (Books)
+entities.clutterDoor.placements.name.lightning=Clutter Door (Lightning)
+entities.clutterDoor.attributes.description.type=Determines which clutter switch will activate the block, making it appear.
+
+# Clutter Cabinet
+entities.clutterCabinet.placements.name.cabinet=Clutter Cabinet
+
+# Clutter Block Boxes
+entities.yellowBlocks.placements.name.yellow=Clutter Block (Boxes)
+
+# Clutter Block Laundry
+entities.redBlocks.placements.name.red=Clutter Block (Laundry)
+
+# Clutter Block Books
+entities.greenBlocks.placements.name.green=Clutter Block (Books)
+
+# Colour Switch
+entities.colorSwitch.placements.name.yellow=Clutter Switch (Boxes)
+entities.colorSwitch.placements.name.red=Clutter Switch (Laundry)
+entities.colorSwitch.placements.name.green=Clutter Switch (Books)
+entities.colorSwitch.placements.name.lightning=Clutter Switch (Lightning)
+entities.colorSwitch.attributes.description.type=The type of the switch.
+
+# Temple Cracked Block
+entities.templeCrackedBlock.placements.name.temple_block=Temple Cracked Block
+entities.templeCrackedBlock.attributes.description.persistent=Once broken, the block will remain that way, even if the player dies.
+
+# Crush Block
+entities.crushBlock.placements.name.both=Kevin (Both)
+entities.crushBlock.placements.name.vertical=Kevin (Vertical)
+entities.crushBlock.placements.name.horizontal=Kevin (Horizontal)
+entities.crushBlock.attributes.description.axes=Determines which sides of the Kevin block are hittable.
+entities.crushBlock.attributes.description.chillout=Whether the block should have the large face and get tired after being hit.
+
+# Waterfall
+entities.waterfall.placements.name.waterfall=Waterfall
+
+# Big Waterfall
+entities.bigWaterfall.placements.name.foreground=Big Waterfall (Foreground)
+entities.bigWaterfall.placements.name.background=Big Waterfall (Background)
+entities.bigWaterfall.attributes.description.layer=Where the waterfall should render.\nFG is in the foreground.\nBG is in the background and parallaxes.
+
+# Sound Source
+entities.soundSource.placements.name.sound_source=Sound Source
+entities.soundSource.attributes.description.sound=The sound event that will be played.
+
+# Summit Background Manager
+entities.SummitBackgroundManager.placements.name.manager=Summit Background Manager
+entities.SummitBackgroundManager.attributes.description.dark=Whether the background is dark or not.
+entities.SummitBackgroundManager.attributes.description.cutscene=Dialog ID of cutscene to display. Leave empty for no cutscene.
+entities.SummitBackgroundManager.attributes.description.index=Index of text to display when ascending. -1 for no text.
+entities.SummitBackgroundManager.attributes.description.intro_launch=Used for first boost in Summit. Does not start the cutscene dialogue.
+entities.SummitBackgroundManager.attributes.description.ambience=Ambience background music.
+
+# Cutscene Node
+entities.cutsceneNode.placements.name.cutscene_node=Cutscene Node
+entities.cutsceneNode.attributes.description.nodeName=Name of node. Used to find the entity from code.
+
+# Hahaha
+entities.hahaha.placements.name.hahaha=Hahaha
+entities.hahaha.attributes.description.ifset=Only show up if the given flag is set, or always if left empty.
+entities.hahaha.attributes.description.triggerLaughSfx=Whether the laugh should also play audio.
+
+# Badeline Boss Moving Block
+entities.finalBossMovingBlock.placements.name.moving_block=Badeline Boss Moving Block
+entities.finalBossMovingBlock.attributes.description.nodeIndex=The node index of the Badeline boss this should fall down on.
+
+# Badeline Boss Falling Block
+entities.finalBossFallingBlock.placements.name.falling_block=Badeline Boss Falling Block
+
+# Everest Core Message
+entities.everest/coreMessage.placements.name.core_message=Core Message
+entities.everest/coreMessage.attributes.description.line=Which line of the dialogue to use.
+entities.everest/coreMessage.attributes.description.dialog=The dialogue key to use.
+entities.everest/coreMessage.attributes.description.outline=Whether the text has a black outline or not.
+
+# Star Jump Block
+entities.starJumpBlock.placements.name.star_jump_block=Star Jump Block
+entities.starJumpBlock.attributes.description.sinks=Whether the block sinks when the player stands on it.
+
+# Star Jump Controller
+entities.starClimbController.placements.name.controller=Star Climb Controller
+
+# Star Jump Graphics Controller (Everest)
+entities.everest/starClimbGraphicsController.placements.name.controller=Star Climb Graphics Controller
+entities.everest/starClimbGraphicsController.attributes.description.fgColor=The foreground colour of the Star Jump Block effect.
+entities.everest/starClimbGraphicsController.attributes.description.bgColor=The background colour of the Star Jump Block effect.
+
+# Badeline Boss
+entities.finalBoss.attributes.description.cameraPastY=Locks the camera from vertically rising, and changes the bottom screen killbox plane to be under Badeline's current position.
+
+# Condition Block
+entities.conditionBlock.placements.name.condition_block=Condition Block
+entities.conditionBlock.attributes.description.conditionID=Links the condition block to the ID of a key, strawberry, or button.\nFormat: (room:id)\nExample: "a-01:4"
+entities.conditionBlock.attributes.description.condition=Ties the activation to the collection or activation of a key, strawberry, or button.
+entities.conditionBlock.attributes.description.tileType=Determines the visual appearance of the condition block.
+
+# Jellyfish (Glider)
+entities.glider.placements.name.normal=Jellyfish
+entities.glider.placements.name.floating=Jellyfish (Floating)
+entities.glider.attributes.description.bubble=Whether the entity should hover in the air before being grabbed.
+entities.glider.attributes.description.tutorial=Whether the entity should show the usage tutorial.
+
+# Puffer (Eye Bomb)
+entities.eyebomb.placements.name.right=Puffer (Right)
+entities.eyebomb.placements.name.left=Puffer (Left)
+entities.eyebomb.attributes.description.right=The initial direction of the puffer.
+
+# Swap Block
+entities.swapBlock.placements.name.normal=Swap Block (Normal)
+entities.swapBlock.placements.name.moon=Swap Block (Moon)
+entities.swapBlock.attributes.description.theme=The visual theme of the swap block.
+
+# Zip Mover
+entities.zipMover.placements.name.normal=Zip Mover (Normal)
+entities.zipMover.placements.name.moon=Zip Mover (Moon)
+entities.zipMover.attributes.description.theme=The visual theme of the zip mover.
+
+# Moon Creature
+entities.moonCreature.placements.name.moon_creature=Moon Creature
+entities.moonCreature.attributes.description.number=How many moon creatures should spawn in the cluster.
+
+# Power Source Number
+entities.powerSourceNumber.placements.name.power_source_number=Power Source Number
+entities.powerSourceNumber.attributes.description.number=Determines the visual apperance of the entity.
+entities.powerSourceNumber.attributes.description.strawberries=Determines when the entity will be lit up. If keys attribute is set, these will also need to be collected.\n\nFormat: (room:id) for one berry or (room1:id1,room2:id2,...) for multiple\nExample: "a-01:4" and "a-01:4,a-02:5"
+entities.powerSourceNumber.attributes.description.keys=Determines when the entity will be lit up. If strawberries attribute is set, these will also need to be collected.\n\nFormat: (room:id) for one key or (room1:id1,room2:id2,...) for multiple\nExample: "a-01:4" and "a-01:4,a-02:5"
+
+# Floaty Space Block
+entities.floatySpaceBlock.placements.name.floaty_space_block=Floaty Space Block
+entities.floatySpaceBlock.attributes.description.tiletype=Determines the visual appearance of the wall.
+entities.floatySpaceBlock.attributes.description.disableSpawnOffset=Whether or not the entity should spawn without the random offset.
+
+# Playback Tutorial
+entities.playbackTutorial.placements.name.playback=Ghost Player Playback
+entities.playbackTutorial.attributes.description.tutorial=Determines which tutorial ghost is played.\nFilename is relative to the `Tutorials` folder, and without the .bin extension.
+
+# Playback Tutorial
+entities.playbackBillboard.placements.name.playback_billboard=Playback Billboard
+
+# Crumble Wall On Rumble
+entities.crumbleWallOnRumble.placements.name.crumble_wall=Crumble Wall On Rumble
+entities.crumbleWallOnRumble.attributes.description.blendin=Blends the block in with the walls it touches, making it less apparent.
+entities.crumbleWallOnRumble.attributes.description.tiletype=Determines the visual appearance of the wall.
+entities.crumbleWallOnRumble.attributes.description.persistent=Once broken, the block will remain that way, even if the player dies.
+
+# Bird Path
+entities.birdPath.placements.name.bird_path=Bird Path
+entities.birdPath.attributes.description.only_once=If the bird will only fly the path once, and not come back on death or room transitions.
+entities.birdPath.attributes.description.onlyIfLeft=The bird will only fly if the player is to the left of the entity.
+entities.birdPath.attributes.description.speedMult=Speed multiplier for the flight speed.
+entities.birdPath.attributes.description.angleFix=Changes rotation logic of the flight animation to resolve visual issues when using speed multipliers smaller than 1.
+entities.birdPath.attributes.description.angleFixMaxRotation=The maximum turn speed of the bird during the animation, in deg/s. Ignored if Angle Fix is disabled.
+
+# Fake Crystal Heart
+entities.fakeHeart.placements.name.crystal_heart=Crystal Heart (Fake)
+entities.fakeHeart.attributes.description.color=Which colour to use for the heart.\nNormal - Blue\nBSide - Red\nCSide - Yellow
+
+# Dream Crystal Heart
+entities.dreamHeartGem.placements.name.crystal_heart=Crystal Heart (Dream)
+
+# Lightning
+entities.lightning.placements.name.lightning=Lightning
+entities.lightning.placements.name.electricity=Electricity
+entities.lightning.attributes.description.moveTime=The time it takes to move from the base position to the node position.
+entities.lightning.attributes.description.perLevel=Whether the lightning ignores the global disabling flag set by breaker boxes with the flag attribute set.
+
+# Fling Bird
+entities.flingBird.placements.name.fling_bird=Fling Bird
+entities.flingBird.attributes.description.waiting=Whether the bird should visually look like it is tired and waiting to grab the player.
+
+# Fling Bird Intro
+entities.flingBirdIntro.placements.name.fling_bird=Fling Bird Intro
+entities.flingBirdIntro.attributes.description.crashes=Determines which cutscene is played after the bird is caught.
+
+# Lightning Breaker Box
+entities.lightningBlock.placements.name.breaker_box=Lightning Breaker Box
+entities.lightningBlock.attributes.description.music_session=Whether the music should be stored in session when box is broken.
+entities.lightningBlock.attributes.description.flipX=Whether the sprite should be vertically mirrored.
+entities.lightningBlock.attributes.description.flag=Whether the breaker box should disable all lightning entities without the perLevel attribute set when loading a new room.
+entities.lightningBlock.attributes.description.music=Change the currently playing music to this when box is broken.\nLeave empty to not change song.
+entities.lightningBlock.attributes.description.music_progress=The new music progress once box is broken.\n-1 keeps the same progress.
+
+
+# -- Triggers --
+# triggers.triggerName.placements.name.*
+# triggers.triggerName.placements.description.*
+# triggers.triggerName.attributes.name.*
+# triggers.triggerName.attributes.description.*
+
+# Default
+triggers.default.attributes.placements.name.x=X
+triggers.default.attributes.placements.name.y=Y
+triggers.default.attributes.placements.name.width=Width
+triggers.default.attributes.placements.name.height=Height
+triggers.default.attributes.placements.name.nodes=Nodes
+triggers.default.attributes.description.x=X position of the trigger.
+triggers.default.attributes.description.y=Y position of the trigger.
+triggers.default.attributes.description.width=Width of the trigger.
+triggers.default.attributes.description.height=Height of the trigger.
+triggers.default.attributes.description.nodes=Nodes for the trigger.
+
+# Alt Music
+triggers.altMusicTrigger.placements.name.alt_music=Alt Music
+triggers.altMusicTrigger.attributes.description.resetOnLeave=Resets the music when the player leaves the trigger area after entering it.
+triggers.altMusicTrigger.attributes.description.track=Changes the track that plays when the player enters the trigger area.
+
+# Ambience Param
+triggers.ambienceParamTrigger.placements.name.ambience_param=Ambience Param
+triggers.ambienceParamTrigger.attributes.description.to=Determines the parameter value at the end of the trigger area.
+triggers.ambienceParamTrigger.attributes.description.from=Determines the parameter value at the start of the trigger area.
+triggers.ambienceParamTrigger.attributes.description.parameter=The ambience parameter to change. Uses the ambience properties if left blank.
+triggers.ambienceParamTrigger.attributes.description.direction=Determines the direction of the fade across the trigger area.\nThe parameter fades between the "From" and the "To" value as the player moves through the trigger.
+
+# Ambience
+triggers.everest/ambienceTrigger.placements.name.ambience=Ambience
+triggers.everest/ambienceTrigger.attributes.description.resetOnLeave=Resets the ambience when the player leaves the trigger area after entering it.
+triggers.everest/ambienceTrigger.attributes.description.track=Changes the ambience track that plays when the player enters the trigger area.
+
+# Ambience Volume
+triggers.everest/ambienceVolumeTrigger.placements.name.ambience_volume=Ambience Volume
+triggers.everest/ambienceVolumeTrigger.attributes.description.to=Determines the volume of the ambience at the end of the trigger area.
+triggers.everest/ambienceVolumeTrigger.attributes.description.from=Determines the volume of the ambience at the start of the trigger area.
+triggers.everest/ambienceVolumeTrigger.attributes.description.direction=Determines the direction of the fade across the trigger area.\nThe volume fades between the "From" and the "To" value as the player moves through the trigger.
+
+# Bird Path
+triggers.birdPathTrigger.placements.name.bird_path=Bird Path
+
+# Black Hole Strength
+triggers.blackholeStrength.placements.name.black_hole_strength=Black Hole Strength
+triggers.blackholeStrength.attributes.description.strength=Sets the next visual appearance of the black hole effect.
+
+# Bloom Fade
+triggers.bloomFadeTrigger.placements.name.bloom_fade=Bloom Fade
+triggers.bloomFadeTrigger.attributes.description.positionMode=Determines which direction the bloom fades towards.
+triggers.bloomFadeTrigger.attributes.description.bloomAddTo=Determines where the bloom fade ends.
+triggers.bloomFadeTrigger.attributes.description.bloomAddFrom=Determines where the bloom fade starts.
+
+# Camera Advance Target
+triggers.cameraAdvanceTargetTrigger.placements.name.camera_advance_target=Camera Advance Target
+triggers.cameraAdvanceTargetTrigger.attributes.description.positionModeX=Determines which direction the camera fades towards horizontally.
+triggers.cameraAdvanceTargetTrigger.attributes.description.positionModeY=Determines which direction the camera fades towards vertically.
+triggers.cameraAdvanceTargetTrigger.attributes.description.xOnly=Whether the trigger should only work horizontally.
+triggers.cameraAdvanceTargetTrigger.attributes.description.yOnly=Whether the trigger should only work vertically.
+triggers.cameraAdvanceTargetTrigger.attributes.description.lerpStrengthX=The horizontal lerp strength.
+triggers.cameraAdvanceTargetTrigger.attributes.description.lerpStrengthY=The vertical lerp strength.
+
+# Camera Offset
+triggers.cameraOffsetTrigger.placements.name.camera_offset=Camera Offset
+triggers.cameraOffsetTrigger.attributes.description.cameraX=Offsets the player camera on the X axis.
+triggers.cameraOffsetTrigger.attributes.description.cameraY=Offsets the player camera on the Y axis.
+
+# Camera Target
+triggers.cameraTargetTrigger.placements.name.camera_target=Camera Target
+triggers.cameraTargetTrigger.attributes.description.positionMode=Determines which direction the camera position moves in.
+triggers.cameraTargetTrigger.attributes.description.yOnly=The camera will only lock on the Y axis.
+triggers.cameraTargetTrigger.attributes.description.xOnly=The camera will only lock on the X axis.
+triggers.cameraTargetTrigger.attributes.description.lerpStrength=Determines how fast the camera moves to lock into place upon activation.
+triggers.cameraTargetTrigger.attributes.description.deleteFlag=Session flag to deactivate the trigger, ignored if left empty. Camera will not reset if player is inside the trigger as it deactivates.\nIf the player transitions into the room with the flag set, the trigger can not be reactivated. However, if it was enabled and then disabled in the room, the player can reactivate it.
+
+# Change Respawn
+triggers.changeRespawnTrigger.placements.name.change_respawn=Change Respawn
+
+# Checkpoint Blocker
+triggers.checkpointBlockerTrigger.placements.name.checkpoint_blocker=Checkpoint Blocker
+
+# Credits
+triggers.creditsTrigger.placements.name.credits=Credits
+triggers.creditsTrigger.attributes.description.event=The event this will trigger.
+
+# Detach Followers
+triggers.detachFollowersTrigger.placements.name.detach_followers=Detach Followers
+triggers.detachFollowersTrigger.attributes.description.global=Whether the entities following you should get the 'global' instead of the 'persistent' tag.
+
+# Event
+triggers.eventTrigger.placements.name.event=Event
+triggers.eventTrigger.attributes.description.event=Upon activation, plays the event selected.
+triggers.eventTrigger.attributes.description.onSpawn=Whether the event should automatically play when the player enters the room.
+
+# Activate Dream Block (Everest)
+triggers.everest/activateDreamBlocksTrigger.placements.name.activate_dream_blocks=Activate Dream Blocks
+triggers.everest/activateDreamBlocksTrigger.placements.name.activate_space_jam=Activate Space Jam
+triggers.everest/activateDreamBlocksTrigger.attributes.description.fullRoutine=Whether the Dream Block should play the whole animation, rather than just instantly looking ready.
+triggers.everest/activateDreamBlocksTrigger.attributes.description.activate=Whether the Dream Block should become usable.
+triggers.everest/activateDreamBlocksTrigger.attributes.description.fastAnimation=Whether a faster animation should be used.
+
+# Change Inventory (Everest)
+triggers.everest/changeInventoryTrigger.placements.name.change_inventory=Change Inventory
+triggers.everest/changeInventoryTrigger.attributes.description.inventory=The inventory the player should get when the trigger is entered.
+
+# Complete Area (Everest)
+triggers.everest/completeAreaTrigger.placements.name.complete_area=Complete Area
+
+# Core Mode (Everest)
+triggers.everest/coreModeTrigger.placements.name.core_mode=Core Mode
+triggers.everest/coreModeTrigger.attributes.description.mode=The core mode that should be used when the trigger is entered.
+triggers.everest/coreModeTrigger.attributes.description.playEffects=Whether the trigger should play effects when changing the mode.
+
+# Crystal Shatter (Everest)
+triggers.everest/crystalShatterTrigger.placements.name.crystal_shatter=Crystal Shatter
+triggers.everest/crystalShatterTrigger.attributes.description.mode=Whether the trigger should destroy all crystal spinners, or only the ones contained within it.
+
+# Custom Bird Tutorial (Everest)
+triggers.everest/customBirdTutorialTrigger.placements.name.custom_bird_tutorial=Custom Bird Tutorial
+triggers.everest/customBirdTutorialTrigger.attributes.description.birdId=Which bird the trigger should affect.
+triggers.everest/customBirdTutorialTrigger.attributes.description.showTutorial=If checked, the targeted bird will show its speech bubble. If unchecked, the bird will fly away.
+
+# Dialog Cutscene (Everest)
+triggers.everest/dialogTrigger.placements.name.dialog=Dialog Cutscene
+triggers.everest/dialogTrigger.attributes.description.onlyOnce=Whether the dialogue should only trigger once.
+triggers.everest/dialogTrigger.attributes.description.dialogId=The dialog ID to use for the dialogue.
+triggers.everest/dialogTrigger.attributes.description.endLevel=Whether finishing the dialog causes the level to end.
+triggers.everest/dialogTrigger.attributes.description.deathCount=Determines the exact number of deaths required to activate the dialog trigger. Will always trigger if set to -1.
+
+# Flag (Everest)
+triggers.everest/flagTrigger.placements.name.flag=Flag
+triggers.everest/flagTrigger.attributes.description.state=The value to set for the flag.
+triggers.everest/flagTrigger.attributes.description.flag=The name of the flag to modify.
+triggers.everest/flagTrigger.attributes.description.only_once=Whether the trigger should only work once.
+triggers.everest/flagTrigger.attributes.description.mode=Determines how the trigger will activate.
+triggers.everest/flagTrigger.attributes.description.death_count=Determines the exact number of deaths required to activate the flag trigger. Will always trigger if set to -1.
+
+# Lava Blocker (Everest)
+triggers.everest/lavaBlockerTrigger.placements.name.lava_blocker=Lava Blocker
+triggers.everest/lavaBlockerTrigger.attributes.description.canReenter=Whether the trigger should still be functional after leaving it once.
+
+# Music Layer (Everest)
+triggers.everest/musicLayerTrigger.placements.name.music_layer=Music Layer
+triggers.everest/musicLayerTrigger.attributes.description.layers=Comma-separated list of layers that the trigger should change.
+triggers.everest/musicLayerTrigger.attributes.description.enable=Whether the trigger should enable or disable the specified layers.
+
+# Smooth Camera Offset (Everest)
+triggers.everest/smoothCameraOffsetTrigger.placements.name.smooth_camera=Smooth Camera Offset
+triggers.everest/smoothCameraOffsetTrigger.attributes.description.offsetXFrom=First X position of the camera offset.
+triggers.everest/smoothCameraOffsetTrigger.attributes.description.offsetXTo=Second X position of the camera offset.
+triggers.everest/smoothCameraOffsetTrigger.attributes.description.offsetYFrom=First Y position of the camera offset.
+triggers.everest/smoothCameraOffsetTrigger.attributes.description.offsetYTo=Second Y position of the camera offset.
+triggers.everest/smoothCameraOffsetTrigger.attributes.description.positionMode=Determines which direction the player position will affect the offset in.
+triggers.everest/smoothCameraOffsetTrigger.attributes.description.onlyOnce=If checked, the trigger will be disabled when the player first leaves it.
+triggers.everest/smoothCameraOffsetTrigger.attributes.description.xOnly=Whether the trigger should only update the horizontal offset, keeping the current vertical offset.
+triggers.everest/smoothCameraOffsetTrigger.attributes.description.yOnly=Whether the trigger should only update the vertical offset, keeping the current horizontal offset.
+
+# Custom Height Display (Everest)
+triggers.everest/CustomHeightDisplayTrigger.placements.name.custom_height_display=Custom Height Display
+triggers.everest/CustomHeightDisplayTrigger.attributes.description.vanilla=Whether this trigger should use the vanilla height display. The vanilla one only uses the target attribute.
+triggers.everest/CustomHeightDisplayTrigger.attributes.description.target=The new meter count.
+triggers.everest/CustomHeightDisplayTrigger.attributes.description.from=The previous meter count.
+triggers.everest/CustomHeightDisplayTrigger.attributes.description.progressAudio=Whether the trigger should increment audio progress.
+triggers.everest/CustomHeightDisplayTrigger.attributes.description.displayOnTransition=Whether the trigger should wait for a room transition to occur before displaying the counter.
+triggers.everest/CustomHeightDisplayTrigger.attributes.description.text=The text of the counter. The meter count specified in target is substituted in for {x}.\nExample: "Currently at {x} meters".
+
+# Golden Berry Collection
+triggers.goldenBerryCollectTrigger.placements.name.golden_berry_collection=Golden Berry Collection
+
+# Light Fade
+triggers.lightFadeTrigger.placements.name.light_fade=Light Fade
+triggers.lightFadeTrigger.attributes.description.lightAddTo=Determines how the lighting changes passing through the trigger.
+triggers.lightFadeTrigger.attributes.description.lightAddFrom=Determines how the lighting changes passing through the trigger backwards.
+triggers.lightFadeTrigger.attributes.description.positionMode=Determines which direction the light fades towards.
+
+# Lookout Blocker
+triggers.lookoutBlocker.placements.name.lookout_blocker=Lookout Blocker
+
+# Mini Textbox
+triggers.minitextboxTrigger.placements.name.mini_text_box=Mini Textbox
+triggers.minitextboxTrigger.attributes.description.only_once=Triggers the dialogue the dialog ID references only once.
+triggers.minitextboxTrigger.attributes.description.mode=Determines how the mini text box will trigger.
+triggers.minitextboxTrigger.attributes.description.dialog_id=The dialog ID to use for the dialogue.
+triggers.minitextboxTrigger.attributes.description.death_count=Determines the exact number of deaths required to activate the mini text box trigger. Will always trigger if set to -1.
+
+# Moon Glitch Background
+triggers.moonGlitchBackgroundTrigger.placements.name.moon_glitch_background=Moon Glitch Background
+triggers.moonGlitchBackgroundTrigger.attributes.description.duration=The duration of the glitch effect.
+triggers.moonGlitchBackgroundTrigger.attributes.description.stay=Whether the black hole effect stays in the background after triggering.
+triggers.moonGlitchBackgroundTrigger.attributes.description.glitch=Whether the glitch effect is visible or not.
+
+# Music
+triggers.musicTrigger.placements.name.music=Music
+triggers.musicTrigger.attributes.description.resetOnLeave=Resets the music when the player leaves the trigger area after entering it.
+triggers.musicTrigger.attributes.description.track=Changes the track that plays when the player enters the trigger area.
+triggers.musicTrigger.attributes.description.progress=Changes the progress of the current track. 0 means no change.
+
+# Music Fade
+triggers.musicFadeTrigger.placements.name.music_fade=Music Fade
+triggers.musicFadeTrigger.attributes.description.direction=Determines the direction of the fade across the trigger area.\nThe parameter fades between the "From" and the "To" value as the player moves through the trigger.
+triggers.musicFadeTrigger.attributes.description.fadeB=Determines the parameter value at the end of the trigger area.
+triggers.musicFadeTrigger.attributes.description.fadeA=Determines the parameter value at the start of the trigger area.
+triggers.musicFadeTrigger.attributes.description.parameter=The music parameter to change. Uses the fade properties if left blank.
+
+# No Refill
+triggers.noRefillTrigger.placements.name.enable_refills=Refills (Enable)
+triggers.noRefillTrigger.placements.name.disable_refills=Refills (Disable)
+triggers.noRefillTrigger.attributes.description.state=Determines whether the player refills their dashes upon touching the ground.
+
+# Oshiro
+triggers.oshiroTrigger.placements.name.oshiro_spawn=Oshiro (Spawn)
+triggers.oshiroTrigger.placements.name.oshiro_leave=Oshiro (Leave)
+triggers.oshiroTrigger.attributes.description.state=Triggers whether Oshiro spawns into or leaves the room.
+
+# Respawn Target
+triggers.respawnTargetTrigger.placements.name.respawn_target=Respawn Target
+
+# Rumble
+triggers.rumbleTrigger.placements.name.rumble=Rumble
+triggers.rumbleTrigger.attributes.description.manualTrigger=If set to true, this is not triggered by a player walking into it and can only be triggered by code.
+triggers.rumbleTrigger.attributes.description.persistent=Once turned on, it will stay activated, even if the player dies.
+triggers.rumbleTrigger.attributes.description.constrainHeight=Whether the trigger respects the Y values of the nodes.
+
+# Spawn Facing
+triggers.spawnFacingTrigger.placements.name.spawn_facing=Spawn Facing
+triggers.spawnFacingTrigger.attributes.description.facing=The direction the player is facing when respawning inside this trigger.
+
+# Stop Boost
+triggers.stopBoostTrigger.placements.name.stop_boost=Stop Boost
+
+# Snowballs
+triggers.windAttackTrigger.placements.name.wind_attack=Snowballs
+
+# Wind Pattern
+triggers.windTrigger.placements.name.wind=Wind Pattern
+
+# Wind Trigger
+triggers.windTrigger.attributes.description.pattern=Changes the the room's current wind type.
+
+
+# -- Scenery Tiles
+sceneryTiles.names.unknown=Unknown
+sceneryTiles.names.-1=Air
+sceneryTiles.names.0=Grass
+sceneryTiles.names.1=Grass
+sceneryTiles.names.2=Grass
+sceneryTiles.names.3=Grass
+sceneryTiles.names.8=Fence
+sceneryTiles.names.9=Fence
+sceneryTiles.names.10=Fence
+sceneryTiles.names.11=Fence
+sceneryTiles.names.12=Fence
+sceneryTiles.names.13=Fence
+sceneryTiles.names.14=Dark
+sceneryTiles.names.15=Dark
+sceneryTiles.names.16=Dark
+sceneryTiles.names.17=Tower
+sceneryTiles.names.18=Snow
+sceneryTiles.names.19=Tower
+sceneryTiles.names.20=Tower
+sceneryTiles.names.22=Snow
+sceneryTiles.names.23=Snow
+sceneryTiles.names.24=Snow
+sceneryTiles.names.25=Temple
+sceneryTiles.names.26=Cliffside
+sceneryTiles.names.27=Cliffside
+sceneryTiles.names.28=Temple
+sceneryTiles.names.29=Temple
+sceneryTiles.names.34=Snow
+sceneryTiles.names.35=Snow
+sceneryTiles.names.36=Snow
+sceneryTiles.names.37=Snow
+sceneryTiles.names.38=Snow
+sceneryTiles.names.39=Snow
+sceneryTiles.names.40=Fence
+sceneryTiles.names.41=Fence
+sceneryTiles.names.42=Fence
+sceneryTiles.names.43=Fence
+sceneryTiles.names.44=Fence
+sceneryTiles.names.45=Fence
+sceneryTiles.names.46=Dark
+sceneryTiles.names.47=Dark
+sceneryTiles.names.48=Dark
+sceneryTiles.names.49=Tower
+sceneryTiles.names.50=Snow
+sceneryTiles.names.51=Tower
+sceneryTiles.names.52=Tower
+sceneryTiles.names.53=Tower
+sceneryTiles.names.54=Snow
+sceneryTiles.names.55=Snow
+sceneryTiles.names.56=Snow
+sceneryTiles.names.57=Temple
+sceneryTiles.names.58=Cliffside
+sceneryTiles.names.64=Icicles
+sceneryTiles.names.65=Icicles
+sceneryTiles.names.66=Icicles
+sceneryTiles.names.67=Icicles
+sceneryTiles.names.68=Snow
+sceneryTiles.names.69=Snow
+sceneryTiles.names.70=Snow
+sceneryTiles.names.71=Snow
+sceneryTiles.names.72=Fence
+sceneryTiles.names.73=Fence
+sceneryTiles.names.74=Fence
+sceneryTiles.names.75=Fence
+sceneryTiles.names.76=Fence
+sceneryTiles.names.77=Fence
+sceneryTiles.names.78=Dark
+sceneryTiles.names.79=Dark
+sceneryTiles.names.80=Dark
+sceneryTiles.names.81=Tower
+sceneryTiles.names.83=Tower
+sceneryTiles.names.84=Tower
+sceneryTiles.names.85=Tower
+sceneryTiles.names.86=Snow
+sceneryTiles.names.87=Snow
+sceneryTiles.names.88=Snow
+sceneryTiles.names.89=Temple
+sceneryTiles.names.90=Cliffside
+sceneryTiles.names.96=Flat
+sceneryTiles.names.97=Flat
+sceneryTiles.names.98=Flat
+sceneryTiles.names.99=Flat
+sceneryTiles.names.100=Pipe
+sceneryTiles.names.101=Pipe
+sceneryTiles.names.102=Pipe
+sceneryTiles.names.103=Pipe
+sceneryTiles.names.104=Fence
+sceneryTiles.names.105=Fence
+sceneryTiles.names.106=Fence
+sceneryTiles.names.107=Fence
+sceneryTiles.names.108=Fence
+sceneryTiles.names.109=Fence
+sceneryTiles.names.110=Dark
+sceneryTiles.names.111=Dark
+sceneryTiles.names.112=Dark
+sceneryTiles.names.113=Snow
+sceneryTiles.names.114=Snow
+sceneryTiles.names.118=Snow
+sceneryTiles.names.119=Snow
+sceneryTiles.names.120=Snow
+sceneryTiles.names.121=Cliffside
+sceneryTiles.names.122=Cliffside
+sceneryTiles.names.128=Hanging
+sceneryTiles.names.129=Hanging
+sceneryTiles.names.130=Hanging
+sceneryTiles.names.131=Hanging
+sceneryTiles.names.132=Pipe
+sceneryTiles.names.133=Pipe
+sceneryTiles.names.134=Pipe
+sceneryTiles.names.135=Pipe
+sceneryTiles.names.136=Fence
+sceneryTiles.names.137=Fence
+sceneryTiles.names.138=Fence
+sceneryTiles.names.139=Fence
+sceneryTiles.names.140=Fence
+sceneryTiles.names.141=Fence
+sceneryTiles.names.142=Stone
+sceneryTiles.names.150=Snow
+sceneryTiles.names.151=Snow
+sceneryTiles.names.152=Snow
+sceneryTiles.names.153=Cliffside
+sceneryTiles.names.154=Cliffside
+sceneryTiles.names.160=Wood
+sceneryTiles.names.161=Wood
+sceneryTiles.names.162=Wood
+sceneryTiles.names.163=Wood
+sceneryTiles.names.164=Wood
+sceneryTiles.names.165=Wood
+sceneryTiles.names.166=Wood
+sceneryTiles.names.168=Fence
+sceneryTiles.names.169=Fence
+sceneryTiles.names.170=Fence
+sceneryTiles.names.171=Fence
+sceneryTiles.names.172=Fence
+sceneryTiles.names.173=Fence
+sceneryTiles.names.174=Stone
+sceneryTiles.names.185=Cliffside
+sceneryTiles.names.186=Cliffside
+sceneryTiles.names.192=Wood
+sceneryTiles.names.193=Wood
+sceneryTiles.names.194=Wood
+sceneryTiles.names.195=Wood
+sceneryTiles.names.196=Wood
+sceneryTiles.names.197=Wood
+sceneryTiles.names.198=Wood
+sceneryTiles.names.200=Reflection
+sceneryTiles.names.201=Reflection
+sceneryTiles.names.202=Reflection
+sceneryTiles.names.203=Reflection
+sceneryTiles.names.206=Stone
+sceneryTiles.names.217=Cliffside
+sceneryTiles.names.218=Cliffside
+sceneryTiles.names.224=Wood
+sceneryTiles.names.225=Wood
+sceneryTiles.names.226=Wood
+sceneryTiles.names.227=Wood
+sceneryTiles.names.228=Wood
+sceneryTiles.names.232=Reflection
+sceneryTiles.names.233=Reflection
+sceneryTiles.names.234=Reflection
+sceneryTiles.names.235=Reflection
+sceneryTiles.names.249=Cliffside
+sceneryTiles.names.250=Cliffside
+sceneryTiles.names.256=Wood
+sceneryTiles.names.257=Wood
+sceneryTiles.names.258=Wood
+sceneryTiles.names.259=Wood
+sceneryTiles.names.260=Pool
+sceneryTiles.names.261=Pool
+sceneryTiles.names.262=Pool
+sceneryTiles.names.288=Temple
+sceneryTiles.names.289=Temple
+sceneryTiles.names.290=Temple
+sceneryTiles.names.291=Temple
+sceneryTiles.names.292=Temple
+sceneryTiles.names.320=Temple
+sceneryTiles.names.324=Temple
+sceneryTiles.names.352=Temple
+
+
+# -- Mod Information --
+# mods.modName.*
+mods.Everest.name=Everest
+
+
+# -- Room --
+# room.attribute.Attribute=Attribute Display Name
+# room.description.Attribute=Tooltip
+
+room.attribute.name=Room Name
+room.attribute.musicProgress=Music Progress
+room.attribute.ambienceProgress=Ambience Progress
+room.attribute.x=X
+room.attribute.y=Y
+room.attribute.width=Width
+room.attribute.height=Height
+room.attribute.underwater=Underwater
+room.attribute.space=Space
+room.attribute.disableDownTransition=Disable Down Transition
+room.attribute.checkpoint=Checkpoint
+room.attribute.dark=Dark
+room.attribute.whisper=Whisper
+room.attribute.musicLayer1=Music Layer 1
+room.attribute.musicLayer2=Music Layer 2
+room.attribute.musicLayer3=Music Layer 3
+room.attribute.musicLayer4=Music Layer 4
+room.attribute.delayAltMusicFade=Delay Alternative Music Fade
+room.attribute.music=Music
+room.attribute.musicAlternative=Alternative Music
+room.attribute.ambience=Ambience
+room.attribute.windPattern=Wind Pattern
+room.attribute.color=Colour
+room.attribute.cameraOffsetX=Camera Offset X
+room.attribute.cameraOffsetY=Camera Offset Y
+
+room.description.name=The name of the room.
+room.description.musicProgress=The progress of the current song.
+room.description.ambienceProgress=The progress of the current ambience track.
+room.description.x=The x coordinate of the room.
+room.description.y=The y coordinate of the room.
+room.description.width=The width of the room.
+room.description.height=The height of the room.
+room.description.underwater=Whether the room is submerged in water.
+room.description.space=Whether the room is in space (end of Core).
+room.description.disableDownTransition=Whether the player is allowed to transition downwards.
+room.description.checkpoint=Whether the room has a checkpoint.
+room.description.dark=Whether the room is dark.
+room.description.whisper=Whether the room has the whisper layer enabled.
+room.description.musicLayer1=Whether the room has the first music layer enabled.
+room.description.musicLayer2=Whether the room has the second music layer enabled.
+room.description.musicLayer3=Whether the room has the third music layer enabled.
+room.description.musicLayer4=Whether the room has the fourth music layer enabled.
+room.description.delayAltMusicFade=Delay the alternative music fade.
+room.description.music=Which song should be playing in the room. Uses previous if left empty.
+room.description.musicAlternative=Which alternative song should be playing. It is unclear what this means, as it seems to not be hooked up in the game anymore.
+room.description.ambience=Which ambience should be playing in the room. Uses previous if left empty.
+room.description.windPattern=The type of wind in the room.
+room.description.color=The colour of the room border. Can also be seen in the game's debug map viewer.\n0 - White\n1 - Red\n2 - Green\n3 - Light Blue\n4 - Dark Blue\n5 - Purple\n6 - Pink
+room.description.cameraOffsetX=Global horizontal offset of camera in room.
+room.description.cameraOffsetY=Global vertical offset of camera in room.
+
+
+# -- Metadata #
+# metadata.type.attribute.Attribute=Attribute Display Name
+# metadata.type.description.Attribute=Tooltip
+
+# From side.meta
+metadata.meta.attribute.Icon=Title Banner Icon
+metadata.meta.attribute.Interlude=Interlude
+metadata.meta.attribute.CompleteScreenName=Complete Screen Name
+metadata.meta.attribute.TitleBaseColor=Title Base Colour
+metadata.meta.attribute.TitleAccentColor=Title Accent Colour
+metadata.meta.attribute.TitleTextColor=Title Text Colour
+metadata.meta.attribute.Dreaming=Dreaming
+metadata.meta.attribute.ColorGrade=Colour Grade
+metadata.meta.attribute.DarknessAlpha=Darkness Alpha
+metadata.meta.attribute.BloomBase=Bloom Base
+metadata.meta.attribute.BloomStrength=Bloom Strength
+metadata.meta.attribute.CoreMode=Core Mode
+metadata.meta.attribute.CassetteNoteColor=Cassette Note Colour
+metadata.meta.attribute.CassetteSong=Cassette Song
+metadata.meta.attribute.IntroType=Intro Type
+metadata.meta.attribute.Wipe=Wipe
+metadata.meta.attribute.AnimatedTiles=Animated Tiles
+metadata.meta.attribute.ForegroundTiles=Foreground Tiles
+metadata.meta.attribute.BackgroundTiles=Background Tiles
+metadata.meta.attribute.Sprites=Sprites
+metadata.meta.attribute.Portraits=Portraits
+metadata.meta.attribute.OverrideASideMeta=Override A-Side Meta
+metadata.meta.attribute.PostcardSoundID=Postcard Sound ID
+
+metadata.meta.description.Icon=The texture to display on the title banner in level selection representing the map.\nRelative to Gui atlas folder.
+metadata.meta.description.Interlude=Whether the map is an interlude chapter. No B-sides, deaths aren't counted.
+metadata.meta.description.CompleteScreenName=The texture used for the complete screen after beating the level.
+metadata.meta.description.TitleBaseColor=The base colour of the title banner in level selection.
+metadata.meta.description.TitleAccentColor=The colour of the additional text of the title banner and its accent in level selection.
+metadata.meta.description.TitleTextColor=The colour of the main text of the title banner in level selection.
+metadata.meta.description.Dreaming=Whether Madeline starts the map dreaming. Changes the appearance of the Stars background.
+metadata.meta.description.ColorGrade=The global tinting of the map. Custom colour grades are relative to modRoot/Graphics/ColorGrading/.
+metadata.meta.description.DarknessAlpha=The alpha value used for darkness. Defaults to 0.05.
+metadata.meta.description.BloomBase=The base bloom level. Defaults to 0.0.
+metadata.meta.description.BloomStrength=The strength of the bloom. Defaults to 1.0.
+metadata.meta.description.CoreMode=The starting core mode (fire or ice). Can be changed in-game using core mode toggles.
+metadata.meta.description.CassetteSong=The song played in the cassette room.
+metadata.meta.description.IntroType=The way you enter the first room upon starting the map.
+metadata.meta.description.Wipe=The animation that plays when the player respawns.\nExample use cases from the game.\n Curtain - Prologue\n Angled - Forsaken City\n Dream - Old Site\n KeyDoor - Celestial Resort\n Wind - Golden Ridge\n Drop - Mirror Temple\n Fall - Reflection\n Mountain - Summit\n Heart - Core\n Fade - Cutscenes\n Spotlight - Cutscenes
+metadata.meta.description.AnimatedTiles=The XML file to use for custom Animated Tiles. Relative to mod root, temporarily used in place of the vanilla XML.
+metadata.meta.description.ForegroundTiles=The XML file to use for custom Foreground Tiles. Relative to mod root, temporarily used in place of the vanilla XML.
+metadata.meta.description.BackgroundTiles=The XML file to use for custom Background Tiles. Relative to mod root, temporarily used in place of the vanilla XML.
+metadata.meta.description.Sprites=The XML file to use for custom Sprites. Relative to mod root, merged with the vanilla XML.
+metadata.meta.description.Portraits=The XML file to use for custom Portraits. Relative to mod root, temporarily used in place of the vanilla XML.
+metadata.meta.description.OverrideASideMeta=Whether to override the metadata of the A-Side.
+metadata.meta.description.PostcardSoundID=The postcard sound to use. Leave empty for default.\nExamples: 1, 2, 3, csides.
+
+
+# From side.meta.mode
+metadata.mode.attribute.IgnoreLevelAudioLayerData=Ignore Room Layers
+metadata.mode.attribute.Inventory=Starting Inventory
+metadata.mode.attribute.StartLevel=Starting Room
+metadata.mode.attribute.HeartIsEnd=End Level on Heart
+metadata.mode.attribute.SeekerSlowdown=Seeker Slowdown
+metadata.mode.attribute.TheoInBubble=Theo In Booster
+
+metadata.mode.description.IgnoreLevelAudioLayerData=Whether the layer data set on individual rooms should be ignored.
+metadata.mode.description.Inventory=Your inventory starting the map. Changes the player's abilities.\n Prologue: 0 dashes, Dream blocks disabled, wearing a backpack, ground refills enabled\n Default: 1 dash, Dream blocks enabled, wearing a backpack, ground refills enabled\n OldSite: 1 dash, Dream blocks disabled, wearing a backpack, ground refills enabled\n CH6End: 2 dashes, Dream blocks enabled, wearing a backpack, ground refills enabled\n TheSummit: 2 dashes, Dream blocks enabled, not wearing a backpack, ground refills enabled\n Core: 2 dashes, Dream blocks enabled, wearing a backpack, ground refills disabled
+metadata.mode.description.StartLevel=The room to start the map in. By default, it will pick the room closest to absolute (0, 0).
+metadata.mode.description.HeartIsEnd=Whether collecting a heart counts as the end of the level. The easiest way to end a level.
+metadata.mode.description.SeekerSlowdown=Whether Seekers should be able to slow down time when attacking the player. Disables music layer 3 if enabled.
+metadata.mode.description.TheoInBubble=Whether player is allowed to hold crystal Theo and other holdables while in a booster.
+
+
+# From side.meta.audiostate
+metadata.audiostate.attribute.Ambience=Map Ambience
+metadata.audiostate.attribute.Music=Map Music
+
+metadata.audiostate.description.Ambience=The ambience music track for the map. Ambience track set in room overrides this value.
+metadata.audiostate.description.Music=The default music track for the map. Music track set in room overrides this value.
+
+
+# From side.meta.cassettemodifier
+metadata.cassettemodifier.attribute.TempoMult=Tempo Multiplier
+metadata.cassettemodifier.attribute.LeadBeats=Leading Beats
+metadata.cassettemodifier.attribute.BeatsPerTick=Beats Per Tick
+metadata.cassettemodifier.attribute.TicksPerSwap=Ticks Per Swap
+metadata.cassettemodifier.attribute.Blocks=Number of Colours
+metadata.cassettemodifier.attribute.BeatsMax=Max Beats
+metadata.cassettemodifier.attribute.BeatIndexOffset=Beat Index Offset
+metadata.cassettemodifier.attribute.ActiveDuringTransitions=Active During Transitions
+metadata.cassettemodifier.attribute.OldBehavior=Old Behaviour
+
+metadata.cassettemodifier.description.TempoMult=Cassette music tempo multiplier. Only used with Old Behaviour and overrides the Tempo attribute in cassette blocks.\nDefaults to 1.0, which triggers one beat every 10 frames (360 beats per minute).
+metadata.cassettemodifier.description.LeadBeats=Beats of silence after a room is loaded before the cassette music starts. Defaults to 16.
+metadata.cassettemodifier.description.BeatsPerTick=Number of beats to the next tick. Defaults to 4. Each tick triggers the cassette click sound when using per-room cassette music.\nAt a tempo multiplier of 1.0, a beat is 10 frames in duration.
+metadata.cassettemodifier.description.TicksPerSwap=Number of ticks to the next cassette block swap. Defaults to 2. Each swap activates the next cassette block index.
+metadata.cassettemodifier.description.Blocks=Total number of distinct cassette block colours. Defaults to 2. Only used with Old Behaviour and otherwise determined by the highest cassette block index in the current room.
+metadata.cassettemodifier.description.BeatsMax=Maximum number of beats before the cassette music loops. Defaults to 256. The maximum value of the cassette music FMOD parameter is one less than this number.
+metadata.cassettemodifier.description.BeatIndexOffset=An offset in beats between the beat counter in the game and the FMOD music parameter. Defaults to 0. Allows changing the timing of cassette music.
+metadata.cassettemodifier.description.ActiveDuringTransitions=Whether cassette music should keep playing during room transitions, reducing the silence between rooms of maps with global cassette music.
+metadata.cassettemodifier.description.OldBehavior=Activates old cassette music behaviour. Makes Tempo Multiplier override the Tempo attribute in cassette blocks, makes Max Beats ignore cassette block indices, and changes how initial cassette block states are calculated.
+
+
+# -- Apply --
+style.apply.groupName=Group %s
+
+# -- Parallax --
+# style.parallax.attribute.Attribute=Attribute Display Name
+# style.parallax.description.Attribute=Tooltip
+
+style.parallax.attribute.alpha=Alpha
+style.parallax.attribute.color=Colour
+style.parallax.attribute.exclude=Exclude
+style.parallax.attribute.only=Only
+style.parallax.attribute.scrollx=Scroll X
+style.parallax.attribute.scrolly=Scroll Y
+style.parallax.attribute.speedx=Speed X
+style.parallax.attribute.speedy=Speed Y
+style.parallax.attribute.x=X
+style.parallax.attribute.y=Y
+style.parallax.attribute.blendmode=Blend Mode
+style.parallax.attribute.texture=Texture
+style.parallax.attribute.fadeIn=Fade In
+style.parallax.attribute.flipx=Flip X
+style.parallax.attribute.flipy=Flip Y
+style.parallax.attribute.fadex=Fade X
+style.parallax.attribute.fadey=Fade Y
+style.parallax.attribute.instantOut=Instant Out
+style.parallax.attribute.instantIn=Instant In
+style.parallax.attribute.loopx=Loop X
+style.parallax.attribute.loopy=Loop Y
+style.parallax.attribute.fg=Foreground
+style.parallax.attribute.flag=Flag
+style.parallax.attribute.notflag=Not Flag
+style.parallax.attribute.tag=Tag
+
+style.parallax.description.alpha=Determines opacity between 0 (translucent) and 1 (opaque).
+style.parallax.description.color=Using hex colour code, the code tints a styleground that colour.
+style.parallax.description.exclude=Exludes specific rooms from using a styleground, taking priority over Only. Use * as a wildcard character.
+style.parallax.description.only=Adds rooms to a styleground. Use * as a wildcard character.
+style.parallax.description.scrollx=Determines the parallax scrolling of a styleground along the X axis.
+style.parallax.description.scrolly=Determines the parallax scrolling of a styleground along the Y axis.
+style.parallax.description.speedx=Automatically moves the styleground along the X axis in-game.
+style.parallax.description.speedy=Automatically moves the styleground along the Y axis in-game.
+style.parallax.description.x=Determines the position of the styleground's appearance on screen in-game on the X axis.
+style.parallax.description.y=Determines the position of the styleground's appearance on screen in-game on the Y axis.
+style.parallax.description.blendmode=Determines whether the colours from overlapping stylegrounds should be added on top of each other or multiplied.
+style.parallax.description.texture=The texture that the styleground should use.
+style.parallax.description.fadeIn=Determines whether the styleground should fade in when transitioning to it.
+style.parallax.description.flipx=Flips the styleground on the X axis.
+style.parallax.description.flipy=Flips the styleground on the Y axis.
+style.parallax.description.fadex=Advanced horizontal fading zones.\nFormat is "FromPosition-ToPosition,FromAlpha-ToAlpha". Example "n500-500,1-0".\nNegative numbers in position are denoted with "n" rather than minus. Position numbers are in pixels and use map coordinates.\nMultiple zones can be set up by using ":" as separator.
+style.parallax.description.fadey=Advanced vertical fading zones.\nFormat is "FromPosition-ToPosition,FromAlpha-ToAlpha". Example "n500-500,1-0".\nNegative numbers in position are denoted with "n" rather than minus. Position numbers are in pixels and use map coordinates.\nMultiple zones can be set up by using ":" as separator.
+style.parallax.description.instantOut=Determines whether the styleground should instantly fade out when transitioning away from it.
+style.parallax.description.instantIn=Determines whether the styleground should instantly fade in when transitioning to it.
+style.parallax.description.loopx=Loops the styleground on the X axis.
+style.parallax.description.loopy=Loops the styleground on the Y axis.
+style.parallax.description.fg=Whether the styleground is in the foreground or background.
+style.parallax.description.flag=Flag to make the styleground visible. Leave empty to disable.
+style.parallax.description.notflag=Flag to make the styleground not visible. Leave empty to disable. Overrides the Flag field if set.
+style.parallax.description.tag=A tag to make it easier to access given stylegrounds from code.
+
+
+# -- Effects --
+# style.effects.effectName.name=Effect Display Name
+# style.effects.effectName.attribute.Attribute=Attribute Display Name
+# style.effects.effectName.description.Attribute=Attribute Display Name
+
+# Defaults
+style.effects.default.attribute.name=Name
+style.effects.default.attribute.only=Rooms
+style.effects.default.attribute.exclude=Exclude
+style.effects.default.attribute.fg=Foreground
+style.effects.default.attribute.flag=Flag
+style.effects.default.attribute.notflag=Not Flag
+style.effects.default.attribute.tag=Tag
+
+style.effects.default.description.name=The name of the effect.
+style.effects.default.description.only=Which rooms the effect will be visible in. Room names can be comma seperated and wildcards are supported.\nExample: "a00,b00,c*".
+style.effects.default.description.exclude=Which rooms the effect will not be visible in. Room names can be comma seperated and wildcards are supported.\nExample: "a00,b00,c*".
+style.effects.default.description.fg=Whether the effect should be in the foreground or background.
+style.effects.default.description.flag=Flag to make the effect visible. Leave empty to disable.
+style.effects.default.description.notflag=Flag to make the effect not visible. Leave empty to disable. Overrides the Flag field if set.
+style.effects.default.description.tag=A tag to make it easier to access given stylegrounds from code.
+
+# Black Hole
+style.effects.blackhole.name=Black Hole
+
+# Boss Star Field
+style.effects.bossStarField.name=Boss Star field
+
+# Core Stars Foeground
+style.effects.corestarsfg.name=Core Stars
+
+# Dream Stars
+style.effects.dreamstars.name=Dream Stars
+
+# God Rays
+style.effects.godrays.name=God Rays
+
+# Heatwave
+style.effects.heatwave.name=Heatwave
+
+# Mirror Foreground
+style.effects.mirrorfg.name=Mirror Foreground
+
+# Northern Lights
+style.effects.northernlights.name=Northern Lights
+
+# Petals
+style.effects.petals.name=Petals
+
+# Reflection Foreground
+style.effects.reflectionfg.name=Reflection Foreground
+
+# Snow Foreground
+style.effects.snowfg.name=Snow Foreground
+
+# Snow Background
+style.effects.snowbg.name=Snow Background
+
+# Star Dust
+style.effects.stardust.name=Star Dust
+
+# Star Field
+style.effects.starfield.name=Starfield
+
+# Stars
+style.effects.stars.name=Stars
+
+# Tentacles
+style.effects.tentacles.name=Tentacles
+
+style.effects.tentacles.attribute.sides=Sides
+style.effects.tentacles.attribute.offset=Offset
+style.effects.tentacles.attribute.color=Colour
+
+style.effects.tentacles.description.sides=The side of the screen that the tentacles should attach to.
+style.effects.tentacles.description.offset=Determines the lerp strength of the tentacles, and their offset compared to the player's position.
+style.effects.tentacles.description.color=The colour of the tentacles.
+
+# Starfield
+style.effects.starfield.name=Starfield
+
+style.effects.starfield.attribute.color=Colour
+style.effects.starfield.attribute.scrollx=Scroll X
+style.effects.starfield.attribute.scrolly=Scroll Y
+style.effects.starfield.attribute.speed=Speed
+
+style.effects.starfield.description.color=The colour of the stars.
+style.effects.starfield.description.scrollx=Determines the parallax scrolling of the stars along the X axis.
+style.effects.starfield.description.scrolly=Determines the parallax scrolling of the stars along the Y axis.
+style.effects.starfield.description.speed=Speed multiplier for the stars.
+
+# Rain
+style.effects.rain.name=Rain
+
+style.effects.rain.attribute.color=Colour
+
+style.effects.rain.description.color=The colour of the rain.
+
+# Planets
+style.effects.planets.name=Planets
+
+style.effects.planets.attribute.count=Count
+style.effects.planets.attribute.size=Size
+style.effects.planets.attribute.color=Colour
+style.effects.planets.attribute.scrollx=Scroll X
+style.effects.planets.attribute.scrolly=Scroll Y
+
+style.effects.planets.description.count=The number of planets to render.
+style.effects.planets.description.color=The colour of the planets.
+style.effects.planets.description.size=The sprite to use for the planets.\nLocated at "Gameplay/bgs/10/$size00", where "$size" is the size attribute value.
+style.effects.planets.description.scrollx=Determines the parallax scrolling of the planets along the X axis.
+style.effects.planets.description.scrolly=Determines the parallax scrolling of the planets along the Y axis.
+
+# Wind Snow
+style.effects.windSnow.name=Wind Snow
+
+style.effects.windSnow.attribute.color=Colour
+
+style.effects.windSnow.description.color=The colour of the snow.
+
+
+# -- Dependencies --
+dependencies.layerItemReason="%s" found in room "%s" at (%s, %s)
+dependencies.foundModFile=Uses file "%s"
+dependencies.category.metadata=Metadata
+dependencies.category.parallax=Parallax
+dependencies.category.effect=Effects
+
+
+# -- Settings --
+
+# General - Startup
+settings.attribute.celesteGameDirectory=Celeste Game Directory
+settings.general.attribute.language=Language
+settings.general.attribute.persistWindowFullscreen=Remember Full Screen
+settings.general.attribute.persistWindowPosition=Remember Window Position
+settings.general.attribute.persistWindowSize=Remember Window Size
+
+settings.description.celesteGameDirectory=Directory of the Celeste installation. Must contain Celeste.dll and the Content directory.\nSelect Celeste.exe, Celeste.dll, or Celeste.app in the file picker to change this.
+settings.general.description.language=Language used in the application.
+settings.general.description.persistWindowFullscreen=Remember whether the editor was fullscreen between sessions.
+settings.general.description.persistWindowPosition=Remember the position of the editor window between sessions.
+settings.general.description.persistWindowSize=Remember the size of the editor window between sessions.
+
+# General - Files
+settings.editor.attribute.recentFilesEntryLimit=Number of Recent Files
+settings.editor.attribute.checkDependenciesOnSave=Check Dependencies on Save
+settings.editor.attribute.sortRoomsOnSave=Sort Rooms on Save
+
+settings.editor.description.recentFilesEntryLimit=Number of recently edited maps displayed in the "Recent Files" menu.
+settings.editor.description.checkDependenciesOnSave=When saving, check whether the map contains any objects from a mod not in its dependency list.
+settings.editor.description.sortRoomsOnSave=Automatically sort the room list when saving the map.
+
+# General - Backups
+settings.backups.attribute.enabled=Enable Backups
+settings.backups.attribute.backupRate=Backup Rate
+settings.backups.attribute.maximumFiles=Maximum Number of Backups
+settings.backups.attribute.backupMode=Backup Mode
+
+settings.backups.description.enabled=If enabled, backups will be made during editing at regular intervals.
+settings.backups.description.backupRate=Time in seconds between backups.
+settings.backups.description.maximumFiles=The maximum number of backups to keep. Beyond this, the oldest backups are deleted.
+settings.backups.description.backupMode=The mode of storing backups.
+
+# Editor - Clipboard
+settings.editor.attribute.copyUsesClipboard=Use Clipboard to Copy
+settings.editor.attribute.pasteCentered=Paste Centered
+settings.editor.attribute.historyEntryLimit=Undo History Size
+
+settings.editor.description.copyUsesClipboard=Copying a selection adds it to the system clipboard for easy editing and transfer.
+settings.editor.description.pasteCentered=Paste a selection such that the cursor is at its centre instead of the top left corner.
+settings.editor.description.historyEntryLimit=The number of undone actions that can be re-applied with Redo.
+
+# Editor - Tools
+settings.editor.attribute.toolsPersistUsingGroup=Remember Tool Settings Across Tools
+settings.editor.attribute.itemAllowPixelPerfect=Allow Precise Room Movement
+
+settings.editor.description.toolsPersistUsingGroup=Remember the current tool settings across similar tools.
+settings.editor.description.itemAllowPixelPerfect=Allow moving rooms to positions that are not multiples of 8.
+
+# Editor - Triggers
+settings.editor.attribute.triggersTrimModName=Trimmed Trigger Names
+settings.editor.attribute.triggersUseCategoryColors=Use Trigger Category Colours
+
+settings.editor.description.triggersTrimModName=Don't show the mod name on placed triggers in the map view.
+settings.editor.description.triggersUseCategoryColors=Colour triggers based on their category.
+
+# Hotkeys - General
+settings.hotkeys.attribute.new=New Map
+settings.hotkeys.attribute.open=Open Map
+settings.hotkeys.attribute.save=Save
+settings.hotkeys.attribute.saveAs=Save As
+settings.hotkeys.attribute.undo=Undo
+settings.hotkeys.attribute.redo=Redo
+settings.hotkeys.attribute.toggleFullscreen=Toggle Fullscreen
+
+settings.hotkeys.description.new=Create and open a new, empty map.
+settings.hotkeys.description.open=Open an existing map from a file.
+settings.hotkeys.description.save=Save the map to its current location.
+settings.hotkeys.description.saveAs=Save the map as a new file.
+settings.hotkeys.description.undo=Revert the previous action.
+settings.hotkeys.description.redo=Re-apply a previously undone action.
+settings.hotkeys.description.toggleFullscreen=Toggle fullscreen on the application.
+
+# Hotkeys - Map View
+settings.editor.attribute.toolActionButton=Tool Action
+settings.editor.attribute.canvasMoveButton=Move Map View
+settings.editor.attribute.contextMenuButton=Context Menu
+settings.editor.attribute.canvasZoomExtentsButton=Zoom to Map Extents
+settings.hotkeys.attribute.cameraZoomIn=Zoom In
+settings.hotkeys.attribute.cameraZoomOut=Zoom Out
+
+settings.editor.description.toolActionButton=Mouse button to use for the selected tool.
+settings.editor.description.canvasMoveButton=Mouse button to use for moving the map view.
+settings.editor.description.contextMenuButton=Mouse button to use for opening context menus in the map view.
+settings.editor.description.canvasZoomExtentsButton=Zoom the map view such that the entire map is visible on screen.
+settings.hotkeys.description.cameraZoomIn=Zoom in on the map view.
+settings.hotkeys.description.cameraZoomOut=Zoom out on the map view.
+
+# Hotkeys - Tools
+settings.hotkeys.attribute.selectToolRoom=Select Room Tool
+settings.hotkeys.attribute.selectToolPlacement=Select Placement Tool
+settings.hotkeys.attribute.selectToolSelection=Select Selection Tool
+settings.hotkeys.attribute.selectToolBrush=Select Brush Tool
+settings.hotkeys.attribute.selectToolRectangle=Select Rectangle Tool
+settings.hotkeys.attribute.selectToolBucket=Select Bucket Tool
+settings.hotkeys.attribute.selectToolLine=Select Line Tool
+settings.hotkeys.attribute.selectToolCircle=Select Circle Tool
+settings.hotkeys.attribute.selectToolEllipse=Select Ellipse Tool
+
+settings.hotkeys.description.selectToolRoom=Switch to the room tool.
+settings.hotkeys.description.selectToolPlacement=Switch to the placement tool.
+settings.hotkeys.description.selectToolSelection=Switch to the selection tool.
+settings.hotkeys.description.selectToolBrush=Switch to the brush tool.
+settings.hotkeys.description.selectToolRectangle=Switch to the rectangle tool.
+settings.hotkeys.description.selectToolBucket=Switch to the bucket tool.
+settings.hotkeys.description.selectToolLine=Switch to the line tool.
+settings.hotkeys.description.selectToolCircle=Switch to the circle tool.
+settings.hotkeys.description.selectToolEllipse=Switch to the ellipse tool.
+
+# Hotkeys - Selections
+settings.hotkeys.attribute.itemsCopy=Copy Selection to Clipboard
+settings.hotkeys.attribute.itemsCut=Cut Selection to Clipboard
+settings.hotkeys.attribute.itemsPaste=Paste from Clipboard
+settings.hotkeys.attribute.itemsSelectAll=Select All
+settings.hotkeys.attribute.itemsDeselect=Deselect
+settings.editor.attribute.selectionAddModifier=Add to Selection (Modifier)
+settings.editor.attribute.itemAddNode=Add Node
+settings.editor.attribute.objectCloneButton=Clone Object
+settings.editor.attribute.itemDelete=Delete Object
+settings.editor.attribute.itemFlipHorizontal=Flip Horizontal
+settings.editor.attribute.itemFlipVertical=Flip Vertical
+settings.editor.attribute.itemRotateLeft=Rotate Anti-Clockwise
+settings.editor.attribute.itemRotateRight=Rotate Clockwise
+settings.editor.attribute.precisionModifier=Increase Precision (Modifier)
+settings.editor.attribute.movementAxisBoundModifier=Axis-Bound Movement (Modifier)
+settings.editor.attribute.itemMoveUp=Move Up
+settings.editor.attribute.itemMoveDown=Move Down
+settings.editor.attribute.itemMoveLeft=Move Left
+settings.editor.attribute.itemMoveRight=Move Right
+settings.editor.attribute.itemResizeUpGrow=Grow Top
+settings.editor.attribute.itemResizeDownGrow=Grow Bottom
+settings.editor.attribute.itemResizeLeftGrow=Grow Left
+settings.editor.attribute.itemResizeRightGrow=Grow Right
+settings.editor.attribute.itemResizeUpShrink=Shrink Top
+settings.editor.attribute.itemResizeDownShrink=Shrink Bottom
+settings.editor.attribute.itemResizeLeftShrink=Shrink Left
+settings.editor.attribute.itemResizeRightShrink=Shrink Right
+
+settings.hotkeys.description.itemsCopy=Copy the selected objects to the clipboard.
+settings.hotkeys.description.itemsCut=Cut the selected objects to the clipboard.
+settings.hotkeys.description.itemsPaste=Paste a selection from the clipboard if possible.
+settings.hotkeys.description.itemsSelectAll=Select all objects.
+settings.hotkeys.description.itemsDeselect=Clears the current selection.
+settings.editor.description.selectionAddModifier=While held, add to the current selection rather than replacing it.
+settings.editor.description.itemAddNode=Add a node to the selected object if possible.
+settings.editor.description.objectCloneButton=Mouse button to use for cloning hovered objects.
+settings.editor.description.itemDelete=Delete the selected objects.
+settings.editor.description.itemFlipHorizontal=Flip selected objects horizontally.
+settings.editor.description.itemFlipVertical=Flip selected objects vertically.
+settings.editor.description.itemRotateLeft=Rotate selected objects anti-clockwise.
+settings.editor.description.itemRotateRight=Rotate selected objects clockwise.
+settings.editor.description.precisionModifier=While held, all 8 pixel movements will be 1 pixel in magnitude instead.
+settings.editor.description.movementAxisBoundModifier=While held, only axis-aligned movement will be possible.
+settings.editor.description.itemMoveUp=Move selected objects 8 pixels up.
+settings.editor.description.itemMoveDown=Move selected objects 8 pixels down.
+settings.editor.description.itemMoveLeft=Move selected objects 8 pixels left.
+settings.editor.description.itemMoveRight=Move selected objects 8 pixels right.
+settings.editor.description.itemResizeUpGrow=Increase the size of selected objects by 8 pixels on the top.
+settings.editor.description.itemResizeDownGrow=Increase the size of selected objects by 8 pixels on the bottom.
+settings.editor.description.itemResizeLeftGrow=Increase the size of selected objects by 8 pixels on the left.
+settings.editor.description.itemResizeRightGrow=Increase the size of selected objects by 8 pixels on the right.
+settings.editor.description.itemResizeUpShrink=Reduce the size of selected objects by 8 pixels on the top.
+settings.editor.description.itemResizeDownShrink=Reduce the size of selected objects by 8 pixels on the bottom.
+settings.editor.description.itemResizeLeftShrink=Reduce the size of selected objects by 8 pixels on the left.
+settings.editor.description.itemResizeRightShrink=Reduce the size of selected objects by 8 pixels on the right.
+
+# Hotkeys - Rooms
+settings.hotkeys.attribute.roomAddNew=Add Room
+settings.hotkeys.attribute.roomDelete=Delete Room
+settings.hotkeys.attribute.roomConfigureCurrent=Configure Current Room
+settings.hotkeys.attribute.roomMoveUp=Move Up
+settings.hotkeys.attribute.roomMoveDown=Move Down
+settings.hotkeys.attribute.roomMoveLeft=Move Left
+settings.hotkeys.attribute.roomMoveRight=Move Right
+settings.hotkeys.attribute.roomMoveUpPrecise=Move Up (Precise)
+settings.hotkeys.attribute.roomMoveDownPrecise=Move Down (Precise)
+settings.hotkeys.attribute.roomMoveLeftPrecise=Move Left (Precise)
+settings.hotkeys.attribute.roomMoveRightPrecise=Move Right (Precise)
+settings.hotkeys.attribute.roomResizeUpGrow=Grow Top
+settings.hotkeys.attribute.roomResizeDownGrow=Grow Bottom
+settings.hotkeys.attribute.roomResizeLeftGrow=Grow Left
+settings.hotkeys.attribute.roomResizeRightGrow=Grow Right
+settings.hotkeys.attribute.roomResizeUpShrink=Shrink Top
+settings.hotkeys.attribute.roomResizeDownShrink=Shrink Bottom
+settings.hotkeys.attribute.roomResizeLeftShrink=Shrink Left
+settings.hotkeys.attribute.roomResizeRightShrink=Shrink Right
+
+settings.hotkeys.description.roomAddNew=Open a window to create a new room.
+settings.hotkeys.description.roomDelete=Delete the current room.
+settings.hotkeys.description.roomConfigureCurrent=Open a window to configure the current room.
+settings.hotkeys.description.roomMoveUp=Move the current room 8 pixels up.
+settings.hotkeys.description.roomMoveDown=Move the current room 8 pixels down.
+settings.hotkeys.description.roomMoveLeft=Move the current room 8 pixels left.
+settings.hotkeys.description.roomMoveRight=Move the current room 8 pixels right.
+settings.hotkeys.description.roomMoveUpPrecise=Move the current room 1 pixel up.
+settings.hotkeys.description.roomMoveDownPrecise=Move the current room 1 pixel down.
+settings.hotkeys.description.roomMoveLeftPrecise=Move the current room 1 pixel left.
+settings.hotkeys.description.roomMoveRightPrecise=Move the current room 1 pixel right.
+settings.hotkeys.description.roomResizeUpGrow=Increase the size of the current room by 8 pixels on the top.
+settings.hotkeys.description.roomResizeDownGrow=Increase the size of the current room by 8 pixels on the bottom.
+settings.hotkeys.description.roomResizeLeftGrow=Increase the size of the current room by 8 pixels on the left.
+settings.hotkeys.description.roomResizeRightGrow=Increase the size of the current room by 8 pixels on the right.
+settings.hotkeys.description.roomResizeUpShrink=Reduce the size of the current room by 8 pixels on the top.
+settings.hotkeys.description.roomResizeDownShrink=Reduce the size of the current room by 8 pixels on the bottom.
+settings.hotkeys.description.roomResizeLeftShrink=Reduce the size of the current room by 8 pixels on the left.
+settings.hotkeys.description.roomResizeRightShrink=Reduce the size of the current room by 8 pixels on the right.
+
+# Hotkeys - Debug
+settings.hotkeys.attribute.debugMode=Debug Mode
+settings.hotkeys.attribute.debugReloadEntities=Reload Entities
+settings.hotkeys.attribute.debugRedrawMap=Refresh Map View
+settings.hotkeys.attribute.debugReloadTools=Reload Tools
+settings.hotkeys.attribute.debugReloadEverything=Reload Everything
+settings.hotkeys.attribute.debugReloadLuaInstance=Restart Lönn
+
+settings.hotkeys.description.debugMode=Activate LÖVE Debug Mode.
+settings.hotkeys.description.debugReloadEverything=Reload everything from plugins.
+settings.hotkeys.description.debugRedrawMap=Redraw the map view.
+settings.hotkeys.description.debugReloadTools=Reload Tools from plugins.
+settings.hotkeys.description.debugReloadEntities=Reload all entities and triggers from plugins.
+settings.hotkeys.description.debugReloadLuaInstance=Restart the editor.
+
+# Graphics
+settings.editor.attribute.displayFPS=Display FPS
+settings.editor.attribute.alwaysRedrawUnselectedRooms=Always Redraw Unselected Rooms
+settings.editor.attribute.lazyLoadExternalAtlases=Lazy Load External Atlases
+settings.editor.attribute.prepareRoomRenderInBackground=Pre-Render Rooms In Background
+settings.graphics.attribute.vsync=VSync
+settings.graphics.attribute.focusedDrawRate=Focused Draw Rate
+settings.graphics.attribute.focusedMainLoopSleep=Focused Main Loop Sleep
+settings.graphics.attribute.focusedUpdateRate=Focused Update Rate
+settings.graphics.attribute.unfocusedDrawRate=Unfocused Draw Rate
+settings.graphics.attribute.unfocusedMainLoopSleep=Unfocused Main Loop Sleep
+settings.graphics.attribute.unfocusedUpdateRate=Unfocused Update Rate
+
+settings.editor.description.displayFPS=Show an FPS display for the program.
+settings.editor.description.alwaysRedrawUnselectedRooms=Force reloading unselected rooms whenever something in the selected room changes.\nReduces memory usage at the cost of performance.
+settings.editor.description.lazyLoadExternalAtlases=Load external texture atlases only when needed.\nSlightly reduces performance but can reduce memory usage and drastically reduces load times.
+settings.editor.description.prepareRoomRenderInBackground=Prepare out-of-view rooms for display in the background on map load.\nMakes map loading feel smoother.
+settings.graphics.description.vsync=Enable VSync to prevent screen tearing.
+settings.graphics.description.focusedDrawRate=Delay in seconds between visual updates while the window is focused.\nDisable to make visual updates not framerate-defining.
+settings.graphics.description.focusedMainLoopSleep=Delay in seconds between frames while the window is focused.\nDisable to run logic and visual updates at maximum speed.
+settings.graphics.description.focusedUpdateRate=Delay in seconds between logic updates while the window is focused.\nDisable to make logic updates not framerate-defining.
+settings.graphics.description.unfocusedDrawRate=Delay in seconds between visual updates while the window is unfocused.\nDisable to make visual updates not framerate-defining.
+settings.graphics.description.unfocusedMainLoopSleep=Delay in seconds between frames while the window is unfocused.\nDisable to run logic and visual updates at maximum speed.
+settings.graphics.description.unfocusedUpdateRate=Delay in seconds between logic updates while the window is unfocused.\nDisable to make logic updates not framerate-defining.
+
+# Debug
+settings.debug.attribute.enableDebugOptions=Enable Debug Menu
+settings.debug.attribute.displayConsole=Display Console
+settings.debug.attribute.logPluginLoading=Log Plugin Loading
+settings.debug.attribute.logImageLoading=Log Image Loading
+settings.debug.attribute.loggingFlushImmediatelyLevel=Log Instant-Flush Level
+settings.debug.attribute.loggingLevel=Log Level
+settings.editor.attribute.warnOnMissingEntityHandler=Warn on Missing Handler
+settings.editor.attribute.warnOnMissingTexture=Warn on Missing Texture
+
+settings.debug.description.enableDebugOptions=Enable the debug menu. Useful for developers.\nRequires Restart.
+settings.debug.description.displayConsole=Display a console with the contents of the log.\nRequires Restart.
+settings.debug.description.logPluginLoading=Write plugin loading information to the log.
+settings.debug.description.logImageLoading=Write image loading information to the log.
+settings.debug.description.loggingFlushImmediatelyLevel=Messages at this level or higher are flushed to disk immediately.
+settings.debug.description.loggingLevel=Verbosity of logging. Messages below this level are not logged.
+settings.editor.description.warnOnMissingEntityHandler=Log a warning when loading a map with an object that no handler can be found for.
+settings.editor.description.warnOnMissingTexture=Log a warning when trying to load a texture that doesn't exist.

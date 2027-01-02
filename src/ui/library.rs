@@ -1,0 +1,492 @@
+use std::time::{Duration, Instant};
+
+use eframe::egui::{
+    self, vec2, Align2, Rect, Response, RichText, Sense, TextEdit, TextStyle, Ui,
+    Vec2,
+};
+use serde_json::{json, Value};
+
+use crate::language::{self, say, t};
+use crate::app::groups;
+use crate::app::CelesteMapEditor;
+use crate::map::arrange::Arrangement;
+use crate::map::items::Layer;
+use crate::plugins::Field;
+use crate::app::workspace::Dialog;
+use crate::ui::{decor, effects_of_decals, picker, plans, tilesets, form, icons, texts};
+use crate::ui::paint::paint_preview;
+use crate::ui::theme::{counted, HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
+use crate::ui::tools::{self, Tool};
+use crate::ui::widgets::{icon_button, paint_text, row, section};
+
+const ROW_HEIGHT: f32 = 40.0;
+const CONTENTS_ROW: f32 = 32.0;
+const THUMBNAIL: f32 = 32.0;
+const PREVIEW_BUDGET: Duration = Duration::from_millis(4);
+
+/// What goes with the current tool: tiles to draw, objects to place or settings to change.
+pub fn properties(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    match editor.tool {
+        Tool::Place => picker::show(editor, ui),
+        Tool::Rooms => room_settings(editor, ui),
+        Tool::Select => selection(editor, ui),
+        Tool::Area => area_panel(editor, ui),
+        Tool::Decor => decor::panel(editor, ui),
+        Tool::Plan => plans::panel(editor, ui),
+        _ => tilesets::panel(editor, ui),
+    }
+}
+
+/// What the room is made of, with the groups and prefabs at hand.
+pub fn objects_of_room(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+        group_list(editor, ui);
+        prefab_list(editor, ui);
+        room_contents(editor, ui);
+    });
+}
+
+pub fn title(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(t(text)).color(TEXT));
+}
+
+/// A list entry with room for a picture. Returns where to draw it.
+pub fn list_row(ui: &mut Ui, selected: bool, name: &str, detail: &str) -> (Response, Rect) {
+    let size = vec2(ui.available_width(), ROW_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let fill = match (selected, response.hovered() || response.has_focus()) {
+        (true, _) => Some(RAISED),
+        (false, true) => Some(HOVERED),
+        _ => None,
+    };
+    if let Some(fill) = fill {
+        ui.painter().rect_filled(rect, 6.0, fill);
+    }
+    let thumbnail = Rect::from_center_size(
+        rect.left_center() + vec2(THUMBNAIL * 0.5 + 4.0, 0.0),
+        Vec2::splat(THUMBNAIL),
+    );
+    let text_left = thumbnail.right() + 12.0;
+    let painter = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 0.0)));
+    let body = TextStyle::Body.resolve(ui.style());
+    let color = if selected { TEXT } else { TEXT_SECONDARY };
+    let middle = rect.center().y;
+    if detail.is_empty() {
+        painter.text(egui::pos2(text_left, middle), Align2::LEFT_CENTER, name, body, color);
+    } else {
+        let small = TextStyle::Small.resolve(ui.style());
+        painter.text(egui::pos2(text_left, middle - 8.0), Align2::LEFT_CENTER, name, body, color);
+        let below = egui::pos2(text_left, middle + 9.0);
+        painter.text(below, Align2::LEFT_CENTER, detail, small, TEXT_MUTED);
+    }
+    (response, thumbnail)
+}
+
+pub fn fields_of(editor: &CelesteMapEditor, layer: Layer, item: &Value) -> Vec<Field> {
+    let plugins = editor.assets.as_ref().and_then(|assets| assets.plugins.as_ref());
+    match (plugins, layer.kind()) {
+        (Some(plugins), Some(kind)) => plugins.fields(kind, item),
+        (_, None) => vec![
+            form::field("x", "X", "number", "", &[]),
+            form::field("y", "Y", "number", "", &[]),
+            form::field("texture", "Texture", "string", "", &[]),
+            form::field("scaleX", "Scale X", "number", "Negative values mirror the decal", &[]),
+            form::field("scaleY", "Scale Y", "number", "Negative values mirror the decal", &[]),
+            form::field("rotation", "Rotation", "number", "In degrees", &[]),
+            form::field("color", "Color", "color", "", &[]),
+        ],
+        (None, Some(_)) => Vec::new(),
+    }
+}
+
+fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let selected = editor.selected_items();
+    let Some(&(first_id, first)) = selected.first() else {
+        room_settings(editor, ui);
+        return;
+    };
+    let alike = selected.iter().all(|(id, item)| {
+        id.layer == first_id.layer && item["__name"] == first["__name"]
+    });
+    let same_texture = selected.iter().all(|(_, item)| item["texture"] == first["texture"]);
+    let count = selected.len();
+    let (layer, mut item) = (first_id.layer, first.clone());
+    let name = language::name(&editor.catalog.name_of(layer, &item));
+
+    let grouped = selected.iter().any(|(_, item)| groups::of(item) != 0);
+    let has_decals = selected.iter().any(|(id, _)| id.layer.kind().is_none());
+    let prefab = editor.selected_prefab();
+    let noun = if !alike {
+        Some("object")
+    } else if layer.kind().is_none() && !same_texture {
+        Some("decal")
+    } else {
+        None
+    };
+    title(ui, &noun.map_or(name, |noun| counted(count, noun)));
+    if alike && count > 1 {
+        ui.label(say("{} selected, changes apply to all", &[&count]));
+    } else if alike && !editor.simple {
+        let key = if layer.kind().is_some() { "__name" } else { "texture" };
+        let id = first[key].as_str().unwrap_or_default();
+        ui.label(RichText::new(id).color(TEXT_MUTED).small());
+    }
+    let mut run: Option<fn(&mut CelesteMapEditor)> = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let mut add = |icon, label, keys, action| {
+            if icon_button(ui, icon, label, keys).clicked() {
+                run = Some(action);
+            }
+        };
+        add(icons::DUPLICATE, "Duplicate", "Cmd D", tools::duplicate);
+        add(icons::ROTATE, "Rotate", "R", |e| tools::transform(e, "rotate", 1.0));
+        add(icons::FLIP_ACROSS, "Flip across", "Shift H", |e| tools::transform(e, "flip", 0.0));
+        add(icons::FLIP_DOWN, "Flip down", "Shift V", |e| tools::transform(e, "flip", 1.0));
+        add(icons::ALIKE, "Select all alike", "", |e| {
+            e.select_similar();
+        });
+        add(icons::GROUP, "Group", "Cmd G", CelesteMapEditor::group_selection);
+        if grouped {
+            add(icons::UNGROUP, "Ungroup", "Shift Cmd G", CelesteMapEditor::ungroup_selection);
+        }
+        if has_decals {
+            add(icons::OTHER_SIDE, "In front or behind", "F", CelesteMapEditor::swap_decals);
+        }
+        add(icons::KEEP, "Save as prefab", "", |e| {
+            e.dialog = Some(Dialog::SavePrefab(String::new()));
+        });
+        add(icons::DELETE, "Delete", "Delete", tools::delete_selection);
+    });
+    let update = "Changes the other copies of the prefab like this one";
+    if prefab.is_some() && ui.button(t("Update copies")).on_hover_text(update).clicked() {
+        run = Some(CelesteMapEditor::update_prefab);
+    }
+    if count > 1 {
+        arrange_buttons(editor, ui);
+    }
+    if editor.selection_throws() {
+        ui.checkbox(&mut editor.view.flights, t("Show where Madeline can go from it"));
+    }
+    ui.add_space(4.0);
+
+    if alike {
+        if layer.kind().is_none() {
+            for (key, default) in [("rotation", json!(0)), ("color", json!("ffffff"))] {
+                if item[key].is_null() {
+                    item[key] = default;
+                }
+            }
+        }
+        let completed = editor.catalog.completed(layer, &item);
+        let mut fields = fields_of(editor, layer, &completed);
+        if count > 1 {
+            fields.retain(|field| field.key != "x" && field.key != "y");
+        }
+        if layer.kind().is_none() && !same_texture {
+            fields.retain(|field| field.key != "texture");
+        }
+        // What shows on the map comes first, numbers and words that take some knowing are folded.
+        let (fields, more): (Vec<Field>, Vec<Field>) =
+            fields.into_iter().partition(|field| !editor.simple || form::is_plain(field, &completed));
+        let (set, unset): (Vec<Field>, Vec<Field>) =
+            fields.into_iter().partition(|field| editor.simple || !item[&field.key].is_null());
+        let change = egui::ScrollArea::vertical()
+            .auto_shrink([false; 2])
+            .show(ui, |ui| {
+                // What an object says matters more than its other settings.
+                if count == 1 && !editor.read_only() {
+                    texts::show(editor, ui, &completed);
+                }
+                let shown = if editor.simple { &completed } else { &item };
+                let mut change = form::show(ui, "selection", &set, shown);
+                if !unset.is_empty() {
+                    section(ui, "Not set yet", true, |ui| {
+                        change = change.take().or(form::show(ui, "unset", &unset, &completed));
+                    });
+                }
+                if !more.is_empty() {
+                    section(ui, "More settings", false, |ui| {
+                        change = change.take().or(form::show(ui, "unset", &more, &completed));
+                    });
+                }
+                if count == 1 && layer.kind().is_none() && !editor.read_only() {
+                    effects_of_decals::show(editor, ui, &item);
+                }
+                change
+            })
+            .inner;
+        if let Some((key, value)) = change {
+            editor.set_attribute(&key, value);
+        }
+    }
+    if let Some(run) = run {
+        run(editor);
+    }
+}
+
+fn area_panel(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(area) = editor.area else {
+        title(ui, "Area");
+        ui.add_space(4.0);
+        ui.label(t("Drag over a part of the room to take its tiles and objects together"));
+        ui.add_space(4.0);
+        ui.label(t("Hide a layer in the View menu to leave it out"));
+        return;
+    };
+    title(ui, &say("Area of {} × {}", &[&area.cells.width, &area.cells.height]));
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        if icon_button(ui, icons::DUPLICATE, "Duplicate", "Cmd D").clicked() {
+            editor.duplicate_area();
+        }
+        if icon_button(ui, icons::COPY, "Copy", "Cmd C").clicked() {
+            tools::copy(editor, ui.ctx());
+        }
+        if icon_button(ui, icons::ERASE, "Empty", "Delete").clicked() {
+            editor.clear_area();
+        }
+    });
+    ui.add_space(8.0);
+    ui.label(t("Drag inside to move it, hold Alt to leave a copy behind"));
+}
+
+/// Buttons that line up what is selected, drawn as what they do.
+fn arrange_buttons(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for (arrangement, icon) in Arrangement::ALL.into_iter().zip(icons::ARRANGE) {
+            if icon_button(ui, icon, arrangement.label(), "").clicked() {
+                editor.arrange(arrangement);
+            }
+        }
+    });
+}
+
+fn prefab_list(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    if editor.prefabs.is_empty() {
+        return;
+    }
+    section(ui, "Prefabs", true, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let names: Vec<String> = editor.prefabs.keys().cloned().collect();
+        for name in names {
+            let (rect, line) = row(ui, false, CONTENTS_ROW);
+            paint_text(ui, rect.left_center() + vec2(8.0, 0.0), rect.width(), &name, TextStyle::Body, TEXT_SECONDARY);
+            if line.on_hover_text(t("Adds a copy in the middle of the view")).clicked() {
+                editor.place_prefab(&name);
+            }
+        }
+    });
+}
+
+/// Every kind of object in the room. A click selects all of a kind.
+fn room_contents(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let kinds = editor.contents_of_room();
+    let started = Instant::now();
+    for layer in Layer::ALL {
+        let shown: Vec<_> = kinds.iter().filter(|kind| kind.layer == layer).collect();
+        if shown.is_empty() {
+            continue;
+        }
+        section(ui, layer.label(), true, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for kind in shown {
+                let (rect, line) = row(ui, false, CONTENTS_ROW);
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
+                let picture = Rect::from_center_size(rect.left_center() + vec2(18.0, 0.0), Vec2::splat(24.0));
+                match editor.picture_of(kind, started.elapsed() < PREVIEW_BUDGET) {
+                    Some(preview) => paint_preview(ui, preview, line.hovered(), picture),
+                    None => ui.ctx().request_repaint(),
+                }
+                let count = ui.painter().text(
+                    rect.right_center() - vec2(8.0, 0.0),
+                    Align2::RIGHT_CENTER,
+                    kind.parts.len(),
+                    TextStyle::Monospace.resolve(ui.style()),
+                    TEXT_MUTED,
+                );
+                let left = rect.left_center() + vec2(40.0, 0.0);
+                paint_text(ui, left, count.left() - left.x - 8.0, &language::name(&kind.name), TextStyle::Body, TEXT_SECONDARY);
+                if line.clicked() {
+                    editor.selection.set(editor.current_room, kind.parts.clone());
+                }
+            }
+        });
+    }
+}
+
+/// Groups of the map: an eye to hide them, a name to change, and a click to select.
+fn group_list(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let groups = editor.groups_of_map();
+    if groups.is_empty() {
+        return;
+    }
+    section(ui, "Groups", true, |ui| {
+        for (group, count) in groups {
+            let active = editor.groups.active == Some(group);
+            let shown = !editor.groups.hidden.contains(&group);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let (rect, eye) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+                let color = if eye.hovered() || !shown { TEXT } else { TEXT_MUTED };
+                let icon = if shown { icons::SHOWN } else { icons::HIDDEN };
+                icons::paint_scaled(ui.painter(), icon, rect.center(), color, 1.5);
+                if eye.on_hover_text(if shown { "Hide" } else { "Show" }).clicked() {
+                    editor.show_group(group, !shown);
+                }
+                group_name(editor, ui, group);
+                if ui.button(count.to_string()).on_hover_text(t("Selects the group")).clicked() {
+                    editor.select_group(group);
+                }
+                let pin = ui.selectable_label(active, t("Add here"));
+                if pin.on_hover_text(t("New objects go in this group")).clicked() {
+                    editor.groups.active = if active { None } else { Some(group) };
+                }
+            });
+        }
+    });
+}
+
+fn group_name(editor: &mut CelesteMapEditor, ui: &mut Ui, group: i64) {
+    let id = ui.id().with(("group", group));
+    let known = editor.group_name(group);
+    let mut name = ui.data().get_temp::<String>(id).unwrap_or_else(|| known.clone());
+    let field = ui.add(TextEdit::singleline(&mut name).desired_width(112.0));
+    if field.changed() {
+        ui.data().insert_temp(id, name.clone());
+    }
+    if field.lost_focus() {
+        ui.data().remove::<String>(id);
+        if name != known {
+            editor.name_group(group, &name);
+        }
+    }
+}
+
+fn room_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(room) = editor.current_room() else {
+        ui.label(t("Drag on the canvas to draw a room"));
+        return;
+    };
+    let count = editor.selected_rooms().len();
+    title(ui, &if count > 1 { counted(count, "room") } else { say("Room {}", &[&room.name]) });
+    let level = room.level.clone();
+    if editor.tool == Tool::Rooms {
+        room_actions(editor, ui);
+    }
+    if count > 1 {
+        ui.label(t("Changes apply to every selected room"));
+    }
+
+    let item = with_room_defaults(&level);
+    let mut change = None;
+    egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+        for (title, open, mut fields) in room_sections() {
+            if count > 1 {
+                let own = ["name", "x", "y", "width", "height"];
+                fields.retain(|field| !own.contains(&field.key.as_str()));
+            }
+            section(ui, title, open, |ui| {
+                change = change.take().or(form::show(ui, "room", &fields, &item));
+            });
+        }
+    });
+    if let Some((key, value)) = change {
+        let value = match key.as_str() {
+            "name" => format!("lvl_{}", value.as_str().unwrap_or_default()).into(),
+            _ => value,
+        };
+        editor.set_room_attribute(&key, value);
+    }
+}
+
+fn room_actions(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        if icon_button(ui, icons::DUPLICATE, "Duplicate", "Cmd D").clicked() {
+            editor.duplicate_rooms();
+        }
+        if icon_button(ui, icons::COPY, "Copy", "Cmd C").clicked() {
+            tools::copy(editor, ui.ctx());
+        }
+        if icon_button(ui, icons::DELETE, "Delete", "Delete").clicked() {
+            editor.delete_rooms();
+        }
+    });
+}
+
+fn with_room_defaults(level: &Value) -> Value {
+    let mut item = level.clone();
+    let name = item["name"].as_str().unwrap_or_default().trim_start_matches("lvl_").to_string();
+    item["name"] = name.into();
+    for field in room_sections().into_iter().flat_map(|(_, _, fields)| fields) {
+        if !item[&field.key].is_null() {
+            continue;
+        }
+        item[&field.key] = match field.kind.as_str() {
+            "boolean" => field.key.starts_with("musicLayer").into(),
+            "string" => "".into(),
+            _ => 0.into(),
+        };
+    }
+    item
+}
+
+/// Title, whether it starts unfolded, and settings.
+fn room_sections() -> Vec<(&'static str, bool, Vec<Field>)> {
+    let winds = [
+        "None", "Left", "Right", "LeftStrong", "RightStrong", "LeftOnOff", "RightOnOff",
+        "LeftOnOffFast", "RightOnOffFast", "Alternating", "LeftGemsOnly", "RightCrazy", "Down",
+        "Up", "Space",
+    ]
+    .map(|wind| (if wind == "Space" { "In space" } else { wind }, json!(wind)));
+    let color = |i: i32| json!(i);
+    let colors = [
+        ("White", color(0)),
+        ("Orange", color(1)),
+        ("Green", color(2)),
+        ("Cyan", color(3)),
+        ("Purple", color(4)),
+        ("Yellow", color(5)),
+        ("Red", color(6)),
+    ];
+    let toggle = |key: &str, label: &str, help: &str| form::field(key, label, "boolean", help, &[]);
+    let text = |key: &str, label: &str, help: &str| form::field(key, label, "string", help, &[]);
+    let number = |key: &str, label: &str| form::field(key, label, "integer", "", &[]);
+    vec![
+        ("Room", true, vec![
+            text("name", "Name", ""),
+            number("x", "X"),
+            number("y", "Y"),
+            number("width", "Width"),
+            number("height", "Height"),
+            form::field("c", "Map color", "", "Color in the debug map", &colors),
+        ]),
+        ("Rules", true, vec![
+            form::field("windPattern", "Wind", "", "Blows through the whole room", &winds),
+            toggle("dark", "Dark", "Only lights show what is around"),
+            toggle("space", "In space", "Low gravity, and the room wraps around"),
+            toggle("underwater", "Underwater", "The whole room is filled with water"),
+            toggle("disableDownTransition", "Closed below", "Falling out is deadly"),
+            form::field("cameraOffsetX", "Camera X", "number", "Shifts what the camera looks at", &[]),
+            form::field("cameraOffsetY", "Camera Y", "number", "Shifts what the camera looks at", &[]),
+        ]),
+        ("Sound", false, vec![
+            text("music", "Music", "Event played in the room, like event:/music/lvl1/main"),
+            text("alt_music", "Other music", ""),
+            text("ambience", "Ambience", ""),
+            text("musicProgress", "Progress", ""),
+            text("ambienceProgress", "Ambience progress", ""),
+            toggle("musicLayer1", "Music layer 1", ""),
+            toggle("musicLayer2", "Music layer 2", ""),
+            toggle("musicLayer3", "Music layer 3", ""),
+            toggle("musicLayer4", "Music layer 4", ""),
+            toggle("delayAltMusicFade", "Delay music fade", ""),
+            toggle("whisper", "Whisper", ""),
+        ]),
+    ]
+}

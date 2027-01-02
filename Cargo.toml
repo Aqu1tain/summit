@@ -1,27 +1,34 @@
 [package]
 name = "summit"
-version = "0.1.0-dev"
-description = "Summit is a pre-release Celeste map editor, currently in development."
+version = "1.0.0"
+description = "A map editor for Celeste."
 license = "MIT"
 edition = "2021"
 authors = ["Akitain"]
 
 [dependencies]
+ab_glyph = "0.2.29"
 eframe = "0.19.0"
 egui = "0.19.0"
 dirs = "4.0.0"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-rfd = "0.13"  # Simple file dialog library
-image = "0.24.2"
-shellexpand = "2.1.0"
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+rfd = "0.13"
+image = { version = "0.24", default-features = false, features = ["png"] }
 cairn = { git = "https://github.com/Aqu1tain/cairn.git" }
 byteorder = "1.4"
 quick-xml = "0.31"
 lazy_static = "1.4"
 once_cell = "1.19"
-# Explicitly add latest winit for compatibility with rfd
-winit = "0.28"
-rand = "0.9.1"
 log = "0.4"
 env_logger = "0.10"
+mlua = { version = "0.11", features = ["luajit", "vendored", "serde"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+include_dir = { version = "0.7", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22.3", default-features = false }
+
+# Passages are tried in many ways, which takes ten times longer otherwise.
+[profile.test]
+opt-level = 1
