@@ -50,6 +50,16 @@ checkpoint.fieldInformation = {
     }
 }
 
+-- Added for Summit, Lönn only shows those that maps already have
+checkpoint.placements = {
+    name = "checkpoint",
+    data = {
+        bg = "",
+        checkpointID = -1,
+        allowOrigin = false
+    }
+}
+
 -- Make sure the optional (nil) values are always included
 checkpoint.fieldOrder = {
     "x", "y",

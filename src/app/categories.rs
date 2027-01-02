@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn objects_of_the_game_are_where_one_looks() {
         for (category, ids) in [
-            (Category::Start, "player changeRespawnTrigger summitcheckpoint"),
+            (Category::Start, "player checkpoint changeRespawnTrigger summitcheckpoint"),
             (Category::Text, "minitextboxTrigger everest/dialogTrigger everest/npc everest/memorial"),
             (Category::Hazards, "spikesUp spinner lightning slider seeker fireBall risingLava finalBoss friendlyGhost"),
             (Category::Platforms, "jumpThru dashBlock crushBlock zipMover fallingBlock cassetteBlock invisibleBarrier"),

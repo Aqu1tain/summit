@@ -15,8 +15,8 @@ use summit::map::solver::{Move, Skill, Solver};
 use summit::plugins::{Kind, Plugins};
 
 /// What only matters to a story, to another object, or that no map uses.
-const NOT_MECHANICS: [&str; 15] = [
-    "checkpointBlockerTrigger", "respawnTargetTrigger", "spawnFacingTrigger", "conditionBlock", "fakeBlock", "negaBlock",
+const NOT_MECHANICS: [&str; 16] = [
+    "checkpoint", "checkpointBlockerTrigger", "respawnTargetTrigger", "spawnFacingTrigger", "conditionBlock", "fakeBlock", "negaBlock",
     "templeEye", "flingBirdIntro", "coverupWall", "oshirodoor", "cameraAdvanceTargetTrigger", "detachFollowersTrigger",
     "eventTrigger", "dreamHeartGem", "fakeHeart",
 ];
