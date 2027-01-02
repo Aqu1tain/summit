@@ -41,6 +41,19 @@ Priorities come from what mapmakers report on r/celestegame, on the issue tracke
 | Export a working mod | 1 click |
 | Navigate a representative map | 120 FPS |
 
+## Measured against Lönn
+
+Same Mac, same Celeste folder and mods, Lönn 1.0.13, best of two or three runs with a stopwatch added to both. Opening goes from launching the program to the whole map being drawn. Moving is one object in the room with the most entities.
+
+| Map | Opening, Summit | Opening, Lönn | Moving, Summit | Moving, Lönn | Memory, Summit | Memory, Lönn |
+|---|---|---|---|---|---|---|
+| Forsaken City | 1.1 s | 9.5 s | 1 ms | 8 ms | 340 MB | 231 MB |
+| The Summit | 1.8 s | 21.0 s | 22 ms | 16 ms | 633 MB | 304 MB |
+| Farewell | 1.5 s | 24.3 s | 19 ms | 84 ms | 551 MB | 307 MB |
+| The Sentient Forest | 2.5 s | 25.3 s | 101 ms | 72 ms | 599 MB | 303 MB |
+
+With the whole map on screen, a frame takes Summit 1 to 6 ms and Lönn 0.6 to 6 ms. Summit uses more memory, and is slower to redraw rooms full of objects from mods. Rysy was not timed, it needs .NET 10.
+
 ## References
 
 [Celeste Maker concept](https://www.reddit.com/r/celestegame/comments/1hed1sn/), [playtest like Geometry Dash](https://www.reddit.com/r/celestegame/comments/1n2p4dc/), [spike ball things](https://www.reddit.com/r/celestegame/comments/1dr1onb/), [names of objects](https://www.reddit.com/r/celestegame/comments/17zwykl/), [help with Lönn](https://www.reddit.com/r/celestegame/comments/1bwe237/), [stylegrounds](https://www.reddit.com/r/celestegame/comments/16ow6yc/), [effects](https://www.reddit.com/r/celestegame/comments/12fhtbx/), [textures and XML](https://www.reddit.com/r/celestegame/comments/18jp12b/), [entities not updating](https://www.reddit.com/r/celestegame/comments/1vgpzmo/), [moving rooms between maps](https://www.reddit.com/r/celestegame/comments/1vi8fnj/), [playtests](https://www.reddit.com/r/celestegame/comments/1mvedmj/), [readability](https://www.reddit.com/r/celestegame/comments/1oeoug8/)
