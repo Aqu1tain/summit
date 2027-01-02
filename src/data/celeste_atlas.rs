@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use byteorder::{LittleEndian, ReadBytesExt};
@@ -18,6 +18,7 @@ const DECALS: &str = "decals/";
 const BACKGROUNDS: &str = "bgs/";
 const MOD_SPRITES: &str = "Graphics/Atlases/Gameplay/";
 const PAGE_SIZE: usize = 2048;
+const OUTLINES: &str = "dust_creature_outlines/";
 const WHITE: &str = "@Internal@/1x1-tinting-pixel";
 const MISSING: &str = "@Internal@/missing_image";
 
@@ -178,6 +179,8 @@ struct Store {
     decals: Vec<String>,
     backgrounds: Vec<String>,
     textures: Vec<TextureHandle>,
+    /// Files that the images of the game are in.
+    sheets: HashMap<TextureId, PathBuf>,
     /// Images that are not on the graphics card yet.
     waiting: Vec<Upload>,
     page: Option<Page>,
@@ -215,11 +218,12 @@ impl Atlas {
         let store = &mut *self.store.borrow_mut();
         for _ in 0..meta.read_i16::<LittleEndian>()? {
             let data_file = read_string(&mut meta)?;
-            let file = File::open(atlas_dir.join(format!("{data_file}.data")))?;
-            let image = PackedImage::new(BufReader::new(file))?;
+            let sheet = atlas_dir.join(format!("{data_file}.data"));
+            let image = PackedImage::new(BufReader::new(File::open(&sheet)?))?;
             let atlas_size = egui::vec2(image.size[0] as f32, image.size[1] as f32);
             let (texture, upload) = Upload::new(&self.ctx, &data_file, image);
             store.waiting.push(upload);
+            store.sheets.insert(texture.id(), sheet);
 
             for _ in 0..meta.read_i16::<LittleEndian>()? {
                 let path = read_string(&mut meta)?.replace('\\', "/");
@@ -309,10 +313,23 @@ impl Atlas {
         match image {
             Some(image) => Some(self.add(path, WholeImage { image, sent: 0 }, None)),
             None => {
-                self.store.borrow_mut().ids.insert(path.to_string(), None);
-                None
+                let outline = self.outline(path);
+                self.store.borrow_mut().ids.insert(path.to_string(), outline);
+                outline
             }
         }
+    }
+
+    /// Dust is drawn over a line that the game makes while playing, and that plugins ask for.
+    fn outline(&self, path: &str) -> Option<usize> {
+        let name = path.trim_start_matches("@Internal@/").strip_prefix(OUTLINES)?;
+        let sprite = self.sprite(&format!("danger/dustcreature/{name}"))?;
+        let sheet = self.store.borrow().sheets.get(&sprite.texture_id)?.clone();
+        let mut image = PackedImage::new(BufReader::new(File::open(sheet).ok()?)).ok()?;
+        let image = outlined(&image.part(sprite.atlas_pos, sprite.size).ok()?);
+        let id = self.add(path, WholeImage { image, sent: 0 }, Some(sprite.frame_size));
+        self.store.borrow_mut().sprites[id].trim = sprite.trim - Vec2::splat(1.0);
+        Some(id)
     }
 
     /// Decal paths without the `decals/` prefix, one per animation.
@@ -491,6 +508,36 @@ impl<R: Read> PackedImage<R> {
     }
 }
 
+impl<R: Read> PackedImage<R> {
+    fn part(&mut self, corner: Pos2, size: Vec2) -> io::Result<ColorImage> {
+        let [left, top, width, height] = [corner.x, corner.y, size.x, size.y].map(|side| side as usize);
+        for _ in 0..top {
+            self.next(1)?;
+        }
+        let mut pixels = Vec::with_capacity(width * height);
+        for _ in 0..height {
+            let row = self.next(1)?;
+            let row = row.chunks_exact(4).skip(left).take(width);
+            pixels.extend(row.map(|c| Color32::from_rgba_premultiplied(c[0], c[1], c[2], c[3])));
+        }
+        Ok(ColorImage { size: [width, height], pixels })
+    }
+}
+
+/// White around what can be seen, on an image larger by a pixel on each side.
+fn outlined(image: &ColorImage) -> ColorImage {
+    let [width, height] = image.size.map(|side| side as i32);
+    let seen = |x: i32, y: i32| {
+        (0..width).contains(&x) && (0..height).contains(&y) && image.pixels[(y * width + x) as usize].a() > 0
+    };
+    let color = |x: i32, y: i32| {
+        let near = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| seen(x + dx, y + dy));
+        if near { Color32::WHITE } else { Color32::TRANSPARENT }
+    };
+    let pixels = (-1..=height).flat_map(|y| (-1..=width).map(move |x| (x, y)));
+    ColorImage { size: image.size.map(|side| side + 2), pixels: pixels.map(|(x, y)| color(x, y)).collect() }
+}
+
 impl<R: Read> Rows for PackedImage<R> {
     fn size(&self) -> [usize; 2] {
         self.size
@@ -547,6 +594,17 @@ mod tests {
         data.extend([1, 0]);
         let mut image = PackedImage::new(data.as_slice()).unwrap();
         assert_eq!(image.next(1).unwrap(), [30, 20, 10, 128, 30, 20, 10, 128, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn outlines_go_around_what_can_be_seen() {
+        let mut dot = ColorImage::new([2, 1], Color32::TRANSPARENT);
+        dot.pixels[0] = Color32::BLACK;
+        let around = outlined(&dot);
+        assert_eq!(around.size, [4, 3]);
+        let shown: Vec<bool> = around.pixels.iter().map(|pixel| *pixel == Color32::WHITE).collect();
+        let (o, x) = (false, true);
+        assert_eq!(shown, [o, x, o, o, x, x, x, o, o, x, o, o]);
     }
 
     #[test]
