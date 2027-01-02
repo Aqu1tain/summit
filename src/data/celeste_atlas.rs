@@ -6,10 +6,12 @@ use std::path::Path;
 use std::rc::Rc;
 
 use byteorder::{LittleEndian, ReadBytesExt};
+use eframe::egui::layers::ShapeIdx;
 use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, TextureHandle, TextureId, Vec2};
 
 use log::warn;
 
+use crate::data::uploads::{self, Rows, Upload};
 use crate::data::mods::Mods;
 
 const DECALS: &str = "decals/";
@@ -176,6 +178,8 @@ struct Store {
     decals: Vec<String>,
     backgrounds: Vec<String>,
     textures: Vec<TextureHandle>,
+    /// Images that are not on the graphics card yet.
+    waiting: Vec<Upload>,
     page: Option<Page>,
 }
 
@@ -194,8 +198,8 @@ impl Atlas {
         ctx: &egui::Context,
     ) -> io::Result<Self> {
         let atlas = Self { ctx: ctx.clone(), mods, store: RefCell::default() };
-        atlas.add(WHITE, ColorImage::new([1, 1], Color32::WHITE), None);
-        atlas.add(MISSING, ColorImage::new([8, 8], Color32::from_rgb(200, 60, 120)), None);
+        atlas.add(WHITE, plain([1, 1], Color32::WHITE), None);
+        atlas.add(MISSING, plain([8, 8], Color32::from_rgb(200, 60, 120)), None);
         atlas.load_game_sprites(name, atlas_dir)?;
         if let Err(e) = atlas.load_loose_sprites("Misc", atlas_dir) {
             warn!("Some backgrounds are missing: {e}");
@@ -211,9 +215,11 @@ impl Atlas {
         let store = &mut *self.store.borrow_mut();
         for _ in 0..meta.read_i16::<LittleEndian>()? {
             let data_file = read_string(&mut meta)?;
-            let image = load_data_file(&atlas_dir.join(format!("{data_file}.data")))?;
+            let file = File::open(atlas_dir.join(format!("{data_file}.data")))?;
+            let image = PackedImage::new(BufReader::new(file))?;
             let atlas_size = egui::vec2(image.size[0] as f32, image.size[1] as f32);
-            let texture = self.ctx.load_texture(&data_file, image, egui::TextureFilter::Nearest);
+            let (texture, upload) = Upload::new(&self.ctx, &data_file, image);
+            store.waiting.push(upload);
 
             for _ in 0..meta.read_i16::<LittleEndian>()? {
                 let path = read_string(&mut meta)?.replace('\\', "/");
@@ -240,9 +246,8 @@ impl Atlas {
                 let (_position, _size) = (read_pair(&mut meta)?, read_pair(&mut meta)?);
                 let trim = -read_pair(&mut meta)?;
                 let frame = read_pair(&mut meta)?;
-                let Ok(image) = load_data_file(&folder.join(format!("{path}.data"))) else {
-                    continue;
-                };
+                let file = File::open(folder.join(format!("{path}.data"))).map(BufReader::new);
+                let Ok(image) = file.and_then(PackedImage::new) else { continue };
                 let id = self.add(&path, image, Some(frame));
                 let store = &mut *self.store.borrow_mut();
                 store.sprites[id].trim = trim;
@@ -302,7 +307,7 @@ impl Atlas {
             .read(&format!("{MOD_SPRITES}{path}.png"))
             .and_then(|png| decode_png(&png));
         match image {
-            Some(image) => Some(self.add(path, image, None)),
+            Some(image) => Some(self.add(path, WholeImage { image, sent: 0 }, None)),
             None => {
                 self.store.borrow_mut().ids.insert(path.to_string(), None);
                 None
@@ -319,8 +324,9 @@ impl Atlas {
         self.store.borrow().backgrounds.clone()
     }
 
-    fn add(&self, path: &str, image: ColorImage, frame: Option<Vec2>) -> usize {
-        let size = egui::vec2(image.size[0] as f32, image.size[1] as f32);
+    fn add(&self, path: &str, image: impl Rows + Send + 'static, frame: Option<Vec2>) -> usize {
+        let [width, height] = image.size();
+        let size = egui::vec2(width as f32, height as f32);
         let store = &mut *self.store.borrow_mut();
         let (texture_id, atlas_pos, atlas_size) = self.upload(store, path, image);
         store.paths.push(path.to_string());
@@ -337,11 +343,21 @@ impl Atlas {
         id
     }
 
-    fn upload(&self, store: &mut Store, name: &str, image: ColorImage) -> (TextureId, Pos2, Vec2) {
-        let filter = egui::TextureFilter::Nearest;
-        let [width, height] = image.size;
+    /// Sends the images first seen in this frame, in a place reserved before they are drawn.
+    pub fn send_images(&self, place: ShapeIdx) {
+        uploads::send(&self.ctx, place, &mut self.store.borrow_mut().waiting);
+    }
+
+    fn upload(
+        &self,
+        store: &mut Store,
+        name: &str,
+        image: impl Rows + Send + 'static,
+    ) -> (TextureId, Pos2, Vec2) {
+        let [width, height] = image.size();
         if width > PAGE_SIZE / 2 || height > PAGE_SIZE / 2 {
-            let texture = self.ctx.load_texture(name, image, filter);
+            let (texture, upload) = Upload::new(&self.ctx, name, image);
+            store.waiting.push(upload);
             let id = texture.id();
             store.textures.push(texture);
             return (id, Pos2::ZERO, egui::vec2(width as f32, height as f32));
@@ -349,14 +365,14 @@ impl Atlas {
 
         let fits = store.page.as_mut().is_some_and(|page| page.make_room(width, height));
         if !fits {
-            let blank = ColorImage::new([PAGE_SIZE; 2], Color32::TRANSPARENT);
-            let texture = self.ctx.load_texture("mod sprites", blank, filter);
+            let (texture, upload) = Upload::new(&self.ctx, "mod sprites", Blank([PAGE_SIZE; 2]));
+            store.waiting.push(upload);
             store.textures.push(texture.clone());
             store.page = Some(Page { texture, cursor: [0, 0], shelf_height: height + 1 });
         }
         let page = store.page.as_mut().unwrap();
         let [x, y] = page.cursor;
-        page.texture.set_partial([x, y], image, filter);
+        store.waiting.push(Upload::part(&page.texture, [x, y], image));
         page.cursor[0] += width + 1;
         (page.texture.id(), egui::pos2(x as f32, y as f32), Vec2::splat(PAGE_SIZE as f32))
     }
@@ -422,25 +438,81 @@ fn read_string(reader: &mut impl Read) -> io::Result<String> {
     String::from_utf8(buffer).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
-fn load_data_file(path: &Path) -> io::Result<ColorImage> {
-    decode_image(&mut BufReader::new(File::open(path)?))
+fn plain(size: [usize; 2], color: Color32) -> WholeImage {
+    WholeImage { image: ColorImage::new(size, color), sent: 0 }
 }
 
-/// Run-length encoded BGR(A) pixels, with alpha already premultiplied.
-fn decode_image(data: &mut impl Read) -> io::Result<ColorImage> {
-    let width = data.read_i32::<LittleEndian>()? as usize;
-    let height = data.read_i32::<LittleEndian>()? as usize;
-    let has_alpha = data.read_u8()? != 0;
+struct Blank([usize; 2]);
 
-    let mut pixels = Vec::with_capacity(width * height);
-    while pixels.len() < width * height {
-        let repeat = data.read_u8()? as usize;
-        let color = read_color(data, has_alpha)?;
-        pixels.extend(std::iter::repeat_n(color, repeat));
+impl Rows for Blank {
+    fn size(&self) -> [usize; 2] {
+        self.0
     }
-    pixels.truncate(width * height);
 
-    Ok(ColorImage { size: [width, height], pixels })
+    fn next(&mut self, rows: usize) -> io::Result<Vec<u8>> {
+        Ok(vec![0; self.0[0] * rows * 4])
+    }
+}
+
+struct WholeImage {
+    image: ColorImage,
+    sent: usize,
+}
+
+impl Rows for WholeImage {
+    fn size(&self) -> [usize; 2] {
+        self.image.size
+    }
+
+    fn next(&mut self, rows: usize) -> io::Result<Vec<u8>> {
+        let count = rows * self.image.size[0];
+        let pixels = &self.image.pixels[self.sent..self.sent + count];
+        self.sent += count;
+        Ok(pixels.iter().flat_map(|pixel| pixel.to_array()).collect())
+    }
+}
+
+/// Run-length encoded BGR(A) pixels, with alpha already premultiplied. They are only
+/// unpacked when sent, as the largest image takes 64 MB.
+struct PackedImage<R> {
+    size: [usize; 2],
+    has_alpha: bool,
+    data: R,
+    /// Pixels of the last run that go in the next rows.
+    left: (Color32, usize),
+}
+
+impl<R: Read> PackedImage<R> {
+    fn new(mut data: R) -> io::Result<Self> {
+        let width = data.read_i32::<LittleEndian>()? as usize;
+        let height = data.read_i32::<LittleEndian>()? as usize;
+        let has_alpha = data.read_u8()? != 0;
+        Ok(Self { size: [width, height], has_alpha, data, left: (Color32::TRANSPARENT, 0) })
+    }
+}
+
+impl<R: Read> Rows for PackedImage<R> {
+    fn size(&self) -> [usize; 2] {
+        self.size
+    }
+
+    fn next(&mut self, rows: usize) -> io::Result<Vec<u8>> {
+        let wanted = self.size[0] * rows;
+        let mut pixels = Vec::with_capacity(wanted * 4);
+        while pixels.len() < wanted * 4 {
+            if self.left.1 == 0 {
+                let repeat = self.data.read_u8()? as usize;
+                self.left = (read_color(&mut self.data, self.has_alpha)?, repeat);
+            }
+            let (color, repeat) = &mut self.left;
+            let used = (*repeat).min(wanted - pixels.len() / 4);
+            for _ in 0..used {
+                pixels.extend(color.to_array());
+            }
+            *repeat -= used;
+        }
+        Ok(pixels)
+    }
 }
 
 fn read_color(data: &mut impl Read, has_alpha: bool) -> io::Result<Color32> {
@@ -473,14 +545,25 @@ mod tests {
         let mut data = vec![3, 0, 0, 0, 1, 0, 0, 0, 1];
         data.extend([2, 128, 10, 20, 30]);
         data.extend([1, 0]);
-        let image = decode_image(&mut data.as_slice()).unwrap();
-        let translucent = Color32::from_rgba_premultiplied(30, 20, 10, 128);
-        assert_eq!(image.pixels, [translucent, translucent, Color32::TRANSPARENT]);
+        let mut image = PackedImage::new(data.as_slice()).unwrap();
+        assert_eq!(image.next(1).unwrap(), [30, 20, 10, 128, 30, 20, 10, 128, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn runs_go_on_from_a_row_to_the_next() {
+        let mut data = vec![2, 0, 0, 0, 2, 0, 0, 0, 0];
+        data.extend([3, 1, 2, 3, 1, 9, 9, 9]);
+        let mut image = PackedImage::new(data.as_slice()).unwrap();
+        assert_eq!(image.next(1).unwrap(), [3, 2, 1, 255, 3, 2, 1, 255]);
+        assert_eq!(image.next(1).unwrap(), [3, 2, 1, 255, 9, 9, 9, 255]);
+        assert!(image.next(1).is_err());
     }
 
     #[test]
     fn truncated_image_is_an_error() {
-        assert!(decode_image(&mut [9, 0, 0, 0, 9, 0, 0, 0, 1, 2].as_slice()).is_err());
+        let cut = [9, 0, 0, 0, 9, 0, 0, 0, 1, 2];
+        assert!(PackedImage::new(cut.as_slice()).unwrap().next(9).is_err());
+        assert!(PackedImage::new(&cut[..5]).is_err());
     }
 
     #[test]

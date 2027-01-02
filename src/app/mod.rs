@@ -42,6 +42,7 @@ use crate::app::shortcuts::{Area, LastCopy};
 use crate::app::texts::Writing;
 use crate::config::keybindings::{InputBinding, KeyBindings};
 use crate::app::workspace::{Checks, Dialog, Playing, Reference, Safety};
+use crate::data::uploads;
 use crate::data::assets::{config_dir, save_install_dir, CelesteAssets};
 use crate::map::chapters::keep_rules;
 use crate::map::file::{read_map, MapFile};
@@ -539,6 +540,7 @@ impl CelesteMapEditor {
     }
 
     pub fn show(&mut self, ctx: &egui::Context) {
+        let before_all = uploads::reserve(ctx);
         self.handle_shortcuts(ctx);
         if self.tool != self.last_tools[0] {
             self.last_tools = [self.tool, self.last_tools[0]];
@@ -563,6 +565,9 @@ impl CelesteMapEditor {
         docks::floating(self, ctx);
         dialogs::show(self, ctx);
         dialogs::unsaved_changes(self, ctx);
+        if let Some(assets) = &self.assets {
+            assets.atlas.send_images(before_all);
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
+use std::num::NonZeroU8;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
@@ -11,7 +12,7 @@ use crate::app::groups;
 use crate::data::assets::CelesteAssets;
 use crate::data::animations::Loops;
 use crate::data::celeste_atlas::{without_number, Animated, Atlas, Image, Sprite};
-use crate::data::tile_xml::{autotile, standing_sprites, variant, Tilesets, EMPTY_TILE};
+use crate::data::tile_xml::{autotile, standing_sprites, variant, Tileset, Tilesets, EMPTY_TILE};
 use crate::map::document::{child, children, number};
 use crate::map::items::{item, position, ItemId, Layer, Part, TileLayer};
 use crate::plugins::{Drawn, Kind, PluginRoom, Plugins, Shape};
@@ -52,7 +53,8 @@ pub struct Objects {
     /// How decals move, in the order of the map, for both layers.
     pub moving_fg_decals: Vec<Option<Animated>>,
     pub moving_bg_decals: Vec<Option<Animated>>,
-    pub plugin_room: Option<PluginRoom>,
+    /// Made again when needed, as plugins take a lot of room in memory for it.
+    plugin_room: OnceCell<PluginRoom>,
     review: Option<Review>,
 }
 
@@ -160,7 +162,7 @@ impl Room {
     /// Goes on with the review until a given time.
     pub fn review(&mut self, assets: &CelesteAssets, until: Instant) {
         let (Some(objects), Some(plugins)) = (self.objects.get_mut(), &assets.plugins) else { return };
-        let Some((review, plugin_room)) = objects.review.as_mut().zip(objects.plugin_room.as_ref()) else {
+        let Some((review, plugin_room)) = objects.review.as_mut().zip(objects.plugin_room.get()) else {
             return;
         };
         let origin = self.bounds.min.to_vec2();
@@ -177,6 +179,7 @@ impl Room {
         let Review { mut sprites, labels, .. } = std::mem::take(review);
         sort_by_depth(&mut sprites);
         (objects.sprites, objects.labels, objects.review) = (sprites, labels, None);
+        objects.plugin_room.take();
     }
 
     /// Follows a change of tiles only, without asking plugins again.
@@ -205,6 +208,15 @@ impl Room {
 
     pub fn objects(&self, assets: Option<&CelesteAssets>) -> &Objects {
         self.objects.get_or_init(|| Objects::describe(self, assets))
+    }
+
+    /// The room as plugins know it.
+    pub fn for_plugins(&self, assets: &CelesteAssets) -> Option<&PluginRoom> {
+        let known = &self.objects(Some(assets)).plugin_room;
+        if known.get().is_none() {
+            let _ = known.set(assets.plugins.as_ref()?.room(&self.level)?);
+        }
+        known.get()
     }
 
     /// Whether an object is in none of the hidden groups.
@@ -309,7 +321,7 @@ impl Objects {
         sort_by_depth(&mut objects.sprites);
         objects.place_items(room, plugins, &plugin_room);
         objects.add_decals(room, Some(assets));
-        objects.plugin_room = Some(plugin_room);
+        objects.plugin_room = plugin_room.into();
         Some(objects)
     }
 
@@ -320,7 +332,6 @@ impl Objects {
         drawing.draw(0..drawing.entities().len(), &mut self.sprites, &mut self.labels);
         sort_by_depth(&mut self.sprites);
         self.place_items(room, plugins, &plugin_room);
-        self.plugin_room = Some(plugin_room);
     }
 
     fn place_items(&mut self, room: &Room, plugins: &Plugins, plugin_room: &PluginRoom) {
@@ -565,10 +576,15 @@ fn opaque([r, g, b]: [f32; 3]) -> Color32 {
     srgb([r, g, b, 1.0], Color32::GRAY)
 }
 
+type Look = Option<[NonZeroU8; 2]>;
+
 pub struct TileGrid {
     origin: Pos2,
     tiles: Vec<Vec<char>>,
-    images: Vec<Vec<Option<Image>>>,
+    /// Column and row of each tile in its tileset. Images are made of it when drawing, as
+    /// large maps have more than a million tiles.
+    looks: Vec<Vec<Look>>,
+    tilesets: Vec<(char, Sprite)>,
     /// What stands on tiles, such as grass.
     pub standing: Vec<Animated>,
 }
@@ -595,11 +611,16 @@ impl TileGrid {
         let mut grid = Self {
             origin: bounds.min + offset,
             tiles: pad_tiles(text, columns, rows),
-            images: Vec::new(),
+            looks: Vec::new(),
+            tilesets: Vec::new(),
             standing: Vec::new(),
         };
-        grid.images = grid.draw(tilesets, assets.map(|a| &*a.atlas));
         if let Some((tilesets, assets)) = tilesets.zip(assets) {
+            let coords = autotile(&grid.tiles, tilesets);
+            grid.looks = coords.into_iter().map(|row| row.into_iter().map(look).collect()).collect();
+            let sprite = |(tile, tileset): (&char, &Tileset)| Some((*tile, assets.atlas.sprite(&tileset.sprite_path)?));
+            let used: BTreeSet<char> = grid.tiles.iter().flatten().copied().collect();
+            grid.tilesets = tilesets.iter().filter(|(tile, _)| used.contains(tile)).filter_map(sprite).collect();
             grid.standing = grid.stand(tilesets, assets);
         }
         grid
@@ -632,14 +653,14 @@ impl TileGrid {
     }
 
     /// Filled cells touching `area`, with the image to draw when there is one.
-    pub fn filled_cells(&self, area: Rect) -> impl Iterator<Item = (Rect, Option<&Image>)> {
+    pub fn filled_cells(&self, area: Rect) -> impl Iterator<Item = (Rect, Option<Image>)> + '_ {
         let columns = cell_range(area.min.x - self.origin.x, area.max.x - self.origin.x);
         let rows = cell_range(area.min.y - self.origin.y, area.max.y - self.origin.y);
         rows.take_while(|&y| y < self.tiles.len()).flat_map(move |y| {
             let columns = columns.start..columns.end.min(self.tiles[y].len());
             columns
                 .filter(move |&x| self.tiles[y][x] != EMPTY_TILE)
-                .map(move |x| (self.cell_rect((x, y)), self.images[y][x].as_ref()))
+                .map(move |x| (self.cell_rect((x, y)), self.image((x, y))))
         })
     }
 
@@ -658,18 +679,20 @@ impl TileGrid {
         standing_sprites(&self.tiles, tilesets).into_iter().filter_map(stand).collect()
     }
 
-    fn draw(&self, tilesets: Option<&Tilesets>, atlas: Option<&Atlas>) -> Vec<Vec<Option<Image>>> {
-        let Some((tilesets, atlas)) = tilesets.zip(atlas) else {
-            return self.tiles.iter().map(|row| vec![None; row.len()]).collect();
-        };
-        let coords = autotile(&self.tiles, tilesets);
-        let image_of = |x: usize, y: usize| {
-            tile_image(self.tiles[y][x], coords[y][x], self.cell_rect((x, y)), tilesets, atlas)
-        };
-        (0..self.tiles.len())
-            .map(|y| (0..self.tiles[y].len()).map(|x| image_of(x, y)).collect())
-            .collect()
+    fn image(&self, (x, y): (usize, usize)) -> Option<Image> {
+        let [column, row] = (*self.looks.get(y)?.get(x)?)?;
+        let tile = self.tiles[y][x];
+        let (_, sprite) = self.tilesets.iter().find(|(of, _)| *of == tile)?;
+        let coord = (u32::from(column.get()) - 1, u32::from(row.get()) - 1);
+        Some(tile_part(sprite, coord, self.cell_rect((x, y))))
     }
+}
+
+/// Counted from one, which leaves zero for the lack of an image.
+fn look(coord: Option<(u32, u32)>) -> Look {
+    let (column, row) = coord?;
+    let byte = |side: u32| NonZeroU8::new(u8::try_from(side + 1).ok()?);
+    Some([byte(column)?, byte(row)?])
 }
 
 fn tile_image(
@@ -679,11 +702,12 @@ fn tile_image(
     tilesets: &Tilesets,
     atlas: &Atlas,
 ) -> Option<Image> {
-    let (column, row) = coord?;
-    let sprite = atlas.sprite(&tilesets.get(&tile)?.sprite_path)?;
+    Some(tile_part(&atlas.sprite(&tilesets.get(&tile)?.sprite_path)?, coord?, rect))
+}
+
+fn tile_part(tileset: &Sprite, (column, row): (u32, u32), rect: Rect) -> Image {
     let corner = vec2(column as f32, row as f32) * TILE_PX;
-    let region = Rect::from_min_size(corner.to_pos2(), Vec2::splat(TILE_PX));
-    Some(sprite.region_image(region, rect))
+    tileset.region_image(Rect::from_min_size(corner.to_pos2(), Vec2::splat(TILE_PX)), rect)
 }
 
 fn cell_range(min: f32, max: f32) -> Range<usize> {

@@ -420,7 +420,7 @@ fn draw_tiles(batch: &mut Batch, grid: &TileGrid, fallback: Color32, time: Optio
     batch.in_any_order(|batch| {
         for (rect, image) in grid.filled_cells(batch.visible()) {
             match image {
-                Some(image) => batch.image(image),
+                Some(image) => batch.image(&image),
                 None => batch.rect(rect, fallback),
             }
         }

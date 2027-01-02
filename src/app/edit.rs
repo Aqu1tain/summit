@@ -184,9 +184,9 @@ impl CelesteMapEditor {
         let Some(kind) = id.layer.kind() else {
             return Some(transformed_decal(item, action, argument));
         };
-        let plugins = self.assets.as_ref()?.plugins.as_ref()?;
-        let room = self.map.as_ref()?.rooms.get(self.selection.room)?;
-        let room = room.objects(self.assets.as_ref()).plugin_room.as_ref()?;
+        let assets = self.assets.as_ref()?;
+        let plugins = assets.plugins.as_ref()?;
+        let room = self.map.as_ref()?.rooms.get(self.selection.room)?.for_plugins(assets)?;
         let arguments = match action {
             "flip" => [LuaArgument::Flag(argument == 0.0), LuaArgument::Flag(argument == 1.0)],
             _ => [LuaArgument::Number(argument), LuaArgument::Number(0.0)],

@@ -4,3 +4,4 @@ pub mod celeste_atlas;
 pub mod mods;
 pub mod tile_xml;
 pub mod portraits;
+pub mod uploads;
