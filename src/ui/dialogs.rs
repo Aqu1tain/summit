@@ -1,4 +1,6 @@
-use eframe::egui::{self, vec2, RichText, TextStyle};
+use std::time::Instant;
+
+use eframe::egui::{self, vec2, Rect, RichText, Sense, TextStyle};
 use serde_json::{json, Value};
 
 use crate::app::workspace::{Dialog, NewProject};
@@ -7,10 +9,11 @@ use crate::config::keybindings::{InputBinding, KeyBindings, KEYS, MOUSE_BUTTONS}
 use crate::map::backups::{age, now};
 use crate::map::document::child_or_insert;
 use crate::plugins::Field;
-use crate::ui::theme::{primary_button, TEXT, TEXT_MUTED};
+use crate::ui::panels::{LARGE_PICTURE, SHOT_BUDGET};
 use crate::ui::picture::Picture;
+use crate::ui::theme::{primary_button, TEXT, TEXT_MUTED};
 use crate::ui::widgets::{dialog, field, keys, paint_text, question, row, section};
-use crate::ui::{form, help, palette, transitions};
+use crate::ui::{canvas, form, help, palette, transitions};
 
 fn map_picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("Celeste map", &["bin"])
@@ -190,29 +193,57 @@ fn versions(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
         _ => editor.map.as_ref().map(|map| map.path.clone()).unwrap_or_default(),
     };
     let versions = editor.safety.versions(&path);
+    let started = Instant::now();
     let mut chosen = None;
-    let open = dialog(ctx, "Earlier versions", 280.0, |ui| {
+    let open = dialog(ctx, "Earlier versions", 320.0, |ui| {
         if versions.is_empty() {
             ui.label("None yet, one is kept every minute of work");
         }
         egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for version in &versions {
-                let (rect, line) = row(ui, false, 32.0);
-                let left = rect.left_center() + vec2(12.0, 0.0);
-                paint_text(ui, left, rect.width(), &age(version.time, now()), TextStyle::Body, TEXT);
-                if line.clicked() {
+                let (rect, line) = row(ui, false, 62.0);
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
+                let in_time = started.elapsed() < SHOT_BUDGET;
+                let earlier = editor.earlier(&version.path, in_time);
+                if !in_time && !editor.knows_version(&version.path) {
+                    ui.ctx().request_repaint();
+                }
+                let picture = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(96.0, 54.0));
+                let left = picture.right_center() + vec2(12.0, 0.0);
+                let width = rect.right() - left.x;
+                let detail = match earlier.as_ref().map(|earlier| earlier.changed_rooms) {
+                    Some(0) => "Same as now".to_string(),
+                    Some(1) => "1 room differs".to_string(),
+                    Some(count) => format!("{count} rooms differ"),
+                    None => String::new(),
+                };
+                paint_text(ui, left - vec2(0.0, 9.0), width, &age(version.time, now()), TextStyle::Body, TEXT);
+                paint_text(ui, left + vec2(0.0, 10.0), width, &detail, TextStyle::Small, TEXT_MUTED);
+                let clicked = line.clicked();
+                if let Some(shot) = earlier.as_ref().and_then(|earlier| earlier.shot.as_ref()) {
+                    canvas::paint_shot(editor, ui.painter(), shot, picture);
+                    line.on_hover_ui_at_pointer(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(LARGE_PICTURE, Sense::hover());
+                        canvas::paint_shot(editor, ui.painter(), shot, rect);
+                    });
+                }
+                if clicked {
                     chosen = Some(version.path.clone());
                 }
             }
         });
     });
     if let Some(path) = chosen {
+        editor.shots.forget_versions();
         editor.open_reference(&path);
         return;
     }
-    if open {
-        editor.dialog = Some(Dialog::Versions);
+    match open {
+        true => editor.dialog = Some(Dialog::Versions),
+        false => editor.shots.forget_versions(),
     }
 }
 

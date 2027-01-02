@@ -67,6 +67,31 @@ impl Animated {
     }
 }
 
+/// What an object looks like outside of a room.
+#[derive(Debug, Clone, Default)]
+pub struct Preview(pub Vec<(Image, Option<Animated>)>);
+
+impl Preview {
+    pub fn still(&self) -> impl Iterator<Item = &Image> {
+        self.0.iter().map(|(image, _)| image)
+    }
+
+    pub fn at(&self, time: f32) -> Vec<Image> {
+        let now = |(image, moving): &(Image, Option<Animated>)| moving.as_ref().map_or(*image, |m| *m.at(time));
+        self.0.iter().map(now).collect()
+    }
+
+    pub fn moves(&self) -> bool {
+        self.0.iter().any(|(_, moving)| moving.is_some())
+    }
+
+    /// Room it takes over time.
+    pub fn bounds(&self) -> Rect {
+        let frames = self.0.iter().filter_map(|(_, moving)| moving.as_ref()).flat_map(|m| &m.frames);
+        self.still().chain(frames).map(Image::bounds).fold(Rect::NOTHING, Rect::union)
+    }
+}
+
 /// A trimmed sprite: `size` is what the atlas stores, `frame_size` the original image,
 /// and `trim` how much was cut from its top left corner.
 #[derive(Debug, Clone, Copy)]

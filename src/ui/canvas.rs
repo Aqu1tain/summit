@@ -7,6 +7,7 @@ use eframe::egui::{
 
 use crate::app::camera::Camera;
 use crate::app::selection::Selection;
+use crate::app::shots::Shot;
 use crate::app::{CelesteMapEditor, ViewOptions};
 use crate::data::celeste_atlas::{Animated, Image};
 use crate::data::tile_xml::EMPTY_TILE;
@@ -340,6 +341,23 @@ pub fn draw_still(batch: &mut Batch, room: &Room, editor: &CelesteMapEditor) {
     draw_room(batch, room, objects, &editor.view, &slide);
 }
 
+/// A room as it was, with what changed outlined.
+pub fn paint_shot(editor: &CelesteMapEditor, painter: &Painter, shot: &Shot, rect: Rect) {
+    let frame = shot.frame();
+    let scale = (rect.size() / frame.size()).min_elem();
+    let camera = Camera::still(frame.min - rect.min.to_vec2() / scale, scale);
+    let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+    painter.rect_filled(rect, 0.0, CANVAS);
+    let mut batch = Batch::new(camera, frame);
+    batch.rect(shot.room.bounds, ROOM_FILL);
+    draw_still(&mut batch, &shot.room, editor);
+    batch.paint(&painter);
+    if shot.change != shot.room.bounds {
+        let change = camera.rect_to_screen(shot.change).expand(1.0);
+        painter.rect_stroke(change, 0.0, Stroke::new(1.0, SELECTION));
+    }
+}
+
 /// Layers from back to front, with the depths the game gives them.
 fn draw_room(
     batch: &mut Batch,
@@ -572,14 +590,14 @@ fn draw_ghost(editor: &CelesteMapEditor, painter: &Painter) {
         .as_ref()
         .map(|assets| editor.catalog.draw(placing.layer, &placing.item, assets))
         .unwrap_or_default();
-    if images.is_empty() {
+    if images.0.is_empty() {
         let size = |key: &str| placing.item[key].as_f64().unwrap_or(8.0) as f32;
         let rect = Rect::from_min_size(offset.to_pos2(), Vec2::new(size("width"), size("height")));
         painter.rect_stroke(editor.camera.rect_to_screen(rect), 0.0, Stroke::new(1.0, SELECTION));
         return;
     }
     let mut batch = Batch::new(editor.camera, Rect::EVERYTHING);
-    for image in &images {
+    for image in images.still() {
         let faded = image.tint.linear_multiply(0.7);
         batch.image(&image.translated(offset).tinted(faded));
     }

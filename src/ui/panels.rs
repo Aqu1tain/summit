@@ -1,9 +1,9 @@
 use std::cmp::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{
     self, vec2, Align, Align2, FontId, Key, Layout, Pos2, Rect, Response, RichText, Sense, Stroke,
-    TextStyle, Ui,
+    TextStyle, Ui, Vec2,
 };
 
 use crate::app::workspace::{Dialog, PlayFrom};
@@ -15,10 +15,16 @@ use crate::ui::theme::{
     TEXT_SECONDARY,
 };
 use crate::ui::widgets::{explain, icon_button, keys, paint_text, row, search};
-use crate::ui::{icons, menus};
+use crate::ui::{canvas, icons, menus};
 
 const NOTICE_TIME: Duration = Duration::from_millis(2200);
 const ROOM_ROW_HEIGHT: f32 = 26.0;
+const STEP_HEIGHT: f32 = 44.0;
+const STEP_PICTURE: Vec2 = Vec2::new(64.0, 36.0);
+/// As large as the game draws it, which is enough to recognize a place.
+pub const LARGE_PICTURE: Vec2 = Vec2::new(320.0, 180.0);
+/// Time spent per frame on rooms of the past seen for the first time.
+pub const SHOT_BUDGET: Duration = Duration::from_millis(6);
 const ROOM_ROW_PADDING: f32 = 20.0;
 const PROBLEM_ROW_HEIGHT: f32 = 32.0;
 const FIX_WIDTH: f32 = 128.0;
@@ -137,21 +143,42 @@ pub fn rooms(editor: &mut CelesteMapEditor, ui: &mut Ui) {
 pub fn history_list(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let Some(map) = &editor.map else { return };
     let (now, steps) = (map.history.past().len(), map.history.steps());
+    let started = Instant::now();
     let labels: Vec<String> = std::iter::once("Opened").chain(steps).map(String::from).collect();
     let mut chosen = None;
     let list = egui::ScrollArea::vertical().auto_shrink([false; 2]).stick_to_bottom(true);
     ui.spacing_mut().item_spacing.y = 0.0;
-    list.show_rows(ui, ROOM_ROW_HEIGHT, labels.len(), |ui, shown| {
+    list.show_rows(ui, STEP_HEIGHT, labels.len(), |ui, shown| {
         for step in shown {
-            let (rect, line) = row(ui, step == now, ROOM_ROW_HEIGHT);
+            let (rect, line) = row(ui, step == now, STEP_HEIGHT);
             let color = match step.cmp(&now) {
                 Ordering::Less => TEXT_SECONDARY,
                 Ordering::Equal => TEXT,
                 Ordering::Greater => TEXT_MUTED.linear_multiply(0.6),
             };
-            let left = rect.left_center() + vec2(8.0, 0.0);
-            paint_text(ui, left, rect.width() - 16.0, &labels[step], TextStyle::Body, color);
-            if line.clicked() {
+            let picture = Rect::from_min_size(rect.min + vec2(4.0, 4.0), STEP_PICTURE);
+            let shot = editor.shot_of_step(step, started.elapsed() < SHOT_BUDGET);
+            let left = picture.right_center() + vec2(10.0, 0.0);
+            let width = rect.right() - left.x - 8.0;
+            let Some(shot) = shot else {
+                paint_text(ui, left, width, &labels[step], TextStyle::Body, color);
+                if started.elapsed() >= SHOT_BUDGET {
+                    ui.ctx().request_repaint();
+                }
+                if line.clicked() {
+                    chosen = Some(step);
+                }
+                continue;
+            };
+            canvas::paint_shot(editor, ui.painter(), &shot, picture);
+            paint_text(ui, left - vec2(0.0, 7.0), width, &labels[step], TextStyle::Body, color);
+            paint_text(ui, left + vec2(0.0, 9.0), width, &shot.room.name, TextStyle::Small, TEXT_MUTED);
+            let clicked = line.clicked();
+            line.on_hover_ui_at_pointer(|ui| {
+                let (rect, _) = ui.allocate_exact_size(LARGE_PICTURE, Sense::hover());
+                canvas::paint_shot(editor, ui.painter(), &shot, rect);
+            });
+            if clicked {
                 chosen = Some(step);
             }
         }

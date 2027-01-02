@@ -17,7 +17,7 @@ use crate::map::room::TILE_PX;
 use crate::plugins::Field;
 use crate::app::workspace::Dialog;
 use crate::ui::{decor, form, icons, texts};
-use crate::ui::paint::paint_fitted;
+use crate::ui::paint::{paint_fitted, paint_preview};
 use crate::ui::theme::{HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::tools::{self, Tool};
 use crate::ui::widgets::{icon_button, paint_text, row, search, section};
@@ -245,8 +245,8 @@ fn results(editor: &CelesteMapEditor, ui: &mut Ui, found: &[usize], height: f32)
                     }
                     in_time.then(|| editor.catalog.preview(index, assets))
                 });
-                if let Some(images) = preview {
-                    paint_fitted(ui.painter(), &images, thumbnail);
+                if let Some(preview) = preview {
+                    paint_preview(ui, &preview, selected || row.hovered(), thumbnail);
                 }
                 let row = match entry.description.is_empty() {
                     true => row,
@@ -525,7 +525,7 @@ fn room_contents(editor: &mut CelesteMapEditor, ui: &mut Ui) {
                 }
                 let picture = Rect::from_center_size(rect.left_center() + vec2(18.0, 0.0), Vec2::splat(24.0));
                 match editor.picture_of(kind, started.elapsed() < PREVIEW_BUDGET) {
-                    Some(images) => paint_fitted(ui.painter(), images, picture),
+                    Some(preview) => paint_preview(ui, preview, line.hovered(), picture),
                     None => ui.ctx().request_repaint(),
                 }
                 let count = ui.painter().text(

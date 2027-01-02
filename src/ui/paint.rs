@@ -1,8 +1,8 @@
 use eframe::egui::epaint::{Mesh, Vertex};
-use eframe::egui::{Color32, Painter, Rect, Shape, TextureId};
+use eframe::egui::{Color32, Painter, Rect, Shape, TextureId, Ui};
 
 use crate::app::camera::Camera;
-use crate::data::celeste_atlas::Image;
+use crate::data::celeste_atlas::{Image, Preview};
 
 /// Merges quads sharing a texture into one mesh, keeping their order unless told otherwise.
 pub struct Batch {
@@ -83,6 +83,21 @@ fn push_quad(mesh: &mut Mesh, image: &Image, corners: [eframe::egui::Pos2; 4]) {
 /// Draws images inside a box of the interface, such as a thumbnail.
 pub fn paint_fitted(painter: &Painter, images: &[Image], target: Rect) {
     let bounds = images.iter().map(Image::bounds).fold(Rect::NOTHING, Rect::union);
+    paint_part(painter, images, bounds, target);
+}
+
+/// An object in a box, which moves as in the game when asked to.
+pub fn paint_preview(ui: &Ui, preview: &Preview, moves: bool, target: Rect) {
+    let moves = moves && preview.moves();
+    let time = if moves { ui.input().time as f32 } else { 0.0 };
+    let images = if moves { preview.at(time) } else { preview.still().copied().collect() };
+    paint_part(ui.painter(), &images, preview.bounds(), target);
+    if moves {
+        ui.ctx().request_repaint();
+    }
+}
+
+fn paint_part(painter: &Painter, images: &[Image], bounds: Rect, target: Rect) {
     if !bounds.is_finite() || bounds.width() <= 0.0 || bounds.height() <= 0.0 {
         return;
     }

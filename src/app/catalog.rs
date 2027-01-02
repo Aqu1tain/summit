@@ -8,9 +8,9 @@ use serde_json::{json, Value};
 
 use crate::app::categories::Category;
 use crate::data::assets::CelesteAssets;
-use crate::data::celeste_atlas::Image;
+use crate::data::celeste_atlas::Preview;
 use crate::map::items::Layer;
-use crate::map::room::{decal_image, Painter};
+use crate::map::room::{decal_image, moving_decal, Painter};
 use crate::plugins::{Kind, PluginRoom};
 
 const VOCABULARY: &str = include_str!("../../assets/vocabulary.txt");
@@ -19,7 +19,7 @@ const VOCABULARY: &str = include_str!("../../assets/vocabulary.txt");
 #[derive(Default)]
 pub struct Catalog {
     pub entries: Vec<Entry>,
-    previews: RefCell<HashMap<usize, Rc<Vec<Image>>>>,
+    previews: RefCell<HashMap<usize, Rc<Preview>>>,
     preview_room: Option<PluginRoom>,
 }
 
@@ -110,11 +110,11 @@ impl Catalog {
         entry.map_or_else(|| name.to_string(), |entry| entry.name.clone())
     }
 
-    pub fn known_preview(&self, index: usize) -> Option<Rc<Vec<Image>>> {
+    pub fn known_preview(&self, index: usize) -> Option<Rc<Preview>> {
         self.previews.borrow().get(&index).cloned()
     }
 
-    pub fn preview(&self, index: usize, assets: &CelesteAssets) -> Rc<Vec<Image>> {
+    pub fn preview(&self, index: usize, assets: &CelesteAssets) -> Rc<Preview> {
         if let Some(images) = self.known_preview(index) {
             return images;
         }
@@ -125,23 +125,27 @@ impl Catalog {
     }
 
     /// Draws an object that is not in a room yet, relative to the room it would be in.
-    pub fn draw(&self, layer: Layer, item: &Value, assets: &CelesteAssets) -> Vec<Image> {
+    pub fn draw(&self, layer: Layer, item: &Value, assets: &CelesteAssets) -> Preview {
         if layer.kind().is_none() {
-            return decal_image(item, Default::default(), &assets.atlas).into_iter().collect();
+            let (corner, atlas) = (Default::default(), &assets.atlas);
+            let image = decal_image(item, corner, atlas);
+            return Preview(image.map(|image| (image, moving_decal(item, corner, atlas))).into_iter().collect());
         }
         let Some((plugins, room)) = assets.plugins.as_ref().zip(self.preview_room.as_ref()) else {
-            return Vec::new();
+            return Preview::default();
         };
         if layer == Layer::Triggers {
-            return Vec::new();
+            return Preview::default();
         }
         let painter = Painter { assets, origin: Vec2::ZERO };
-        let mut sprites = Vec::new();
+        let (mut sprites, mut images) = (Vec::new(), Vec::new());
         for drawn in plugins.draw_one(room, item) {
-            painter.paint(drawn, &mut sprites, &mut Vec::new());
+            let mut moving = painter.animation(&drawn, &assets.loops);
+            painter.paint(drawn, &mut images, &mut Vec::new());
+            sprites.extend(images.drain(..).map(|(depth, image)| (depth, image, moving.take())));
         }
         sprites.sort_by(|a, b| b.0.total_cmp(&a.0));
-        sprites.into_iter().map(|(_, image)| image).collect()
+        Preview(sprites.into_iter().map(|(_, image, moving)| (image, moving)).collect())
     }
 }
 

@@ -9,6 +9,7 @@ pub mod layout;
 pub mod preferences;
 pub mod recent;
 pub mod shortcuts;
+pub mod shots;
 pub mod favorites;
 pub mod selection;
 pub mod texts;
@@ -28,6 +29,7 @@ use crate::app::camera::Camera;
 use crate::app::catalog::{Catalog, Shape};
 use crate::app::categories::Category;
 use crate::app::contents::Contents;
+use crate::app::shots::Shots;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
 use crate::app::layout::{Layout, Side as WindowSide};
@@ -120,6 +122,7 @@ pub struct CelesteMapEditor {
     pub chosen_rooms: Vec<usize>,
     pub groups: Groups,
     pub contents: Contents,
+    pub shots: Shots,
     pub assets: Option<CelesteAssets>,
     pub catalog: Catalog,
     pub key_bindings: KeyBindings,
@@ -195,6 +198,7 @@ impl Default for CelesteMapEditor {
             chosen_rooms: Vec::new(),
             groups: Groups::default(),
             contents: Contents::default(),
+            shots: Shots::default(),
             assets: None,
             catalog: Catalog::default(),
             key_bindings: KeyBindings::default(),

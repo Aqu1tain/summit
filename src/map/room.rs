@@ -450,7 +450,7 @@ pub struct Painter<'a> {
 
 impl Painter<'_> {
     /// How a sprite moves, when it is whole and the game makes a loop of it.
-    fn animation(&self, drawn: &Drawn, loops: &Loops) -> Option<Animated> {
+    pub fn animation(&self, drawn: &Drawn, loops: &Loops) -> Option<Animated> {
         let Shape::Sprite { id, region, position, rotation, scale, origin } = &drawn.shape else {
             return None;
         };
@@ -716,17 +716,15 @@ fn place_decals(
 }
 
 fn moving_decals(room: &Room, layer: Layer, atlas: &Atlas) -> Vec<Option<Animated>> {
-    let moving = |decal: &Value| {
-        let path = decal_path(decal["texture"].as_str().unwrap_or_default());
-        let sprites = atlas.frames(without_number(&path));
-        let place = |sprite: &Sprite| place_decal(sprite, decal, room.bounds.min);
-        (sprites.len() > 1).then(|| Animated {
-            frames: sprites.iter().map(place).collect(),
-            delay: DECAL_DELAY,
-            start: 0,
-        })
-    };
-    children(child(&room.level, layer.element())).iter().map(moving).collect()
+    let decals = children(child(&room.level, layer.element())).iter();
+    decals.map(|decal| moving_decal(decal, room.bounds.min, atlas)).collect()
+}
+
+pub fn moving_decal(decal: &Value, origin: Pos2, atlas: &Atlas) -> Option<Animated> {
+    let path = decal_path(decal["texture"].as_str().unwrap_or_default());
+    let sprites = atlas.frames(without_number(&path));
+    let frames = sprites.iter().map(|sprite| place_decal(sprite, decal, origin)).collect();
+    (sprites.len() > 1).then_some(Animated { frames, delay: DECAL_DELAY, start: 0 })
 }
 
 /// The static of a screen, in pieces small enough to be cut anywhere in the noise.

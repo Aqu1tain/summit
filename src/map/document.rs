@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -134,6 +135,16 @@ impl History {
         self.past.iter().chain(self.future.iter().rev()).map(|version| version.label.as_str())
     }
 
+    /// The document once this many changes were made.
+    pub fn state<'a>(&'a self, step: usize, current: &'a Document) -> Option<&'a Document> {
+        let made = self.past.len();
+        match step.cmp(&made) {
+            Ordering::Less => Some(&self.past[step].document),
+            Ordering::Equal => Some(current),
+            Ordering::Greater => self.future.iter().rev().nth(step - made - 1).map(|v| &v.document),
+        }
+    }
+
     /// Undoes or redoes until this many changes are left.
     pub fn go_to(&mut self, step: usize, current: &Document) -> Option<Document> {
         let mut reached = None;
@@ -228,6 +239,29 @@ mod tests {
         current = history.redo(&current).unwrap();
         assert!(current.is_same(&changed));
         assert!(history.redo(&current).is_none());
+    }
+
+    #[test]
+    fn every_state_can_be_looked_at() {
+        let mut history = History::default();
+        let mut current = document();
+        let states: Vec<Document> = (0..4)
+            .map(|step| {
+                if step > 0 {
+                    history.begin("Change", &current);
+                    current.root_mut()["step"] = step.into();
+                    history.commit(&current);
+                }
+                current.clone()
+            })
+            .collect();
+        for made in [3, 1] {
+            current = history.go_to(made, &current).unwrap_or(current);
+            for (step, state) in states.iter().enumerate() {
+                assert!(history.state(step, &current).unwrap().is_same(state), "{step} of {made}");
+            }
+            assert!(history.state(4, &current).is_none());
+        }
     }
 
     #[test]

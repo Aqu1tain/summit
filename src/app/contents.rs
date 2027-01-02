@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::app::CelesteMapEditor;
-use crate::data::celeste_atlas::Image;
+use crate::data::celeste_atlas::Preview;
 use crate::map::document::{child, children};
 use crate::map::items::{ItemId, Layer, Part};
 
@@ -16,7 +16,7 @@ pub struct Kind {
     pub name: String,
     pub parts: Vec<Part>,
     example: Value,
-    picture: OnceCell<Vec<Image>>,
+    picture: OnceCell<Preview>,
 }
 
 #[derive(Default)]
@@ -38,7 +38,7 @@ impl CelesteMapEditor {
     }
 
     /// Drawn once, as the first one of the room looks. Nothing when there is no time for it.
-    pub fn picture_of<'a>(&self, kind: &'a Kind, in_time: bool) -> Option<&'a [Image]> {
+    pub fn picture_of<'a>(&self, kind: &'a Kind, in_time: bool) -> Option<&'a Preview> {
         let assets = self.assets.as_ref()?;
         if kind.picture.get().is_none() && !in_time {
             return None;
