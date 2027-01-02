@@ -29,12 +29,13 @@ pub struct Recent {
 impl Recent {
     pub fn load(file: PathBuf) -> Self {
         let maps = fs::read_to_string(&file).ok().and_then(|json| serde_json::from_str(&json).ok());
-        Self { maps: maps.unwrap_or_default(), file: Some(file), pictures: HashMap::new() }
+        let mut maps: Vec<Entry> = maps.unwrap_or_default();
+        maps.retain(|entry| entry.map.is_file());
+        Self { maps, file: Some(file), pictures: HashMap::new() }
     }
 
-    /// Those that are still there.
     pub fn maps(&self) -> impl Iterator<Item = &PathBuf> {
-        self.maps.iter().map(|entry| &entry.map).filter(|map| map.is_file())
+        self.maps.iter().map(|entry| &entry.map)
     }
 
     pub fn room_of(&self, map: &Path) -> Option<&str> {
