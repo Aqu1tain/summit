@@ -505,6 +505,15 @@ mod tests {
     }
 
     #[test]
+    fn placed_objects_keep_settings_that_are_off() {
+        let plugins =
+            Plugins::load(Rc::default(), Rc::default(), Default::default()).unwrap();
+        let placements = plugins.placements(Kind::Entity);
+        let spawn = placements.iter().find(|p| p.item["__name"] == "player").unwrap();
+        assert_eq!(spawn.item["isDefaultSpawn"], false);
+    }
+
+    #[test]
     fn every_bundled_source_is_valid_once_translated() {
         let lua = Lua::new();
         let files = PluginFiles::new(Rc::default());

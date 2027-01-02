@@ -135,6 +135,7 @@ impl Sprite {
 }
 
 /// Sprites of the game, completed on demand with those of installed mods.
+#[derive(Default)]
 pub struct Atlas {
     ctx: egui::Context,
     mods: Rc<Mods>,

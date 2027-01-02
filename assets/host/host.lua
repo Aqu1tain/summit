@@ -853,7 +853,13 @@ end
 
 local function plain(value, depth)
     if type(value) ~= "table" then
-        return (type(value) == "string" or type(value) == "number" or type(value) == "boolean") and value or nil
+        local kept = type(value) == "string" or type(value) == "number" or type(value) == "boolean"
+
+        if kept then
+            return value
+        end
+
+        return nil
     end
 
     if (depth or 0) > 4 then
