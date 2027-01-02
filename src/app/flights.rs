@@ -11,7 +11,7 @@ use crate::app::CelesteMapEditor;
 use crate::map::chapters;
 use crate::map::ground::Ground;
 use crate::map::items::{position, ItemId, Layer};
-use crate::map::physics::{launches, reach, Path, REACH_CELL};
+use crate::map::physics::{launches, reach, Launch, Path, REACH_CELL};
 
 pub struct Flights {
     pub paths: Vec<Path>,
@@ -31,19 +31,23 @@ impl CelesteMapEditor {
         self.map.as_ref().filter(|_| self.is_game_map()).map(|map| map.name())
     }
 
-    pub fn flights_of_selection(&self) -> Option<Rc<Flights>> {
+    /// The selected object when it sends the player somewhere, with what starts from it.
+    fn launches_of_selection(&self) -> Option<(ItemId, bool, Vec<Launch>)> {
         let selected = self.selected_items();
         let [(id, item)] = selected[..] else { return None };
-        if id.layer != Layer::Entities {
-            return None;
-        }
-        let map = self.map.as_ref()?;
-        let room = map.rooms.get(self.selection.room)?;
+        let map = self.map.as_ref().filter(|_| id.layer == Layer::Entities)?;
         let dashes = chapters::has_dash(&map.document().root, self.chapter().as_deref());
         let launches = launches(item, position(item), dashes);
-        if launches.is_empty() {
-            return None;
-        }
+        (!launches.is_empty()).then_some((id, dashes, launches))
+    }
+
+    pub fn selection_throws(&self) -> bool {
+        self.launches_of_selection().is_some()
+    }
+
+    pub fn flights_of_selection(&self) -> Option<Rc<Flights>> {
+        let (id, dashes, launches) = self.launches_of_selection()?;
+        let room = self.map.as_ref()?.rooms.get(self.selection.room)?;
         let mut known = self.flights.0.borrow_mut();
         let same = |(level, of, dash): &Key| Arc::ptr_eq(level, &room.level) && (*of, *dash) == (id, dashes);
         if let Some((_, flights)) = known.as_ref().filter(|(key, _)| same(key)) {

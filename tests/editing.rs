@@ -887,3 +887,33 @@ fn the_name_of_a_note_is_typed_at_once() {
     assert_eq!(session.editor.tool, Tool::Plan, "letters go to the note, not to the tools");
     assert!(session.editor.plans_to_build().is_empty());
 }
+
+#[test]
+fn nothing_is_drawn_over_the_map_unasked() {
+    let mut session = Session::start("unasked");
+    assert!(!session.editor.view.tests && !session.editor.view.flights);
+    session.editor.edit("Spawn", |document| {
+        let level = document.level_mut(0).unwrap();
+        summit::map::items::add(level, Layer::Entities, json!({ "__name": "player", "x": 100, "y": 100 }))
+    });
+    let spawn = ItemId { layer: Layer::Entities, index: 2 };
+    session.editor.selection.set(0, vec![Part { item: spawn, node: None }]);
+    let quiet = session.frame(vec![]);
+    assert!(session.editor.selection_throws());
+    assert!(quiet.contains("Show where Madeline can go from it"));
+    session.editor.view.flights = true;
+    assert!(session.frame(vec![]).len() > quiet.len());
+}
+
+#[test]
+fn results_of_tests_can_be_hidden_from_the_map() {
+    let mut session = Session::start("results");
+    session.editor.view.tests = true;
+    assert!(session.frame(vec![]).contains("No test went through"));
+    session.frame(vec![]);
+    let canvas = session.editor.canvas_rect;
+    for x in (0..40).map(|i| i as f32 * 6.0) {
+        session.click(canvas.center_bottom() + vec2(x, -44.0));
+    }
+    assert!(!session.editor.view.tests);
+}

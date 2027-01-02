@@ -66,6 +66,9 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
     show_cursor(editor, &response);
     draw(editor, &painter, response.rect);
     ask_for_room(editor, &response);
+    if editor.view.tests {
+        overlays::test_summary(editor, &response);
+    }
     picture::advance(editor, &painter);
 }
 
@@ -217,9 +220,6 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
             overlays::tests(editor, painter, room);
         }
     }
-    if editor.view.tests {
-        overlays::test_summary(editor, painter);
-    }
     if editor.view.links && !player_view {
         overlays::links(editor, painter);
     }
@@ -229,7 +229,9 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     if editor.view.plans && !player_view {
         plans::draw(editor, painter);
     }
-    overlays::flights(editor, painter);
+    if editor.view.flights {
+        overlays::flights(editor, painter);
+    }
     overlays::live_player(editor, painter);
     draw_selection(editor, painter);
     draw_chosen_area(editor, painter);

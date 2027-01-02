@@ -164,6 +164,9 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     if count > 1 {
         arrange_buttons(editor, ui);
     }
+    if editor.selection_throws() {
+        ui.checkbox(&mut editor.view.flights, "Show where Madeline can go from it");
+    }
     ui.add_space(4.0);
 
     if alike {

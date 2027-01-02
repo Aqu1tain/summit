@@ -286,7 +286,6 @@ impl CelesteMapEditor {
             self.report("Recording not saved", saved);
         }
         self.load_recordings();
-        self.view.tests = true;
         self.layout.show(Panel::Test);
         let last = test.recording.samples.last().map(|sample| sample.room.clone());
         let room = self.map.iter().flat_map(|map| &map.rooms).position(|room| Some(&room.name) == last.as_ref());

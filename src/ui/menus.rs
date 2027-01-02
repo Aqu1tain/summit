@@ -206,6 +206,7 @@ fn view(editor: &CelesteMapEditor) -> Vec<Entry> {
         option!(editor, "Hitboxes", hitboxes),
         option!(editor, "Plans", plans),
         option!(editor, "Links between objects", links),
+        option!(editor, "Jumps from the selection", flights),
         Entry::Line,
         check("Scrolling moves the view", editor.scroll_moves, |editor, _| {
             editor.scroll_moves = !editor.scroll_moves;

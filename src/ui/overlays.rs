@@ -1,6 +1,8 @@
 //! Drawings over the map that help judge how it plays.
 
-use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2};
+use eframe::egui::{
+    self, Align2, Color32, FontId, Painter, Pos2, Rect, Response, RichText, Shape, Stroke, TextStyle, Vec2,
+};
 
 use crate::app::CelesteMapEditor;
 use crate::map::chapters;
@@ -18,6 +20,8 @@ use crate::ui::blend::Blended;
 use crate::ui::glowing::Glowing;
 use crate::ui::theme::{counted, CANVAS, RAISED, TEXT};
 
+/// Room taken by the button beside the summary of tests, with the margins.
+const HIDE_BUTTON: f32 = 80.0;
 const HITBOX: Color32 = Color32::from_rgb(255, 92, 92);
 const LEFT: Color32 = Color32::from_rgb(110, 190, 255);
 const STRAIGHT: Color32 = Color32::from_rgb(250, 220, 110);
@@ -309,8 +313,8 @@ pub fn outside_frame(editor: &CelesteMapEditor, painter: &Painter) {
     painter.rect_stroke(frame, 0.0, Stroke::new(1.0, TEXT));
 }
 
-/// Time, tries and deaths in the current room, across tests.
-pub fn test_summary(editor: &CelesteMapEditor, painter: &Painter) {
+/// Time, tries and deaths in the current room, across tests, with a way to hide them.
+pub fn test_summary(editor: &mut CelesteMapEditor, response: &Response) {
     let Some(room) = editor.current_room() else { return };
     let reports: Vec<_> = editor
         .playing
@@ -327,12 +331,21 @@ pub fn test_summary(editor: &CelesteMapEditor, painter: &Painter) {
         let (tests, deaths) = (counted(reports.len(), "test"), counted(deaths, "death"));
         format!("Room {}: {tests}, {average:.0} s on average, {deaths}", room.name)
     };
-    let galley = painter.layout_no_wrap(text, FontId::proportional(14.0), TEXT);
-    let padding = Vec2::new(12.0, 8.0);
-    let size = galley.size() + padding * 2.0;
-    let corner = painter.clip_rect().center_bottom() - Vec2::new(size.x * 0.5, size.y + 16.0);
-    painter.rect_filled(Rect::from_min_size(corner, size), 8.0, RAISED);
-    painter.galley(corner + padding, galley);
+    let ctx = &response.ctx;
+    let font = TextStyle::Body.resolve(&ctx.style());
+    let width = ctx.fonts().layout_no_wrap(text.clone(), font, TEXT).size().x + HIDE_BUTTON;
+    let corner = response.rect.center_bottom() - Vec2::new(width / 2.0, 64.0);
+    let area = egui::Area::new("test summary").order(egui::Order::Foreground).current_pos(corner);
+    area.show(&response.ctx, |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(text).color(TEXT));
+                if ui.button("Hide").clicked() {
+                    editor.view.tests = false;
+                }
+            });
+        });
+    });
 }
 
 pub fn banner(painter: &Painter, text: &str) {

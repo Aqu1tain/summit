@@ -85,6 +85,8 @@ pub struct ViewOptions {
     /// What the game would frame around the cursor, decor included.
     pub player: bool,
     pub tests: bool,
+    /// Where the selected object can send the player.
+    pub flights: bool,
 }
 
 impl Default for ViewOptions {
@@ -104,6 +106,7 @@ impl Default for ViewOptions {
             links: true,
             player: false,
             tests: false,
+            flights: false,
         }
     }
 }
