@@ -2,6 +2,7 @@ pub mod areas;
 pub mod arrange;
 pub mod backups;
 pub mod chapters;
+pub mod dialog;
 pub mod document;
 pub mod file;
 pub mod items;

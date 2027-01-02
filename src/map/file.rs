@@ -246,7 +246,8 @@ pub fn read_map(path: &Path) -> io::Result<Value> {
 /// Encodes next to the target and reads it back first, so a failed save never damages the map.
 pub fn write_map(data: &Value, path: &Path) -> io::Result<()> {
     let map: DecodedElement = serde_json::from_value(data.clone())?;
-    let draft = path.with_extension("bin.tmp");
+    // Two windows can keep the same map at once.
+    let draft = path.with_extension(format!("bin.{}.tmp", std::process::id()));
     encode_map(&map, &draft)
         .and_then(|_| decode_map(&draft))
         .and_then(|_| fs::rename(&draft, path))
@@ -336,7 +337,10 @@ mod tests {
         let before = fs::read(&path).unwrap();
         assert!(write_map(&json!({ "__name": "Map" }), &path).is_err());
         assert_eq!(fs::read(&path).unwrap(), before);
-        assert!(!path.with_extension("bin.tmp").exists());
+        let drafts = fs::read_dir(path.parent().unwrap()).unwrap().flatten();
+        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        let own = |file: &str| file.starts_with(&name) && file.ends_with(".tmp");
+        assert!(!drafts.into_iter().any(|file| own(&file.file_name().to_string_lossy())));
         fs::remove_file(path).unwrap();
     }
 

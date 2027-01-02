@@ -6,6 +6,7 @@ use std::sync::Arc;
 use eframe::egui::Vec2;
 use serde_json::{json, Value};
 
+use crate::app::categories::Category;
 use crate::data::assets::CelesteAssets;
 use crate::data::celeste_atlas::Image;
 use crate::map::items::Layer;
@@ -26,6 +27,8 @@ pub struct Entry {
     pub id: String,
     pub name: String,
     pub layer: Layer,
+    /// What it is for. Decals are all alike.
+    pub category: Option<Category>,
     pub mods: Vec<String>,
     pub description: String,
     pub shape: Shape,
@@ -63,8 +66,12 @@ impl Catalog {
 
     /// Entries of the layer matching the query, best first. Everything when it is empty.
     pub fn search(&self, layer: Layer, query: &str) -> Vec<usize> {
+        self.search_all(&[layer], query)
+    }
+
+    pub fn search_all(&self, layers: &[Layer], query: &str) -> Vec<usize> {
         let query = simplify(query);
-        let in_layer = self.entries.iter().enumerate().filter(|(_, e)| e.layer == layer);
+        let in_layer = self.entries.iter().enumerate().filter(|(_, e)| layers.contains(&e.layer));
         if query.is_empty() {
             return in_layer.map(|(i, _)| i).collect();
         }
@@ -145,6 +152,7 @@ fn placeables(
             aliases: vocabulary.get(&name).map(|a| a.to_vec()).unwrap_or_default(),
             id: placement.id,
             name: placement.name,
+            category: Some(Category::of(layer, &name)),
             layer,
             mods: placement.mods,
             description: placement.description,
@@ -165,6 +173,7 @@ fn decal(path: String, layer: Layer) -> Entry {
         aliases: Vec::new(),
         id: path.clone(),
         name: path.clone(),
+        category: None,
         layer,
         mods: Vec::new(),
         description: String::new(),
@@ -261,6 +270,7 @@ mod tests {
         let entry = |name: &str, label: &str, layer: Layer| Entry {
             id: name.into(),
             name: label.into(),
+            category: None,
             layer,
             mods: Vec::new(),
             description: String::new(),

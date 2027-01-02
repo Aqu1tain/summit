@@ -19,7 +19,7 @@ use crate::app::{Action, CelesteMapEditor};
 use crate::data::assets::CelesteAssets;
 use crate::map::backups::{now, Backup, Backups, Unsaved};
 use crate::map::document::{child, children, Document};
-use crate::map::file::{read_map, MapFile};
+use crate::map::file::{read_map, write_map, MapFile};
 use crate::map::items::{self, tidy_number, Layer, Part};
 use crate::map::prefabs::{self, Prefab};
 use crate::map::problems::{self, Fix, Known, Problem};
@@ -50,6 +50,8 @@ pub enum Dialog {
 pub struct NewProject {
     pub title: String,
     pub author: String,
+    /// Starts from the map that is open rather than from an empty room.
+    pub with_map: bool,
 }
 
 #[derive(Default)]
@@ -212,6 +214,7 @@ impl CelesteMapEditor {
     // Tests
 
     pub fn play(&mut self, from: PlayFrom) {
+        self.keep_text();
         let Some(assets) = &self.assets else {
             self.error = Some("Tests need the Celeste folder".to_string());
             return;
@@ -384,6 +387,17 @@ impl CelesteMapEditor {
         };
         match Project::create(&mods_dir, &form.author, &form.title) {
             Ok((_, map)) => {
+                let content = self.map.as_ref().filter(|_| form.with_map).map(|map| {
+                    let mut document = map.document().clone();
+                    if self.is_game_map() {
+                        chapters::keep_rules(&mut document, &map.name());
+                    }
+                    document.to_value()
+                });
+                let written = content.map_or(Ok(()), |content| write_map(&content, &map));
+                if !self.report("Map not copied in the mod", written) {
+                    return false;
+                }
                 self.request(Action::Open(map));
                 true
             }

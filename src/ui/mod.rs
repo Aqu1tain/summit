@@ -16,6 +16,7 @@ pub mod picture;
 pub mod start;
 #[cfg(target_os = "macos")]
 pub mod system_menus;
+pub mod texts;
 pub mod theme;
 pub mod toolbar;
 pub mod tools;

@@ -106,7 +106,7 @@ pub fn tile_sprites(xml: &[u8]) -> TileSprites {
     sprites
 }
 
-fn each_element(xml: &[u8], mut read: impl FnMut(&str, &BytesStart)) {
+pub(super) fn each_element(xml: &[u8], mut read: impl FnMut(&str, &BytesStart)) {
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
     loop {
@@ -122,7 +122,7 @@ fn each_element(xml: &[u8], mut read: impl FnMut(&str, &BytesStart)) {
     }
 }
 
-fn attribute(element: &BytesStart, name: &str) -> Option<String> {
+pub(super) fn attribute(element: &BytesStart, name: &str) -> Option<String> {
     let attribute = element.try_get_attribute(name).ok()??;
     Some(attribute.unescape_value().ok()?.into_owned())
 }

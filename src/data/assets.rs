@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::data::animations::{self, Loops, TileSprites};
 use crate::data::celeste_atlas::Atlas;
 use crate::data::mods::Mods;
+use crate::data::portraits::{portraits, Portraits};
 use crate::data::tile_xml::{load_tilesets, parse_tilesets, Tilesets};
 use crate::map::chapters::{list_chapters, Chapter};
 use crate::map::document::child;
@@ -35,6 +36,7 @@ pub struct CelesteAssets {
     pub chapters: Vec<Chapter>,
     pub loops: Loops,
     pub tile_sprites: TileSprites,
+    pub portraits: Portraits,
     game_tilesets: [Tilesets; 2],
 }
 
@@ -60,11 +62,15 @@ impl CelesteAssets {
         let sprites = std::iter::once(fs::read(graphics.join("Sprites.xml")).ok())
             .chain(mods.iter().map(|m| m.read("Graphics/Sprites.xml")));
         let sprites: Vec<Vec<u8>> = sprites.flatten().collect();
+        let faces = std::iter::once(fs::read(graphics.join("Portraits.xml")).ok())
+            .chain(mods.iter().map(|m| m.read("Graphics/Portraits.xml")));
+        let faces: Vec<Vec<u8>> = faces.flatten().collect();
         let tile_sprites = fs::read(graphics.join("AnimatedTiles.xml")).unwrap_or_default();
 
         Ok(Self {
             loops: animations::loops(sprites.iter().map(Vec::as_slice)),
             tile_sprites: animations::tile_sprites(&tile_sprites),
+            portraits: portraits(faces.iter().map(Vec::as_slice)),
             atlas,
             mods,
             plugins,

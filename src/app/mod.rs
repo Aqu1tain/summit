@@ -1,5 +1,6 @@
 pub mod camera;
 pub mod catalog;
+pub mod categories;
 pub mod clipboard;
 pub mod contents;
 mod edit;
@@ -10,6 +11,7 @@ pub mod recent;
 pub mod shortcuts;
 pub mod favorites;
 pub mod selection;
+pub mod texts;
 pub mod workspace;
 
 use std::collections::BTreeMap;
@@ -23,6 +25,7 @@ use serde_json::Value;
 
 use crate::app::camera::Camera;
 use crate::app::catalog::{Catalog, Shape};
+use crate::app::categories::Category;
 use crate::app::contents::Contents;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
@@ -31,6 +34,7 @@ use crate::app::preferences::{Kept, Preferences};
 use crate::app::recent::Recent;
 use crate::app::selection::Selection;
 use crate::app::shortcuts::{Area, LastCopy};
+use crate::app::texts::Writing;
 use crate::config::keybindings::{InputBinding, KeyBindings};
 use crate::app::workspace::{Checks, Dialog, Playing, Reference, Safety};
 use crate::data::assets::{config_dir, save_install_dir, CelesteAssets};
@@ -137,6 +141,8 @@ pub struct CelesteMapEditor {
     pub pixel_precision: bool,
     pub placing: Option<Placing>,
     pub library_layer: Layer,
+    /// What the objects to place are for, all of them when there is none.
+    pub category: Option<Category>,
     pub search: String,
     pub search_focus: bool,
     pub favorites: Favorites,
@@ -147,6 +153,7 @@ pub struct CelesteMapEditor {
     pub checks: Checks,
     pub safety: Safety,
     pub prefabs: BTreeMap<String, Prefab>,
+    pub writing: Writing,
     pub style: Option<(Side, usize)>,
     pub error: Option<String>,
     /// A word on what just worked, shown for a moment.
@@ -201,6 +208,7 @@ impl Default for CelesteMapEditor {
             pixel_precision: false,
             placing: None,
             library_layer: Layer::Entities,
+            category: None,
             search: String::new(),
             search_focus: false,
             favorites: Favorites::default(),
@@ -210,6 +218,7 @@ impl Default for CelesteMapEditor {
             checks: Checks::default(),
             safety: Safety::default(),
             prefabs: BTreeMap::new(),
+            writing: Writing::default(),
             style: None,
             error: None,
             notice: None,
@@ -295,6 +304,7 @@ impl CelesteMapEditor {
     }
 
     pub fn save(&mut self) -> bool {
+        self.keep_text();
         let result = self.map.as_mut().map_or(Ok(()), MapFile::save);
         self.saved(result)
     }
@@ -378,6 +388,7 @@ impl CelesteMapEditor {
     }
 
     fn run(&mut self, action: Action) {
+        self.keep_text();
         let recovery_offered = matches!(self.dialog, Some(Dialog::Recover(_)));
         if !recovery_offered {
             self.safety.forget_unsaved();

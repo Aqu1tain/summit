@@ -6,6 +6,7 @@ use eframe::egui::{
 };
 use serde_json::{json, Value};
 
+use crate::app::categories::Category;
 use crate::app::favorites::SLOTS;
 use crate::app::groups;
 use crate::app::CelesteMapEditor;
@@ -15,7 +16,7 @@ use crate::map::items::{Layer, TileLayer};
 use crate::map::room::TILE_PX;
 use crate::plugins::Field;
 use crate::app::workspace::Dialog;
-use crate::ui::{decor, form, icons};
+use crate::ui::{decor, form, icons, texts};
 use crate::ui::paint::paint_fitted;
 use crate::ui::theme::{HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::tools::{self, Tool};
@@ -134,17 +135,13 @@ fn list_row(ui: &mut Ui, selected: bool, name: &str, detail: &str) -> (Response,
 }
 
 fn objects(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    ui.horizontal_wrapped(|ui| {
-        for (layer, label) in [
-            (Layer::Entities, "Entities"),
-            (Layer::Triggers, "Triggers"),
-            (Layer::FgDecals, "Decals"),
-        ] {
-            let current = editor.library_layer;
-            let selected = current == layer || (layer.kind().is_none() && current.kind().is_none());
-            if ui.selectable_label(selected, label).clicked() {
-                editor.library_layer = layer;
-            }
+    let decals = editor.library_layer.kind().is_none();
+    ui.horizontal(|ui| {
+        if ui.selectable_label(!decals, "Objects").clicked() {
+            editor.library_layer = Layer::Entities;
+        }
+        if ui.selectable_label(decals, "Decals").clicked() && !decals {
+            editor.library_layer = Layer::FgDecals;
         }
     });
     if editor.library_layer.kind().is_none() {
@@ -158,9 +155,12 @@ fn objects(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         search.request_focus();
     }
     favorites(editor, ui);
+    if editor.library_layer.kind().is_some() {
+        categories(editor, ui);
+    }
     ui.add_space(4.0);
 
-    let found = editor.catalog.search(editor.library_layer, &editor.search);
+    let found = placeable(editor);
     if search.lost_focus() && ui.input().key_pressed(egui::Key::Enter) {
         if let Some(&first) = found.first() {
             editor.place_entry(first);
@@ -178,6 +178,34 @@ fn objects(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     placing_settings(editor, ui);
 }
 
+/// Searching looks everywhere, as one may not know what an object is for.
+fn placeable(editor: &CelesteMapEditor) -> Vec<usize> {
+    if editor.library_layer.kind().is_none() {
+        return editor.catalog.search(editor.library_layer, &editor.search);
+    }
+    let mut found = editor.catalog.search_all(&[Layer::Entities, Layer::Triggers], &editor.search);
+    if let Some(category) = editor.category.filter(|_| editor.search.is_empty()) {
+        found.retain(|&index| editor.catalog.entries[index].category == Some(category));
+    }
+    found
+}
+
+fn categories(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let current = editor.category.filter(|_| editor.search.is_empty());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        ui.spacing_mut().button_padding.x = 8.0;
+        let all = std::iter::once(None).chain(Category::ALL.into_iter().map(Some));
+        for category in all {
+            let label = category.map_or("All", Category::label);
+            if ui.selectable_label(current == category, label).clicked() {
+                editor.category = category;
+                editor.search.clear();
+            }
+        }
+    });
+}
+
 fn results(editor: &CelesteMapEditor, ui: &mut Ui, found: &[usize], height: f32) -> Option<usize> {
     let started = Instant::now();
     let mut chosen = None;
@@ -193,7 +221,10 @@ fn results(editor: &CelesteMapEditor, ui: &mut Ui, found: &[usize], height: f32)
                     .placing
                     .as_ref()
                     .is_some_and(|p| p.layer == entry.layer && p.name == entry.name);
-                let (row, thumbnail) = list_row(ui, selected, &entry.name, &entry.mods.join(", "));
+                let kind = (entry.layer == Layer::Triggers).then_some("Trigger");
+                let detail = kind.into_iter().chain(entry.mods.iter().map(String::as_str));
+                let detail = detail.collect::<Vec<_>>().join(", ");
+                let (row, thumbnail) = list_row(ui, selected, &entry.name, &detail);
                 let known = editor.catalog.known_preview(index);
                 let preview = known.or_else(|| {
                     let assets = editor.assets.as_ref()?;
@@ -372,7 +403,13 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         }
         let change = egui::ScrollArea::vertical()
             .auto_shrink([false; 2])
-            .show(ui, |ui| form::show(ui, "selection", &fields, &item))
+            .show(ui, |ui| {
+                // What an object says matters more than its other settings.
+                if count == 1 && !editor.read_only() {
+                    texts::show(editor, ui, &item);
+                }
+                form::show(ui, "selection", &fields, &item)
+            })
             .inner;
         if let Some((key, value)) = change {
             editor.set_attribute(&key, value);

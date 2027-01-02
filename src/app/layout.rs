@@ -113,7 +113,7 @@ impl Default for Layout {
         let groups = vec![
             group(&[Panel::Rooms], Side::Left, 3.0),
             group(&[Panel::Map], Side::Left, 1.0),
-            group(&[Panel::Properties], Side::Right, 1.0),
+            group(&[Panel::Properties], Side::Right, 2.0),
             group(&[Panel::Objects, Panel::History, Panel::Test], Side::Right, 1.0),
         ];
         Self { groups, widths: [224.0, 320.0] }

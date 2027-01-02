@@ -167,7 +167,11 @@ fn new_project(editor: &mut CelesteMapEditor, ctx: &egui::Context, mut form: New
                 ui.add(field(text).hint_text(hint));
             });
         }
-        ui.label(RichText::new("Creates a mod with a first room, ready to play").color(TEXT_MUTED));
+        let what = match form.with_map {
+            true => "Creates a mod with a copy of this map",
+            false => "Creates a mod with a first room, ready to play",
+        };
+        ui.label(RichText::new(what).color(TEXT_MUTED));
         ui.add_space(8.0);
         let ready = !form.title.trim().is_empty() && !form.author.trim().is_empty();
         if ui.add_enabled(ready, primary_button("Create project")).clicked() {

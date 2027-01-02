@@ -9,7 +9,8 @@ Summit is a graphical editor for Celeste maps. It reads and writes the game's bi
 - Draws rooms with the game's own tiles, decals and sprites, and runs the Lönn plugins of installed mods
 - Brushes, shapes and fills with autotiling, for both tile layers
 - Takes any part of a room, tiles and objects together, to move or repeat it
-- Finds objects by what players call them: `spike ball` gives Crystal Spinners
+- Finds objects by what players call them: `spike ball` gives Crystal Spinners, or by what they are for, such as Text, Hazards or Camera
+- Writes what characters and triggers say, with who speaks and with which face, and keeps it in the mod
 - Edits one object or fifty at once, with handles on the map and every setting explained
 - Lists what a room is made of, and selects every object of a kind in one click
 - Groups objects the way Lönn does, lines them up and spaces them evenly
