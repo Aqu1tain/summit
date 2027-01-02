@@ -1,7 +1,22 @@
 use eframe::egui::vec2;
 use summit::app::{Action, CelesteMapEditor};
+use summit::data::assets::config_dir;
+
+/// An error that stops the program is written next to the settings, as apps have no terminal.
+fn keep_last_error() {
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |error| {
+        usual(error);
+        let trace = std::backtrace::Backtrace::force_capture();
+        let report = format!("Summit {}\n{error}\n{trace}\n", env!("CARGO_PKG_VERSION"));
+        if let Some(folder) = config_dir() {
+            let _ = std::fs::write(folder.join("last-error.txt"), report);
+        }
+    }));
+}
 
 fn main() {
+    keep_last_error();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     eframe::run_native(
         "Summit",
