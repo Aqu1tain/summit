@@ -574,6 +574,10 @@ impl Session {
         rect.center_top() + vec2(0.0, 14.0)
     }
 
+    fn tab(&self, panel: Panel) -> Pos2 {
+        self.editor.docks.tab_of(panel).unwrap().center()
+    }
+
     fn carry(&mut self, from: Pos2, to: Pos2) {
         self.button(from, PointerButton::Primary, true);
         self.frame(vec![Event::PointerMoved(from + (to - from) * 0.5)]);
@@ -616,20 +620,13 @@ fn panels_close_fold_and_come_back() {
     session.frame(vec![]);
     session.frame(vec![]);
     let map = session.editor.docks.rect_of(Panel::Map).unwrap();
-    let (fold, close) = (map.min + vec2(16.0, 14.0), map.right_top() + vec2(-16.0, 14.0));
-    for spot in [fold, close] {
-        session.button(spot, PointerButton::Primary, true);
-        session.button(spot, PointerButton::Primary, false);
-    }
-    let placed = session.editor.layout.get(Panel::Map);
-    assert!(placed.folded);
+    session.click(map.min + vec2(16.0, 14.0));
+    assert!(session.editor.layout.group(Panel::Map).folded);
     session.frame(vec![]);
     let map = session.editor.docks.rect_of(Panel::Map).unwrap();
     assert!(map.height() < 30.0);
-    let close = map.right_top() + vec2(-16.0, 14.0);
-    session.button(close, PointerButton::Primary, true);
-    session.button(close, PointerButton::Primary, false);
-    assert!(!session.editor.layout.get(Panel::Map).open);
+    session.click(map.right_top() + vec2(-16.0, 14.0));
+    assert!(!session.editor.layout.is_open(Panel::Map));
     assert_eq!(session.editor.layout.on(Side::Left), [Panel::Rooms]);
 }
 
@@ -637,13 +634,55 @@ fn panels_close_fold_and_come_back() {
 fn a_side_without_panels_takes_them_back() {
     let mut session = Session::with_tool("empty-side", Tool::Select);
     for panel in [Panel::Rooms, Panel::Map] {
-        session.editor.layout.get_mut(panel).open = false;
+        session.editor.layout.close(panel);
     }
     session.frame(vec![]);
     session.frame(vec![]);
     let edge = session.editor.canvas_rect.left_center() + vec2(10.0, 0.0);
     session.carry(session.header(Panel::Properties), edge);
     assert_eq!(session.editor.layout.on(Side::Left), [Panel::Properties]);
+}
+
+#[test]
+fn panels_dropped_on_each_other_become_tabs() {
+    let mut session = Session::with_tool("tabs", Tool::Select);
+    session.frame(vec![]);
+    session.frame(vec![]);
+    let onto = session.editor.docks.rect_of(Panel::Properties).unwrap().center();
+    session.carry(session.tab(Panel::Map), onto);
+    let layout = &session.editor.layout;
+    assert_eq!(layout.group(Panel::Map).open(), [Panel::Properties, Panel::Map]);
+    assert_eq!(layout.on(Side::Right), [Panel::Map, Panel::Objects]);
+
+    session.frame(vec![]);
+    session.click(session.tab(Panel::Properties));
+    assert_eq!(session.editor.layout.on(Side::Right), [Panel::Properties, Panel::Objects]);
+
+    let over_map = session.editor.canvas_rect.center();
+    session.carry(session.tab(Panel::History), over_map);
+    assert_eq!(session.editor.layout.floating().len(), 1);
+    assert_eq!(session.editor.layout.group(Panel::Objects).open(), [Panel::Objects]);
+
+    session.frame(vec![]);
+    session.carry(session.tab(Panel::Rooms), over_map + vec2(0.0, 40.0));
+    assert_eq!(session.editor.layout.group(Panel::Rooms).open(), [Panel::History, Panel::Rooms]);
+    session.frame(vec![]);
+    let bar = session.editor.layout.floating()[0].1.right_top() + vec2(-60.0, 14.0);
+    let rest = session.editor.docks.rect_of(Panel::Objects).unwrap();
+    session.carry(bar, rest.center_bottom() - vec2(0.0, 6.0));
+    assert_eq!(session.editor.layout.on(Side::Right), [Panel::Properties, Panel::Objects, Panel::Rooms]);
+    assert!(session.editor.layout.group(Panel::Rooms).has(Panel::History));
+}
+
+#[test]
+fn a_tab_leaves_its_group_for_the_place_above() {
+    let mut session = Session::with_tool("split", Tool::Select);
+    session.frame(vec![]);
+    session.frame(vec![]);
+    let group = session.editor.docks.rect_of(Panel::Objects).unwrap();
+    session.carry(session.tab(Panel::History), group.center_top() + vec2(0.0, 6.0));
+    let right = session.editor.layout.on(Side::Right);
+    assert_eq!(right, [Panel::Properties, Panel::History, Panel::Objects]);
 }
 
 #[test]
@@ -657,7 +696,7 @@ fn history_goes_to_any_step() {
     }
     let end = session.item(REFILL).clone();
     let steps = session.editor.map.as_ref().unwrap().history.past().len();
-    session.editor.layout.get_mut(Panel::History).open = true;
+    session.editor.layout.show(Panel::History);
     session.frame(vec![]);
     session.editor.go_to_step(0);
     assert_eq!(session.item(REFILL)["x"], start);

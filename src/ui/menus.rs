@@ -226,9 +226,12 @@ fn play(editor: &CelesteMapEditor) -> Vec<Entry> {
 /// Panels that are shown, and how to bring the closed ones back.
 fn window(editor: &CelesteMapEditor) -> Vec<Entry> {
     let toggle = |panel: Panel| {
-        check(panel.title(), editor.layout.get(panel).open, move |editor, _| {
-            let placed = editor.layout.get_mut(panel);
-            placed.open = !placed.open;
+        check(panel.title(), editor.layout.is_open(panel), move |editor, _| {
+            // Behind the others, a panel is brought to the front rather than closed.
+            match editor.layout.group(panel).front() == Some(panel) {
+                true => editor.layout.close(panel),
+                false => editor.layout.show(panel),
+            }
         })
     };
     let mut entries: Vec<Entry> = Panel::ALL.into_iter().map(toggle).collect();
