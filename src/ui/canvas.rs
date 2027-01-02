@@ -343,12 +343,14 @@ fn draw_room(
 }
 
 fn draw_tiles(batch: &mut Batch, grid: &TileGrid, fallback: Color32, time: Option<f32>) {
-    for (rect, image) in grid.filled_cells(batch.visible()) {
-        match image {
-            Some(image) => batch.image(image),
-            None => batch.rect(rect, fallback),
+    batch.in_any_order(|batch| {
+        for (rect, image) in grid.filled_cells(batch.visible()) {
+            match image {
+                Some(image) => batch.image(image),
+                None => batch.rect(rect, fallback),
+            }
         }
-    }
+    });
     batch.images(grid.standing.iter().map(|standing| standing.at(time.unwrap_or_default())));
 }
 

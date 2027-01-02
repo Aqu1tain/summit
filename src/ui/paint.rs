@@ -4,20 +4,29 @@ use eframe::egui::{Color32, Painter, Rect, Shape, TextureId};
 use crate::app::camera::Camera;
 use crate::data::celeste_atlas::Image;
 
-/// Merges consecutive quads sharing a texture into one mesh, keeping their order.
+/// Merges quads sharing a texture into one mesh, keeping their order unless told otherwise.
 pub struct Batch {
     camera: Camera,
     visible: Rect,
     meshes: Vec<Mesh>,
+    /// First mesh of the quads drawn in any order, if that is what is going on.
+    unordered_from: Option<usize>,
 }
 
 impl Batch {
     pub fn new(camera: Camera, visible: Rect) -> Self {
-        Self { camera, visible, meshes: Vec::new() }
+        Self { camera, visible, meshes: Vec::new(), unordered_from: None }
     }
 
     pub fn visible(&self) -> Rect {
         self.visible
+    }
+
+    /// For quads that never overlap, such as tiles: one mesh per texture is enough.
+    pub fn in_any_order(&mut self, draw: impl FnOnce(&mut Self)) {
+        self.unordered_from = Some(self.meshes.len());
+        draw(self);
+        self.unordered_from = None;
     }
 
     pub fn rect(&mut self, rect: Rect, color: Color32) {
@@ -47,6 +56,14 @@ impl Batch {
     }
 
     fn mesh(&mut self, texture_id: TextureId) -> &mut Mesh {
+        if let Some(first) = self.unordered_from {
+            let same = self.meshes[first..].iter().position(|mesh| mesh.texture_id == texture_id);
+            let at = same.map_or(self.meshes.len(), |at| first + at);
+            if same.is_none() {
+                self.meshes.push(Mesh::with_texture(texture_id));
+            }
+            return &mut self.meshes[at];
+        }
         if self.meshes.last().map(|m| m.texture_id) != Some(texture_id) {
             self.meshes.push(Mesh::with_texture(texture_id));
         }
@@ -77,5 +94,31 @@ pub fn paint_fitted(painter: &Painter, images: &[Image], target: Rect) {
         let mut mesh = Mesh::with_texture(image.texture_id);
         push_quad(&mut mesh, image, corners);
         painter.add(Shape::mesh(mesh));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::{pos2, vec2, Pos2};
+
+    fn image(texture: u64) -> Image {
+        Image {
+            texture_id: TextureId::User(texture),
+            uv: Rect::NOTHING,
+            corners: [Pos2::ZERO; 4],
+            tint: Color32::WHITE,
+        }
+    }
+
+    #[test]
+    fn tiles_of_two_textures_make_two_meshes() {
+        let visible = Rect::from_min_size(pos2(0.0, 0.0), vec2(8.0, 8.0));
+        let mut batch = Batch::new(Camera::default(), visible);
+        let alternate = [1, 2, 1, 2, 1].map(image);
+        alternate.iter().for_each(|image| batch.image(image));
+        assert_eq!(batch.meshes.len(), 5);
+        batch.in_any_order(|batch| alternate.iter().for_each(|image| batch.image(image)));
+        assert_eq!(batch.meshes.len(), 7);
     }
 }
