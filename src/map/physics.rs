@@ -350,6 +350,24 @@ impl Flight {
     }
 }
 
+/// A jump to the right until she is as low as she was, with some of the usual gravity.
+pub fn arc(gravity: f32) -> Vec<Vec2> {
+    let (mut at, mut speed, mut rising) = (Vec2::ZERO, vec2(MAX_RUN + 40.0, -105.0), JUMP_HOLD);
+    let mut points = vec![at];
+    while at.y <= 0.0 && points.len() < FRAMES * 2 {
+        let light = if speed.y.abs() < HALF_GRAVITY_BELOW { 0.5 } else { 1.0 };
+        speed.x = approach(speed.x, MAX_RUN, AIR_REDUCTION * STEP);
+        speed.y = approach(speed.y, MAX_FALL * gravity, GRAVITY * light * gravity * STEP);
+        if rising > 0.0 {
+            speed.y = speed.y.min(-105.0);
+        }
+        rising -= STEP;
+        at += speed * STEP;
+        points.push(at);
+    }
+    points
+}
+
 /// Everywhere she can be with these flights and a dash at any time, by cells of the room.
 pub fn reach(launches: &[Launch], ground: &Ground) -> BTreeSet<(i32, i32)> {
     let mut reached = BTreeSet::new();
@@ -500,5 +518,11 @@ mod tests {
             reach(&launches, &open()).into_iter().map(|(y, _)| -y).max().unwrap()
         };
         assert!(far(true) > far(false) + 8);
+    }
+
+    #[test]
+    fn jumps_last_longer_in_space() {
+        let far = |gravity: f32| arc(gravity).last().unwrap().x;
+        assert!(far(0.6) > far(1.0) * 1.3);
     }
 }

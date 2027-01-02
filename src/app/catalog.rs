@@ -129,14 +129,21 @@ impl Catalog {
             entry.layer.kind().is_some() && !of_mod && entry.item["__name"] == id
         };
         let alike: Vec<usize> = (0..self.entries.len()).filter(|&index| of_game(&self.entries[index])).collect();
-        Some(&self.entries[families::most_usual(&alike, &self.entries)?])
+        // Those that are named like the object come before others made from it.
+        let wanted = simplify(id);
+        let named: Vec<usize> =
+            alike.iter().copied().filter(|&index| simplify(&self.entries[index].name).contains(&wanted)).collect();
+        let among = if named.is_empty() { alike } else { named };
+        Some(&self.entries[families::most_usual(&among, &self.entries)?])
     }
 
     /// The object with the settings it lacks, as maps leave out those that were never changed.
     pub fn completed(&self, layer: Layer, item: &Value) -> Value {
         const OWN: [&str; 7] = ["x", "y", "width", "height", "id", "originX", "originY"];
         let mut completed = item.clone();
-        let entry = self.entries.iter().find(|e| e.layer == layer && e.item["__name"] == item["__name"]);
+        let id = item["__name"].as_str().unwrap_or_default();
+        let first = || self.entries.iter().find(|e| e.layer == layer && e.item["__name"] == id);
+        let entry = self.usual(id).filter(|entry| entry.layer == layer).or_else(first);
         let usual = entry.filter(|_| layer.kind().is_some()).and_then(|entry| entry.item.as_object());
         for (key, value) in usual.into_iter().flatten() {
             let fits = !key.starts_with('_') && !OWN.contains(&key.as_str()) && !value.is_object();
@@ -153,8 +160,10 @@ impl Catalog {
         if layer.kind().is_none() {
             return decal_name(item["texture"].as_str().unwrap_or("Decal"));
         }
-        let entry = self.entries.iter().find(|e| e.layer == layer && e.item["__name"] == name);
-        entry.map_or_else(|| name.to_string(), |entry| entry.name.clone())
+        let alike = self.entries.iter().filter(|e| e.layer == layer && e.item["__name"] == name);
+        // The variant with the most settings in common, the first of them when several do.
+        let best = alike.rev().max_by_key(|entry| entry.in_common_with(item));
+        best.map_or_else(|| name.to_string(), |entry| entry.name.clone())
     }
 
     pub fn forget_previews(&self) {
@@ -283,6 +292,13 @@ fn decal(path: String, layer: Layer) -> Entry {
 }
 
 impl Entry {
+    /// How many settings an object has as in this entry. Maps leave out those that are off.
+    fn in_common_with(&self, item: &Value) -> usize {
+        let off = |value: &Value| value == false || value == 0 || value == "";
+        let settings = self.item.as_object().into_iter().flatten();
+        settings.filter(|(key, value)| item[key.as_str()] == **value || item[key.as_str()].is_null() && off(value)).count()
+    }
+
     fn score(&self, query: &str) -> Option<u32> {
         let name = simplify(&self.name);
         if name == query {
@@ -405,6 +421,23 @@ pub(crate) mod tests {
         assert_eq!(completed, json!({ "__name": "refill", "x": 40, "twoDash": true, "oneUse": false }));
         let unknown = json!({ "__name": "strange", "x": 1 });
         assert_eq!(catalog.completed(Layer::Entities, &unknown), unknown);
+    }
+
+    #[test]
+    fn objects_are_named_by_their_settings() {
+        let berry = |name: &str, moon: bool, winged: bool| {
+            let item = json!({ "__name": "strawberry", "moon": moon, "winged": winged });
+            Entry { item, ..named("strawberry", name, Layer::Entities) }
+        };
+        let entries =
+            vec![berry("Moonberry", true, false), berry("Strawberry", false, false), berry("Strawberry (Winged)", false, true)];
+        let catalog = Catalog::of(entries);
+        let name = |item: Value| catalog.name_of(Layer::Entities, &item);
+        assert_eq!(name(json!({ "__name": "strawberry", "x": 8 })), "Strawberry");
+        assert_eq!(name(json!({ "__name": "strawberry", "moon": true })), "Moonberry");
+        assert_eq!(name(json!({ "__name": "strawberry", "winged": true })), "Strawberry (Winged)");
+        assert_eq!(catalog.usual("strawberry").unwrap().name, "Strawberry");
+        assert_eq!(catalog.completed(Layer::Entities, &json!({ "__name": "strawberry" }))["moon"], false);
     }
 
     fn names(layer: Layer, query: &str) -> Vec<String> {

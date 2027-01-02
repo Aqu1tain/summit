@@ -472,13 +472,20 @@ fn tint(style: &Value) -> Color32 {
 
 /// How hard the wind blows across a room, in pixels per second.
 pub fn wind(level: &Value) -> f32 {
-    match level["windPattern"].as_str().unwrap_or_default() {
-        "Left" | "LeftOnOff" | "LeftOnOffFast" | "LeftGemsOnly" | "Alternating" => -400.0,
-        "Right" | "RightOnOff" | "RightOnOffFast" => 400.0,
-        "LeftStrong" => -800.0,
-        "RightStrong" => 800.0,
-        "RightCrazy" => 1200.0,
-        _ => 0.0,
+    wind_of(level["windPattern"].as_str().unwrap_or_default()).x
+}
+
+pub fn wind_of(pattern: &str) -> Vec2 {
+    match pattern {
+        "Left" | "LeftOnOff" | "LeftOnOffFast" | "LeftGemsOnly" | "Alternating" => vec2(-400.0, 0.0),
+        "Right" | "RightOnOff" | "RightOnOffFast" => vec2(400.0, 0.0),
+        "LeftStrong" => vec2(-800.0, 0.0),
+        "RightStrong" => vec2(800.0, 0.0),
+        "RightCrazy" => vec2(1200.0, 0.0),
+        "Up" => vec2(0.0, -400.0),
+        "Down" => vec2(0.0, 300.0),
+        "Space" => vec2(0.0, -600.0),
+        _ => Vec2::ZERO,
     }
 }
 

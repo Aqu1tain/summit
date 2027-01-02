@@ -17,7 +17,7 @@ use crate::map::room::{Objects, Room, TileGrid, TILE_PX};
 use crate::map::rooms;
 use crate::map::styles::Side;
 use crate::map::tentacles::Hair;
-use crate::ui::{overlays, picture, plans};
+use crate::ui::{overlays, picture, plans, trying};
 use crate::ui::paint::Batch;
 use crate::ui::theme::{self, ACCENT, CANVAS, TEXT};
 use crate::ui::tools::{self, edges_at, Gesture, Tool};
@@ -236,6 +236,7 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     draw_selection(editor, painter);
     draw_chosen_area(editor, painter);
     draw_gesture(editor, painter);
+    trying::draw(editor, painter);
     if editor.read_only() {
         let text = "Reference, nothing changes here. Copy what you need, Tab goes back to your map";
         overlays::banner(painter, text);

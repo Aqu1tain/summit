@@ -28,4 +28,5 @@ pub mod tilesets;
 pub mod toolbar;
 pub mod tools;
 pub mod transitions;
+pub mod trying;
 pub mod widgets;

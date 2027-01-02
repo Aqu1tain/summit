@@ -983,3 +983,16 @@ fn a_menu_closes_without_touching_the_map() {
     session.click(session.at(8.0, 8.0));
     assert!(session.editor.context.is_none() && !session.is_modified());
 }
+
+#[test]
+fn a_setting_under_the_mouse_is_shown_on_the_map() {
+    let mut session = Session::with_tool("trying", Tool::Rooms);
+    let underwater = session.place_of("Underwater");
+    assert!(!session.frame(vec![]).contains("Underwater: on"));
+    let shown = session.frame(vec![Event::PointerMoved(underwater)]);
+    assert!(shown.contains("Underwater: on"));
+    assert!(!session.is_modified(), "looking changes nothing");
+    let canvas = session.editor.canvas_rect.center();
+    session.frame(vec![Event::PointerMoved(canvas)]);
+    assert!(!session.frame(vec![]).contains("Underwater: on"));
+}

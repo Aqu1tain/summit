@@ -1,5 +1,5 @@
 use eframe::egui::{
-    self, pos2, vec2, Color32, DragValue, RichText, Sense, TextEdit, TextStyle, Ui,
+    self, pos2, vec2, Color32, Context, DragValue, Id, Rect, RichText, Sense, TextEdit, TextStyle, Ui,
 };
 use serde_json::{json, Value};
 
@@ -24,6 +24,34 @@ const PAIRS: [(&str, &str, &str); 6] = [
 
 type Change = Option<(String, Value)>;
 
+/// What a setting under the mouse would become, for the map to show it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tried {
+    /// The form it is in.
+    pub form: String,
+    pub key: String,
+    pub value: Value,
+    /// Name of the setting and of what it would be.
+    pub says: String,
+}
+
+fn tried_id() -> Id {
+    Id::new("setting under the mouse")
+}
+
+/// The setting under the mouse since the last time this was asked.
+pub fn tried(ctx: &Context) -> Option<Tried> {
+    let tried = ctx.data().get_temp::<Tried>(tried_id());
+    ctx.data().remove::<Tried>(tried_id());
+    tried
+}
+
+fn try_out(ui: &Ui, form: &str, field: &Field, value: Value, name: &str) {
+    let says = format!("{}: {name}", field.label);
+    let tried = Tried { form: form.to_string(), key: field.key.clone(), value, says };
+    ui.data().insert_temp(tried_id(), tried);
+}
+
 /// Edits the attributes of an object. Returns the one that changed.
 pub fn show(ui: &mut Ui, id: &str, fields: &[Field], item: &Value) -> Change {
     let mut change = None;
@@ -36,9 +64,14 @@ pub fn show(ui: &mut Ui, id: &str, fields: &[Field], item: &Value) -> Change {
             change = change.or(pair_row(ui, label, [field, second], item));
             continue;
         }
+        let top = ui.cursor().min;
         let new = row(ui, &field.label, &field.help, |ui| {
             input(ui, (id, &field.key), field, &item[&field.key])
         });
+        let line = Rect::from_min_size(top, vec2(ui.available_width(), ROW_HEIGHT));
+        if let Some(on) = item[&field.key].as_bool().filter(|_| ui.rect_contains_pointer(line)) {
+            try_out(ui, id, field, (!on).into(), if on { "off" } else { "on" });
+        }
         change = change.or(new.map(|new| (field.key.clone(), new)));
     }
     change
@@ -68,19 +101,19 @@ fn pair_row(ui: &mut Ui, label: &str, fields: [&Field; 2], item: &Value) -> Chan
 
 /// A label, and what it names in the width that is left.
 pub fn row<R>(ui: &mut Ui, label: &str, help: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.horizontal(|ui| {
+    let line = ui.horizontal(|ui| {
         let font = TextStyle::Body.resolve(ui.style());
         let text = ui.painter().layout(label.to_string(), font, TEXT_SECONDARY, LABEL_WIDTH);
         let size = vec2(LABEL_WIDTH, text.size().y.max(ROW_HEIGHT));
-        let (rect, label) = ui.allocate_exact_size(size, Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
         let corner = pos2(rect.left(), rect.center().y - text.size().y / 2.0);
         ui.painter().galley(corner.round(), text);
-        if !help.is_empty() {
-            label.on_hover_text(help);
-        }
         contents(ui)
-    })
-    .inner
+    });
+    if !help.is_empty() {
+        line.response.on_hover_text(help);
+    }
+    line.inner
 }
 
 fn input(ui: &mut Ui, id: (&str, &str), field: &Field, value: &Value) -> Option<Value> {
@@ -173,7 +206,11 @@ fn choice(
         let shown = options.iter().filter(|o| o.label.to_lowercase().contains(&wanted));
         for option in shown {
             let label = if option.label.is_empty() { "Not set" } else { &option.label };
-            if ui.selectable_label(same(&option.value, value), label).clicked() {
+            let line = ui.selectable_label(same(&option.value, value), label);
+            if line.hovered() {
+                try_out(ui, id.0, field, option.value.clone(), label);
+            }
+            if line.clicked() {
                 change = Some(option.value.clone());
                 ui.data().remove::<String>(filter_id);
             }
