@@ -416,21 +416,30 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
                 }
             }
         }
-        let mut fields = fields_of(editor, layer, &item);
+        let completed = editor.catalog.completed(layer, &item);
+        let mut fields = fields_of(editor, layer, &completed);
         if count > 1 {
             fields.retain(|field| field.key != "x" && field.key != "y");
         }
         if layer.kind().is_none() && !same_texture {
             fields.retain(|field| field.key != "texture");
         }
+        let (set, unset): (Vec<Field>, Vec<Field>) =
+            fields.into_iter().partition(|field| !item[&field.key].is_null());
         let change = egui::ScrollArea::vertical()
             .auto_shrink([false; 2])
             .show(ui, |ui| {
                 // What an object says matters more than its other settings.
                 if count == 1 && !editor.read_only() {
-                    texts::show(editor, ui, &item);
+                    texts::show(editor, ui, &completed);
                 }
-                form::show(ui, "selection", &fields, &item)
+                let mut change = form::show(ui, "selection", &set, &item);
+                if !unset.is_empty() {
+                    section(ui, "Not set yet", true, |ui| {
+                        change = change.take().or(form::show(ui, "unset", &unset, &completed));
+                    });
+                }
+                change
             })
             .inner;
         if let Some((key, value)) = change {

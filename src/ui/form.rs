@@ -51,7 +51,9 @@ fn pair(first: &Field, second: &Field) -> Option<&'static str> {
 }
 
 fn pair_row(ui: &mut Ui, label: &str, fields: [&Field; 2], item: &Value) -> Change {
-    row(ui, label, &fields[0].help, |ui| {
+    // What plugins say of X alone would be wrong for both.
+    let help = if ["Position", "Size"].contains(&label) { "" } else { &fields[0].help };
+    row(ui, label, help, |ui| {
         let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
         let mut change = None;
         for field in fields {

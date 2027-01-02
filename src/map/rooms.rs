@@ -16,7 +16,7 @@ pub const SCREEN_SIZE: Vec2 = Vec2::new(320.0, 184.0);
 pub fn add(document: &mut Document, name: &str, bounds: Rect) -> usize {
     let size = bounds.size();
     let spawn = json!({
-        "__name": "player", "id": 0,
+        "__name": "player", "id": 0, "isDefaultSpawn": false,
         "x": tidy_number((size.x / 16.0).floor() * TILE_PX),
         "y": tidy_number((size.y / 16.0).floor() * TILE_PX),
     });

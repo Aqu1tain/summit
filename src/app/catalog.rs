@@ -85,6 +85,21 @@ impl Catalog {
         self.entries.iter().find(|entry| entry.layer == layer && entry.id == id)
     }
 
+    /// The object with the settings it lacks, as maps leave out those that were never changed.
+    pub fn completed(&self, layer: Layer, item: &Value) -> Value {
+        const OWN: [&str; 7] = ["x", "y", "width", "height", "id", "originX", "originY"];
+        let mut completed = item.clone();
+        let entry = self.entries.iter().find(|e| e.layer == layer && e.item["__name"] == item["__name"]);
+        let usual = entry.filter(|_| layer.kind().is_some()).and_then(|entry| entry.item.as_object());
+        for (key, value) in usual.into_iter().flatten() {
+            let fits = !key.starts_with('_') && !OWN.contains(&key.as_str()) && !value.is_object();
+            if fits && !value.is_array() && item[key].is_null() {
+                completed[key] = value.clone();
+            }
+        }
+        completed
+    }
+
     /// Name to show for an object already in a map.
     pub fn name_of(&self, layer: Layer, item: &Value) -> String {
         let name = item["__name"].as_str().unwrap_or_default();
@@ -292,6 +307,18 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn settings_a_map_leaves_out_are_known() {
+        let mut catalog = catalog();
+        catalog.entries[2].item = json!({
+            "__name": "refill", "x": 0, "width": 8, "oneUse": false, "twoDash": false, "_type": "a",
+        });
+        let completed = catalog.completed(Layer::Entities, &json!({ "__name": "refill", "x": 40, "twoDash": true }));
+        assert_eq!(completed, json!({ "__name": "refill", "x": 40, "twoDash": true, "oneUse": false }));
+        let unknown = json!({ "__name": "strange", "x": 1 });
+        assert_eq!(catalog.completed(Layer::Entities, &unknown), unknown);
     }
 
     fn names(layer: Layer, query: &str) -> Vec<String> {

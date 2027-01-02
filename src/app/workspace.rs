@@ -333,7 +333,9 @@ impl CelesteMapEditor {
                 self.edit("Add spawn", |document| {
                     let Some(level) = document.level_mut(room) else { return };
                     let (x, y) = problems::spawn_position(level);
-                    items::add(level, Layer::Entities, json!({ "__name": "player", "x": x, "y": y }));
+                    items::add(level, Layer::Entities, json!({
+                        "__name": "player", "isDefaultSpawn": false, "x": x, "y": y,
+                    }));
                 });
             }
             Fix::Renumber => {
