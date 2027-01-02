@@ -106,39 +106,30 @@ pub struct Choice<'a> {
 
 const PLAIN: &str = "Normal";
 
-/// One choice per part of the name when all variants have the same ones, or else a single one.
+/// One choice per part of the names, or a single one when they cannot be told apart.
 pub fn choices<'a>(family: &Family, entries: &'a [Entry], current: usize) -> Vec<Choice<'a>> {
-    if family.entries.len() < 2 {
-        return Vec::new();
-    }
-    let sides = sides(family, entries);
-    let now = variant(&entries[current].name, sides);
-    (0..sides.max(1))
-        .map(|side| {
-            let mut options: Vec<&str> = Vec::new();
-            for &index in &family.entries {
-                let option = variant(&entries[index].name, sides)[side];
-                if !options.contains(&option) {
-                    options.push(option);
-                }
+    let table = table(family, entries);
+    let Some(now) = family.entries.iter().position(|&index| index == current) else { return Vec::new() };
+    let choice = |side: usize| {
+        let mut options: Vec<&str> = Vec::new();
+        for parts in &table {
+            if !options.contains(&parts[side]) {
+                options.push(parts[side]);
             }
-            Choice { options, chosen: now[side] }
-        })
-        .filter(|choice| choice.options.len() > 1)
-        .collect()
+        }
+        Choice { options, chosen: table[now][side] }
+    };
+    (0..table[now].len()).map(choice).filter(|choice| choice.options.len() > 1).collect()
 }
 
 /// The variant with an option instead of the one on the same side, and as much of the rest as possible.
 pub fn with_option(family: &Family, entries: &[Entry], current: usize, old: &str, new: &str) -> usize {
-    let sides = sides(family, entries);
-    let now = variant(&entries[current].name, sides);
-    let Some(side) = now.iter().position(|part| *part == old) else { return current };
-    let alike = |index: &&usize| {
-        let other = variant(&entries[**index].name, sides);
-        now.iter().zip(&other).filter(|(a, b)| a == b).count()
-    };
-    let fits = family.entries.iter().filter(|index| variant(&entries[**index].name, sides)[side] == new);
-    fits.rev().max_by_key(alike).copied().unwrap_or(current)
+    let table = table(family, entries);
+    let Some(now) = family.entries.iter().position(|&index| index == current) else { return current };
+    let Some(side) = table[now].iter().position(|part| *part == old) else { return current };
+    let alike = |row: &usize| table[now].iter().zip(&table[*row]).filter(|(a, b)| a == b).count();
+    let fits = (0..table.len()).filter(|&row| table[row][side] == new);
+    fits.rev().max_by_key(alike).map_or(current, |row| family.entries[row])
 }
 
 /// Whether a setting only says which variant it is.
@@ -147,19 +138,31 @@ pub fn tells_variants(family: &Family, entries: &[Entry], key: &str) -> bool {
     family.entries.iter().any(|&index| entries[index].item[key] != *first)
 }
 
-/// Number of parts when all variants have as many, or zero.
-fn sides(family: &Family, entries: &[Entry]) -> usize {
-    let mut counts = family.entries.iter().map(|&index| parts(&entries[index].name).len());
-    let first = counts.next().unwrap_or_default();
-    if counts.all(|count| count == first) { first } else { 0 }
-}
-
-fn variant(name: &str, sides: usize) -> Vec<&str> {
-    if sides > 0 {
-        return parts(name);
+/// Parts of each variant, as many for all of them. Some leave out a part that others have,
+/// such as `Steerable`.
+fn table<'a>(family: &Family, entries: &'a [Entry]) -> Vec<Vec<&'a str>> {
+    let names = || family.entries.iter().map(|&index| entries[index].name.as_str());
+    let rows: Vec<Vec<&str>> = names().map(parts).collect();
+    let most = rows.iter().map(Vec::len).max().unwrap_or_default();
+    if most > 0 && rows.iter().all(|row| row.len() == most) {
+        return rows;
     }
-    let (_, variant) = split(name);
-    vec![if variant.is_empty() { PLAIN } else { variant }]
+    let filled = (0..most).filter(|_| rows.iter().all(|row| row.len() + 1 >= most)).find_map(|missing| {
+        let long: Vec<&Vec<&str>> = rows.iter().filter(|row| row.len() == most).collect();
+        let fill = |row: &Vec<&'a str>| {
+            let mut row = row.clone();
+            if row.len() < most {
+                row.insert(missing, PLAIN);
+            }
+            let known = |side: usize| side == missing || long.iter().any(|other| other[side] == row[side]);
+            (0..most).all(known).then_some(row)
+        };
+        rows.iter().map(fill).collect::<Option<Vec<_>>>()
+    });
+    filled.unwrap_or_else(|| {
+        let whole = |name: &'a str| Some(split(name).1).filter(|variant| !variant.is_empty()).unwrap_or(PLAIN);
+        names().map(|name| vec![whole(name)]).collect()
+    })
 }
 
 #[cfg(test)]
@@ -199,6 +202,16 @@ mod tests {
         let choices = choices(&families[0], &entries, 0);
         assert_eq!(choices[0].options, ["Normal", "Two Dashes"]);
         assert_eq!(with_option(&families[0], &entries, 0, "Normal", "Two Dashes"), 1);
+    }
+
+    #[test]
+    fn parts_that_some_variants_leave_out_are_a_choice_too() {
+        let names = ["Block (Up, Fast)", "Block (Up, Steerable, Fast)", "Block (Left, Steerable, Slow)", "Block (Left, Slow)"];
+        let entries: Vec<Entry> = names.into_iter().map(|name| named("a", name, Layer::Entities)).collect();
+        let families = gather(&entries);
+        let options: Vec<_> = choices(&families[0], &entries, 0).into_iter().map(|choice| choice.options).collect();
+        assert_eq!(options, [["Up", "Left"], ["Normal", "Steerable"], ["Fast", "Slow"]]);
+        assert_eq!(with_option(&families[0], &entries, 0, "Normal", "Steerable"), 1);
     }
 
     #[test]

@@ -115,7 +115,10 @@ impl Shelf {
         }
         let mut categories = Category::ALL.map(|category| (category, in_category(editor, layer, category)));
         // Those with nothing common only lead to the rest.
-        categories.sort_by_key(|(_, all)| all.first().is_none_or(|family| family.rank.is_none()));
+        categories.sort_by_key(|(_, all)| {
+            let rank = all.first().and_then(|family| family.rank);
+            (rank.is_none(), rank.filter(|_| layer == Layer::Triggers))
+        });
         for (category, all) in categories {
             if all.is_empty() {
                 continue;
