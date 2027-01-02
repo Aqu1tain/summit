@@ -216,6 +216,12 @@ fn draw(editor: &CelesteMapEditor, painter: &Painter, viewport: Rect) {
     if editor.view.tests {
         overlays::test_summary(editor, painter);
     }
+    if editor.view.links && !player_view {
+        overlays::links(editor, painter);
+    }
+    if !player_view {
+        overlays::start(editor, painter);
+    }
     overlays::trajectories(editor, painter);
     overlays::live_player(editor, painter);
     draw_selection(editor, painter);

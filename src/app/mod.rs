@@ -68,6 +68,8 @@ pub struct ViewOptions {
     pub grid: bool,
     pub labels: bool,
     pub hitboxes: bool,
+    /// Lines from switches to what they open.
+    pub links: bool,
     /// What the game would frame around the cursor, decor included.
     pub player: bool,
     pub tests: bool,
@@ -86,6 +88,7 @@ impl Default for ViewOptions {
             grid: true,
             labels: true,
             hitboxes: false,
+            links: true,
             player: false,
             tests: false,
         }

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::map::document::{child_mut, child_or_insert, number, Document};
+use crate::map::document::{child, child_mut, children, child_or_insert, number, Document};
 
 /// A chapter of the base game, with one map per side.
 #[derive(Debug, PartialEq)]
@@ -69,26 +69,34 @@ pub fn keep_rules(document: &mut Document, stem: &str) {
     }
 }
 
-/// Players appear at the spawn closest to the bottom left of a room in chapters,
-/// but at the first one of the list in mods, unless another is marked.
-fn mark_default_spawn(level: &mut Value) {
+/// Where players appear in the first room: the spawn closest to the bottom left in chapters,
+/// the one marked or else the first of the list in mods.
+pub fn starting_spawn(level: &Value, of_game: bool) -> Option<usize> {
     let bottom = number(level, "height").unwrap_or_default();
+    let entities = children(child(level, "entities")).iter().enumerate();
+    let mut spawns = entities.filter(|(_, entity)| entity["__name"] == "player");
+    if of_game {
+        let away = |spawn: &Value| distance(spawn, bottom);
+        return spawns.min_by(|(_, a), (_, b)| away(a).total_cmp(&away(b))).map(|(index, _)| index);
+    }
+    let first = spawns.clone().next();
+    spawns.find(|(_, spawn)| spawn["isDefaultSpawn"] == true).or(first).map(|(index, _)| index)
+}
+
+fn distance(spawn: &Value, bottom: f32) -> f32 {
+    let at = |key: &str| number(spawn, key).unwrap_or_default();
+    at("x").hypot(at("y") - bottom)
+}
+
+/// Keeps players where the chapter puts them, as mods choose another way.
+fn mark_default_spawn(level: &mut Value) {
+    let Some(start) = starting_spawn(level, true) else { return };
+    let chosen = starting_spawn(level, false);
     let Some(entities) = child_mut(level, "entities") else { return };
     let Some(entities) = entities.get_mut("__children").and_then(Value::as_array_mut) else { return };
-    let mut spawns: Vec<&mut Value> =
-        entities.iter_mut().filter(|entity| entity["__name"] == "player").collect();
-    if spawns.iter().any(|spawn| spawn["isDefaultSpawn"] == true) {
-        return;
-    }
-    let distance = |spawn: &Value| {
-        let at = |key: &str| number(spawn, key).unwrap_or_default();
-        at("x").hypot(at("y") - bottom)
-    };
-    let closest = (0..spawns.len())
-        .min_by(|&a, &b| distance(spawns[a]).total_cmp(&distance(spawns[b])))
-        .filter(|&closest| closest > 0);
-    if let Some(closest) = closest {
-        spawns[closest]["isDefaultSpawn"] = true.into();
+    let marked = entities.iter().any(|entity| entity["isDefaultSpawn"] == true);
+    if !marked && chosen != Some(start) {
+        entities[start]["isDefaultSpawn"] = true.into();
     }
 }
 
@@ -196,6 +204,19 @@ mod tests {
         };
         assert_eq!(marked(vec![spawn(440, 152), spawn(16, 136), spawn(192, 56)]), Some(1));
         assert_eq!(marked(vec![spawn(16, 136), spawn(440, 152)]), None);
+    }
+
+    #[test]
+    fn mods_start_at_the_marked_spawn_or_the_first() {
+        let spawn = |x: i32, marked: bool| json!({ "__name": "player", "x": x, "y": 0, "isDefaultSpawn": marked });
+        let level = |spawns: Vec<Value>| {
+            json!({ "height": 184, "__children": [{ "__name": "entities", "__children": spawns }] })
+        };
+        let plain = level(vec![json!({ "__name": "spring" }), spawn(90, false), spawn(8, false)]);
+        assert_eq!(starting_spawn(&plain, false), Some(1));
+        assert_eq!(starting_spawn(&plain, true), Some(2));
+        assert_eq!(starting_spawn(&level(vec![spawn(8, false), spawn(90, true)]), false), Some(1));
+        assert_eq!(starting_spawn(&level(Vec::new()), false), None);
     }
 
     #[test]

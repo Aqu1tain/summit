@@ -8,6 +8,7 @@ pub mod file;
 pub mod items;
 pub mod physics;
 pub mod light;
+pub mod links;
 pub mod prefabs;
 pub mod problems;
 pub mod room;

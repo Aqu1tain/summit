@@ -1,17 +1,19 @@
 //! Drawings over the map that help judge how it plays.
 
-use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
+use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2};
 
 use crate::app::CelesteMapEditor;
+use crate::map::chapters;
+use crate::map::links;
 use crate::map::document::{child, children, number};
-use crate::map::items::{position, Layer};
+use crate::map::items::{position, ItemId, Layer};
 use crate::map::physics::{self, Hitbox};
 use crate::map::room::Room;
 use crate::map::styles::{self, Side};
 use crate::map::light;
 use crate::map::weather::{self, Quad, Scene};
 use crate::ui::blend::Blended;
-use crate::ui::theme::{counted, RAISED, TEXT};
+use crate::ui::theme::{counted, CANVAS, RAISED, TEXT};
 
 const HITBOX: Color32 = Color32::from_rgb(255, 92, 92);
 const PATHS: [(f32, Color32); 3] = [
@@ -19,6 +21,7 @@ const PATHS: [(f32, Color32); 3] = [
     (0.0, Color32::from_rgb(250, 220, 110)),
     (1.0, Color32::from_rgb(140, 225, 150)),
 ];
+const LINK: Color32 = Color32::from_rgb(190, 150, 255);
 const DEATH: Color32 = Color32::from_rgb(255, 70, 60);
 const TRAIL: Color32 = Color32::from_rgb(120, 200, 255);
 const PAUSE: Color32 = Color32::from_rgb(250, 200, 80);
@@ -71,6 +74,68 @@ pub fn trajectories(editor: &CelesteMapEditor, painter: &Painter) {
             }
         }
     }
+}
+
+/// Lines from switches to what they open: those of the current room, and everything
+/// that shares a flag with the selected objects, in any room.
+pub fn links(editor: &CelesteMapEditor, painter: &Painter) {
+    let Some(map) = &editor.map else { return };
+    let center = |room: usize, id: ItemId| {
+        let objects = map.rooms.get(room)?.known_objects()?;
+        let item = objects.items.iter().find(|item| item.id == id)?;
+        map.rooms[room].shows(id, &editor.groups.hidden).then(|| item.rect.center())
+    };
+    let chosen = |room: usize, id: ItemId| {
+        room == editor.selection.room && editor.selection.parts.iter().any(|part| part.item == id)
+    };
+    let here = editor.current_room;
+    if let Some(room) = map.rooms.get(here) {
+        for (from, to) in links::in_room(&room.level) {
+            let strong = chosen(here, from) || chosen(here, to);
+            if let Some((from, to)) = center(here, from).zip(center(here, to)) {
+                arrow(editor, painter, from, to, strong);
+            }
+        }
+    }
+    for (id, item) in editor.selected_items() {
+        let flags = links::flags(item);
+        let Some(from) = center(editor.selection.room, id).filter(|_| !flags.is_empty()) else { continue };
+        for (index, room) in map.rooms.iter().enumerate().filter(|(index, _)| *index != here) {
+            let ends = links::using(&room.level, &flags).into_iter().filter_map(|id| center(index, id));
+            ends.for_each(|to| arrow(editor, painter, from, to, true));
+        }
+    }
+}
+
+fn arrow(editor: &CelesteMapEditor, painter: &Painter, from: Pos2, to: Pos2, strong: bool) {
+    let [from, to] = [from, to].map(|end| editor.camera.to_screen(end));
+    if from.distance(to) < 12.0 || !Rect::from_two_pos(from, to).intersects(painter.clip_rect()) {
+        return;
+    }
+    let (width, color) = if strong { (2.5, Color32::WHITE) } else { (1.5, LINK) };
+    painter.line_segment([from, to], Stroke::new(width + 2.0, Color32::from_black_alpha(150)));
+    painter.add(Shape::dashed_line(&[from, to], Stroke::new(width, color), 6.0, 4.0));
+    let [left, right] = links::arrow_head(from.to_vec2(), to.to_vec2(), 9.0);
+    painter.add(Shape::convex_polygon(vec![to, left.to_pos2(), right.to_pos2()], color, Stroke::none()));
+}
+
+/// Marks where a new game starts.
+pub fn start(editor: &CelesteMapEditor, painter: &Painter) {
+    let Some(map) = &editor.map else { return };
+    let index = map.first_room();
+    let Some(room) = map.rooms.get(index).filter(|_| editor.view.all_rooms || index == editor.current_room) else {
+        return;
+    };
+    let Some(spawn) = chapters::starting_spawn(&room.level, editor.is_game_map()) else { return };
+    let Some(spawn) = children(child(&room.level, Layer::Entities.element())).get(spawn) else { return };
+    let above = editor.camera.to_screen(room.bounds.min + position(spawn) - Vec2::new(0.0, 20.0));
+    let galley = painter.layout_no_wrap("Start".to_string(), FontId::proportional(12.0), CANVAS);
+    let plate = galley.size() + Vec2::new(12.0, 6.0);
+    let plate = Rect::from_min_size(above - Vec2::new(plate.x / 2.0, plate.y + 6.0), plate);
+    let tip = [Vec2::new(-5.0, -7.0), Vec2::new(5.0, -7.0), Vec2::ZERO].map(|corner| above + corner);
+    painter.add(Shape::convex_polygon(tip.to_vec(), TEXT, Stroke::none()));
+    painter.rect_filled(plate, 4.0, TEXT);
+    painter.galley(plate.center() - galley.size() / 2.0, galley);
 }
 
 /// Deaths, paths and hesitations of every recorded test.
