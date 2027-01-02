@@ -181,12 +181,18 @@ impl MapFile {
             };
             old[at].take()
         };
-        self.rooms = self
-            .document
-            .levels
-            .iter()
-            .enumerate()
-            .map(|(i, level)| reuse(i, level).unwrap_or_else(|| Room::parse(level.clone(), assets)))
+        let levels = self.document.levels.iter().enumerate();
+        let kept: Vec<Option<Room>> = levels.map(|(i, level)| reuse(i, level)).collect();
+        let same_count = kept.len() == old.len();
+        let rooms = kept.into_iter().zip(&self.document.levels).enumerate();
+        self.rooms = rooms
+            .map(|(i, (kept, level))| {
+                let before = old.get_mut(i).filter(|_| same_count).and_then(Option::take);
+                kept.unwrap_or_else(|| match before {
+                    Some(before) => before.changed(level.clone(), assets),
+                    None => Room::parse(level.clone(), assets),
+                })
+            })
             .collect();
     }
 }

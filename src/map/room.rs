@@ -105,6 +105,24 @@ impl Room {
         }
     }
 
+    /// The room after a change, keeping the tiles already drawn when they are the same.
+    pub fn changed(self, level: Arc<Value>, assets: Option<&CelesteAssets>) -> Self {
+        let same = |key: &str| self.level[key] == level[key];
+        let same_tiles = ["solids", "bg"].iter().all(|name| child(&self.level, name) == child(&level, name));
+        let same_place = ["x", "y", "width", "height"].into_iter().all(same);
+        if !(same_tiles && same_place) {
+            return Self::parse(level, assets);
+        }
+        Self {
+            name: room_name(&level).to_string(),
+            fg_decals: place_decals(&level, Layer::FgDecals, self.bounds.min, assets),
+            bg_decals: place_decals(&level, Layer::BgDecals, self.bounds.min, assets),
+            objects: OnceCell::new(),
+            level,
+            ..self
+        }
+    }
+
     /// Follows a change of tiles only, without asking plugins again.
     pub fn with_new_tiles(mut self, level: Arc<Value>, assets: Option<&CelesteAssets>) -> Self {
         self.fg = TileGrid::parse(&level, TileLayer::Foreground, self.bounds, assets);

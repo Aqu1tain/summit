@@ -579,6 +579,40 @@ local function recordFakeTiles(room, x, y, tiles, layer, offsetX, offsetY, tint)
     }})}
 end
 
+local TILES_KEPT = 32
+
+-- Moving an object leaves the tiles of a room alone, and they take long to read.
+local function rememberTiles(struct)
+    local decode, resize = struct.decode, struct.resize
+    local known, count = {}, 0
+
+    struct.decode = function(data)
+        local text = type(data) == "table" and data.innerText or ""
+
+        if not known[text] then
+            if count == TILES_KEPT then
+                known, count = {}, 0
+            end
+
+            known[text] = {tiles = decode(data), sizes = {}}
+            count = count + 1
+        end
+
+        return known[text]
+    end
+
+    struct.resize = function(entry, width, height, default)
+        if not entry.sizes then
+            return resize(entry, width, height, default)
+        end
+
+        local size = width .. "x" .. height
+        entry.sizes[size] = entry.sizes[size] or resize(entry.tiles, width, height, default)
+
+        return entry.sizes[size]
+    end
+end
+
 function host.load(mods)
     modHandler = require("mods")
     modHandler.mountMod = function() return false end
@@ -619,6 +653,9 @@ function host.load(mods)
 
     entities, triggers, effects = require("entities"), require("triggers"), require("effects")
     roomStruct, entityStruct = require("structs.room"), require("structs.entity")
+
+    rememberTiles(require("structs.tiles"))
+    rememberTiles(require("structs.object_tiles"))
 
     entities.initDefaultRegistry()
     triggers.initDefaultRegistry()
