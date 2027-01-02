@@ -9,6 +9,7 @@ It draws rooms as the game does, finds objects by what players call them, and pl
 Celeste is needed for tiles and sprites, and [Everest](https://everestapi.github.io/) to play maps from the editor.
 
 **Good to know**
-- Summit was used and checked on macOS. The Windows and Linux versions pass the same automatic tests, but nobody has used them yet. Please [report](https://github.com/Aqu1tain/summit/issues) what goes wrong.
+- The macOS version is for Apple silicon.
+- Summit was made and used on macOS. The Windows and Linux versions pass the same automatic tests and open maps, but only in emulators: nobody has used them on a real PC yet, and playing from the editor was not tried there. Please [report](https://github.com/Aqu1tain/summit/issues) what goes wrong.
 - Everest did not support Celeste 1.5 when this came out, playing from the editor needs 1.4.
 - Translations have not been read by native speakers, corrections are welcome.
