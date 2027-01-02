@@ -17,11 +17,10 @@ use crate::plugins::Field;
 use crate::app::workspace::Dialog;
 use crate::ui::{decor, form, icons};
 use crate::ui::paint::paint_fitted;
-use crate::ui::theme::{bar_frame, HOVERED, PANEL, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
+use crate::ui::theme::{HOVERED, RAISED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use crate::ui::tools::{self, Tool};
 use crate::ui::widgets::{icon_button, paint_text, row, search, section};
 
-const WIDTH: f32 = 296.0;
 const ROW_HEIGHT: f32 = 40.0;
 const CONTENTS_ROW: f32 = 32.0;
 const MANY_TILESETS: usize = 30;
@@ -29,26 +28,24 @@ const THUMBNAIL: f32 = 32.0;
 const PREVIEW_BUDGET: Duration = Duration::from_millis(4);
 
 /// What goes with the current tool: tiles to draw, objects to place or settings to change.
-pub fn side_panel(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
-    if editor.map.is_none() {
-        return;
+pub fn properties(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    match editor.tool {
+        Tool::Place => objects(editor, ui),
+        Tool::Rooms => room_settings(editor, ui),
+        Tool::Select => selection(editor, ui),
+        Tool::Area => area_panel(editor, ui),
+        Tool::Decor => decor::panel(editor, ui),
+        _ => tilesets(editor, ui),
     }
-    let margin = egui::style::Margin::symmetric(16.0, 12.0);
-    egui::SidePanel::right("library")
-        .frame(bar_frame().fill(PANEL).inner_margin(margin))
-        .resizable(false)
-        .default_width(WIDTH)
-        .show(ctx, |ui| {
-            ui.set_width(WIDTH);
-            match editor.tool {
-                Tool::Place => objects(editor, ui),
-                Tool::Rooms => room_settings(editor, ui),
-                Tool::Select => selection(editor, ui),
-                Tool::Area => area_panel(editor, ui),
-                Tool::Decor => decor::panel(editor, ui),
-                _ => tilesets(editor, ui),
-            }
-        });
+}
+
+/// What the room is made of, with the groups and prefabs at hand.
+pub fn objects_of_room(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+        group_list(editor, ui);
+        prefab_list(editor, ui);
+        room_contents(editor, ui);
+    });
 }
 
 pub fn title(ui: &mut Ui, text: &str) {
@@ -293,7 +290,7 @@ pub fn fields_of(editor: &CelesteMapEditor, layer: Layer, item: &Value) -> Vec<F
 fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let selected = editor.selected_items();
     let Some(&(first_id, first)) = selected.first() else {
-        nothing_selected(editor, ui);
+        room_settings(editor, ui);
         return;
     };
     let alike = selected.iter().all(|(id, item)| {
@@ -323,7 +320,7 @@ fn selection(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         ui.label(RichText::new(id).color(TEXT_MUTED).small());
     }
     let mut run: Option<fn(&mut CelesteMapEditor)> = None;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         let mut add = |icon, label, keys, action| {
             if icon_button(ui, icon, label, keys).clicked() {
@@ -422,18 +419,6 @@ fn arrange_buttons(editor: &mut CelesteMapEditor, ui: &mut Ui) {
                 editor.arrange(arrangement);
             }
         }
-    });
-}
-
-fn nothing_selected(editor: &mut CelesteMapEditor, ui: &mut Ui) {
-    let Some(room) = editor.current_room() else { return };
-    let name = format!("Room {}", room.name);
-    title(ui, &name);
-    ui.label(RichText::new("Click an object to change it, or drag around several").color(TEXT_MUTED));
-    egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
-        group_list(editor, ui);
-        prefab_list(editor, ui);
-        room_contents(editor, ui);
     });
 }
 
@@ -548,18 +533,9 @@ fn room_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let count = editor.selected_rooms().len();
     title(ui, &if count > 1 { format!("{count} rooms") } else { format!("Room {}", room.name) });
     let level = room.level.clone();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        if icon_button(ui, icons::DUPLICATE, "Duplicate", "Cmd D").clicked() {
-            editor.duplicate_rooms();
-        }
-        if icon_button(ui, icons::COPY, "Copy", "Cmd C").clicked() {
-            tools::copy(editor, ui.ctx());
-        }
-        if icon_button(ui, icons::DELETE, "Delete", "Delete").clicked() {
-            editor.delete_rooms();
-        }
-    });
+    if editor.tool == Tool::Rooms {
+        room_actions(editor, ui);
+    }
     if count > 1 {
         ui.label("Changes apply to every selected room");
     }
@@ -584,6 +560,21 @@ fn room_settings(editor: &mut CelesteMapEditor, ui: &mut Ui) {
         };
         editor.set_room_attribute(&key, value);
     }
+}
+
+fn room_actions(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        if icon_button(ui, icons::DUPLICATE, "Duplicate", "Cmd D").clicked() {
+            editor.duplicate_rooms();
+        }
+        if icon_button(ui, icons::COPY, "Copy", "Cmd C").clicked() {
+            tools::copy(editor, ui.ctx());
+        }
+        if icon_button(ui, icons::DELETE, "Delete", "Delete").clicked() {
+            editor.delete_rooms();
+        }
+    });
 }
 
 fn with_room_defaults(level: &Value) -> Value {

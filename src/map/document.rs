@@ -129,6 +129,22 @@ impl History {
         Some(document)
     }
 
+    /// What was done, undone changes included, from first to last.
+    pub fn steps(&self) -> impl Iterator<Item = &str> {
+        self.past.iter().chain(self.future.iter().rev()).map(|version| version.label.as_str())
+    }
+
+    /// Undoes or redoes until this many changes are left.
+    pub fn go_to(&mut self, step: usize, current: &Document) -> Option<Document> {
+        let mut reached = None;
+        while self.past.len() != step {
+            let from = reached.as_ref().unwrap_or(current);
+            let next = if self.past.len() > step { self.undo(from) } else { self.redo(from) };
+            reached = Some(next?);
+        }
+        reached
+    }
+
     pub fn past(&self) -> &[Version] {
         &self.past
     }
@@ -231,5 +247,22 @@ mod tests {
         history.begin("Move", &current);
         current.levels.clear();
         assert!(history.cancel().unwrap().is_same(&original));
+    }
+
+    #[test]
+    fn any_step_can_be_reached() {
+        let mut history = History::default();
+        let mut document = Document::empty("");
+        for label in ["a", "b", "c"] {
+            history.begin(label, &document);
+            document = Document::empty(label);
+            history.commit(&document);
+        }
+        let first = history.go_to(1, &document).unwrap();
+        assert!(first.root["package"] == "a");
+        assert_eq!(history.steps().collect::<Vec<_>>(), ["a", "b", "c"]);
+        let last = history.go_to(3, &first).unwrap();
+        assert!(last.root["package"] == "c");
+        assert!(history.go_to(3, &last).is_none());
     }
 }

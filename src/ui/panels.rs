@@ -1,6 +1,6 @@
+use std::cmp::Ordering;
 use std::time::Duration;
 
-use eframe::egui::style::Margin;
 use eframe::egui::{
     self, vec2, Align, Align2, FontId, Key, Layout, Pos2, Rect, Response, RichText, Sense, Stroke,
     TextStyle, Ui,
@@ -11,7 +11,7 @@ use crate::app::CelesteMapEditor;
 use crate::map::problems::{Fix, Problem, Severity};
 use crate::play::Status;
 use crate::ui::theme::{
-    bar_frame, counted, primary_button, ACCENT, CANVAS, EDGE, PANEL, RAISED, TEXT, TEXT_MUTED,
+    bar_frame, counted, primary_button, ACCENT, CANVAS, EDGE, RAISED, TEXT, TEXT_MUTED,
     TEXT_SECONDARY,
 };
 use crate::ui::widgets::{explain, icon_button, keys, paint_text, row, search};
@@ -20,7 +20,6 @@ use crate::ui::{icons, menus};
 const NOTICE_TIME: Duration = Duration::from_millis(2200);
 const ROOM_ROW_HEIGHT: f32 = 26.0;
 const ROOM_ROW_PADDING: f32 = 20.0;
-const OVERVIEW_HEIGHT: f32 = 144.0;
 const PROBLEM_ROW_HEIGHT: f32 = 32.0;
 const FIX_WIDTH: f32 = 128.0;
 
@@ -119,27 +118,43 @@ fn open_map_title(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     });
 }
 
-pub fn room_list(editor: &mut CelesteMapEditor, ctx: &egui::Context) {
-    if editor.map.is_none() {
-        return;
+pub fn rooms(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let rooms = editor.map.as_ref().map_or(0, |map| map.rooms.len());
+    let found = search(ui, &mut editor.room_search, &format!("Search {}", counted(rooms, "room")));
+    ui.add_space(4.0);
+    let list = egui::ScrollArea::vertical().auto_shrink([false; 2]);
+    let first = list.show(ui, |ui| room_rows(editor, ui)).inner;
+    if let Some(first) = first.filter(|_| found.lost_focus() && ui.input().key_pressed(Key::Enter)) {
+        open_room(editor, first);
     }
-    let margin = Margin { left: 8.0, right: 8.0, top: 12.0, bottom: 8.0 };
-    let panel = egui::SidePanel::left("rooms").frame(egui::Frame::none().fill(PANEL).inner_margin(margin));
-    panel.default_width(208.0).width_range(160.0..=320.0).show(ctx, |ui| {
-        egui::TopBottomPanel::bottom("overview")
-            .frame(egui::Frame::none())
-            .show_inside(ui, |ui| overview(editor, ui));
-        let rooms = editor.map.as_ref().map_or(0, |map| map.rooms.len());
-        let found = search(ui, &mut editor.room_search, &format!("Search {}", counted(rooms, "room")));
-        ui.add_space(4.0);
-        let first = egui::ScrollArea::vertical()
-            .auto_shrink([false; 2])
-            .show(ui, |ui| room_rows(editor, ui))
-            .inner;
-        if let Some(first) = first.filter(|_| found.lost_focus() && ui.input().key_pressed(Key::Enter)) {
-            open_room(editor, first);
+}
+
+/// Everything done since the map was opened. A click goes back there, or forward again.
+pub fn history_list(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+    let Some(map) = &editor.map else { return };
+    let (now, steps) = (map.history.past().len(), map.history.steps());
+    let labels: Vec<String> = std::iter::once("Opened").chain(steps).map(String::from).collect();
+    let mut chosen = None;
+    let list = egui::ScrollArea::vertical().auto_shrink([false; 2]).stick_to_bottom(true);
+    ui.spacing_mut().item_spacing.y = 0.0;
+    list.show_rows(ui, ROOM_ROW_HEIGHT, labels.len(), |ui, shown| {
+        for step in shown {
+            let (rect, line) = row(ui, step == now, ROOM_ROW_HEIGHT);
+            let color = match step.cmp(&now) {
+                Ordering::Less => TEXT_SECONDARY,
+                Ordering::Equal => TEXT,
+                Ordering::Greater => TEXT_MUTED.linear_multiply(0.6),
+            };
+            let left = rect.left_center() + vec2(8.0, 0.0);
+            paint_text(ui, left, rect.width() - 16.0, &labels[step], TextStyle::Body, color);
+            if line.clicked() {
+                chosen = Some(step);
+            }
         }
     });
+    if let Some(step) = chosen {
+        editor.go_to_step(step);
+    }
 }
 
 /// Returns the first room shown.
@@ -181,10 +196,10 @@ fn open_room(editor: &mut CelesteMapEditor, room: usize) {
 }
 
 /// The whole map in small: where the view is, and a click away from anywhere.
-fn overview(editor: &mut CelesteMapEditor, ui: &mut Ui) {
+pub fn overview(editor: &mut CelesteMapEditor, ui: &mut Ui) {
     let Some(map) = &editor.map else { return };
     let Some(whole) = map.rooms.iter().map(|room| room.bounds).reduce(Rect::union) else { return };
-    let size = vec2(ui.available_width(), OVERVIEW_HEIGHT);
+    let size = ui.available_size().max(vec2(8.0, 8.0));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let inside = rect.shrink(8.0);
     let scale = (inside.size() / whole.size()).min_elem();

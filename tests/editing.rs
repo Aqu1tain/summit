@@ -6,6 +6,7 @@ use eframe::egui::{
 };
 use serde_json::{json, Value};
 use summit::app::catalog::Shape;
+use summit::app::layout::{Panel, Side};
 use summit::app::workspace::Dialog;
 use summit::app::{Action, CelesteMapEditor, Placing};
 use summit::config::keybindings::InputBinding;
@@ -563,4 +564,104 @@ fn plus_and_minus_change_the_brush() {
         session.frame(vec![Event::Text(text.to_string())]);
     }
     assert_eq!(session.editor.brush_size, 3);
+}
+
+impl Session {
+    fn header(&self, panel: Panel) -> Pos2 {
+        let docked = self.editor.docks.rect_of(panel);
+        let floating = self.editor.layout.floating().into_iter().find(|(other, _)| *other == panel);
+        let rect = docked.or(floating.map(|(_, rect)| rect)).unwrap();
+        rect.center_top() + vec2(0.0, 14.0)
+    }
+
+    fn carry(&mut self, from: Pos2, to: Pos2) {
+        self.button(from, PointerButton::Primary, true);
+        self.frame(vec![Event::PointerMoved(from + (to - from) * 0.5)]);
+        self.frame(vec![Event::PointerMoved(to)]);
+        self.button(to, PointerButton::Primary, false);
+        self.frame(vec![]);
+    }
+}
+
+#[test]
+fn panels_are_carried_by_their_headers() {
+    let mut session = Session::with_tool("carry", Tool::Select);
+    session.frame(vec![]);
+    session.frame(vec![]);
+    let map_before = session.editor.map.as_ref().unwrap().document().clone();
+
+    let right = session.editor.docks.rect_of(Panel::Properties).unwrap();
+    session.carry(session.header(Panel::Map), right.left_top() + vec2(60.0, 4.0));
+    assert_eq!(session.editor.layout.on(Side::Right), [Panel::Map, Panel::Properties, Panel::Objects]);
+    assert_eq!(session.editor.layout.on(Side::Left), [Panel::Rooms]);
+
+    let over_map = session.editor.canvas_rect.center();
+    session.carry(session.header(Panel::Objects), over_map);
+    let floating = session.editor.layout.floating();
+    assert_eq!(floating.len(), 1);
+    assert!(floating[0].1.contains(over_map));
+
+    session.carry(session.header(Panel::Objects), over_map + vec2(40.0, 30.0));
+    assert_eq!(session.editor.layout.floating()[0].1.min, floating[0].1.min + vec2(40.0, 30.0));
+
+    let rooms = session.editor.docks.rect_of(Panel::Rooms).unwrap();
+    session.carry(session.header(Panel::Objects), rooms.center_bottom() - vec2(0.0, 4.0));
+    assert_eq!(session.editor.layout.on(Side::Left), [Panel::Rooms, Panel::Objects]);
+    assert!(session.editor.map.as_ref().unwrap().document().is_same(&map_before));
+}
+
+#[test]
+fn panels_close_fold_and_come_back() {
+    let mut session = Session::with_tool("close", Tool::Select);
+    session.frame(vec![]);
+    session.frame(vec![]);
+    let map = session.editor.docks.rect_of(Panel::Map).unwrap();
+    let (fold, close) = (map.min + vec2(16.0, 14.0), map.right_top() + vec2(-16.0, 14.0));
+    for spot in [fold, close] {
+        session.button(spot, PointerButton::Primary, true);
+        session.button(spot, PointerButton::Primary, false);
+    }
+    let placed = session.editor.layout.get(Panel::Map);
+    assert!(placed.folded);
+    session.frame(vec![]);
+    let map = session.editor.docks.rect_of(Panel::Map).unwrap();
+    assert!(map.height() < 30.0);
+    let close = map.right_top() + vec2(-16.0, 14.0);
+    session.button(close, PointerButton::Primary, true);
+    session.button(close, PointerButton::Primary, false);
+    assert!(!session.editor.layout.get(Panel::Map).open);
+    assert_eq!(session.editor.layout.on(Side::Left), [Panel::Rooms]);
+}
+
+#[test]
+fn a_side_without_panels_takes_them_back() {
+    let mut session = Session::with_tool("empty-side", Tool::Select);
+    for panel in [Panel::Rooms, Panel::Map] {
+        session.editor.layout.get_mut(panel).open = false;
+    }
+    session.frame(vec![]);
+    session.frame(vec![]);
+    let edge = session.editor.canvas_rect.left_center() + vec2(10.0, 0.0);
+    session.carry(session.header(Panel::Properties), edge);
+    assert_eq!(session.editor.layout.on(Side::Left), [Panel::Properties]);
+}
+
+#[test]
+fn history_goes_to_any_step() {
+    let mut session = Session::with_tool("steps", Tool::Select);
+    session.editor.selection.set(0, vec![Part { item: REFILL, node: None }]);
+    let start = session.item(REFILL)["x"].clone();
+    for _ in 0..3 {
+        session.press(Key::ArrowRight, Modifiers::default());
+        session.press(Key::ArrowDown, Modifiers::default());
+    }
+    let end = session.item(REFILL).clone();
+    let steps = session.editor.map.as_ref().unwrap().history.past().len();
+    session.editor.layout.get_mut(Panel::History).open = true;
+    session.frame(vec![]);
+    session.editor.go_to_step(0);
+    assert_eq!(session.item(REFILL)["x"], start);
+    assert!(!session.is_modified());
+    session.editor.go_to_step(steps);
+    assert_eq!(session.item(REFILL), &end);
 }

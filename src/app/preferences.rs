@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::app::layout::Layout;
 use crate::app::ViewOptions;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -13,6 +14,7 @@ pub struct Preferences {
     pub view: ViewOptions,
     /// Scrolling moves the view and pinching zooms, which suits trackpads.
     pub scroll_moves: bool,
+    pub layout: Layout,
 }
 
 #[derive(Default)]

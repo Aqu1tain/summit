@@ -2,6 +2,7 @@ pub mod blend;
 pub mod canvas;
 pub mod decor;
 pub mod dialogs;
+pub mod docks;
 pub mod form;
 pub mod help;
 pub mod icons;

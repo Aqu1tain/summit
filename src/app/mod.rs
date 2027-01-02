@@ -4,6 +4,7 @@ pub mod clipboard;
 pub mod contents;
 mod edit;
 pub mod groups;
+pub mod layout;
 pub mod preferences;
 pub mod recent;
 pub mod shortcuts;
@@ -25,6 +26,7 @@ use crate::app::catalog::{Catalog, Shape};
 use crate::app::contents::Contents;
 use crate::app::favorites::Favorites;
 use crate::app::groups::Groups;
+use crate::app::layout::{Layout, Side as WindowSide};
 use crate::app::preferences::{Kept, Preferences};
 use crate::app::recent::Recent;
 use crate::app::selection::Selection;
@@ -42,7 +44,8 @@ use crate::ui::picture::Picture;
 use crate::ui::tools::{self, Gesture, Tool};
 #[cfg(target_os = "macos")]
 use crate::ui::system_menus::{self, SystemMenus};
-use crate::ui::{canvas, dialogs, library, panels, start, theme, toolbar};
+use crate::ui::docks::{self, Docks};
+use crate::ui::{canvas, dialogs, panels, start, theme, toolbar};
 
 const ZOOM_STEP: f32 = 1.2;
 
@@ -150,6 +153,8 @@ pub struct CelesteMapEditor {
     pub notice: Option<(String, Instant)>,
     pub recent: Recent,
     pub scroll_moves: bool,
+    pub layout: Layout,
+    pub docks: Docks,
     /// Leaves the whole window to the map and the tools.
     pub panels_hidden: bool,
     pub room_search: String,
@@ -210,6 +215,8 @@ impl Default for CelesteMapEditor {
             notice: None,
             recent: Recent::default(),
             scroll_moves: false,
+            layout: Layout::default(),
+            docks: Docks::default(),
             panels_hidden: false,
             room_search: String::new(),
             kept: Kept::default(),
@@ -426,7 +433,8 @@ impl CelesteMapEditor {
     fn keep_preferences(&mut self) {
         // What is only useful for a while does not come back by surprise.
         let view = ViewOptions { player: false, tests: false, ..self.view.clone() };
-        self.kept.update(&Preferences { view, scroll_moves: self.scroll_moves });
+        let layout = self.layout.clone();
+        self.kept.update(&Preferences { view, scroll_moves: self.scroll_moves, layout });
     }
 
     /// Notes the room being worked on, to come back to it.
@@ -490,19 +498,16 @@ impl CelesteMapEditor {
         panels::status_bar(self, ctx);
         panels::notice(self, ctx);
         panels::problem_list(self, ctx);
-        if !self.panels_hidden {
-            panels::room_list(self, ctx);
-        }
+        docks::side(self, ctx, WindowSide::Left);
         toolbar::show(self, ctx);
-        if !self.panels_hidden {
-            library::side_panel(self, ctx);
-        }
+        docks::side(self, ctx, WindowSide::Right);
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(theme::CANVAS))
             .show(ctx, |ui| match self.map {
                 Some(_) => canvas::show(self, ui),
                 None => start::show(self, ui),
             });
+        docks::floating(self, ctx);
         dialogs::show(self, ctx);
         dialogs::unsaved_changes(self, ctx);
     }

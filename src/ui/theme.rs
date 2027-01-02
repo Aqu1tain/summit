@@ -6,6 +6,8 @@ use eframe::egui::{
 
 pub const CANVAS: Color32 = Color32::from_rgb(20, 20, 22);
 pub const PANEL: Color32 = Color32::from_rgb(27, 27, 30);
+/// Header of a panel, which can be grabbed.
+pub const HEADER: Color32 = Color32::from_rgb(34, 34, 38);
 pub const RAISED: Color32 = Color32::from_rgb(40, 40, 44);
 pub const HOVERED: Color32 = Color32::from_rgb(50, 50, 55);
 pub const HAIRLINE: Color32 = Color32::from_rgb(46, 46, 50);

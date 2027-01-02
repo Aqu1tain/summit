@@ -7,7 +7,9 @@ use crate::app::catalog::Shape;
 use crate::app::favorites::Favorite;
 use crate::app::groups;
 use crate::app::{CelesteMapEditor, Placing};
+use crate::data::assets::CelesteAssets;
 use crate::map::document::{children, number, Document};
+use crate::map::file::MapFile;
 use crate::map::items::{self, ItemId, Layer, Part};
 use crate::map::rooms;
 use crate::plugins::LuaArgument;
@@ -49,23 +51,25 @@ impl CelesteMapEditor {
     }
 
     pub fn undo(&mut self) {
-        if self.read_only() {
-            return;
-        }
-        let Some(map) = &mut self.map else { return };
-        let before = map.document().levels.clone();
-        map.undo(self.assets.as_ref());
-        self.forget_missing();
-        self.show_changes(&before);
+        self.travel(MapFile::undo);
     }
 
     pub fn redo(&mut self) {
+        self.travel(MapFile::redo);
+    }
+
+    /// Goes back or forward to when this many changes had been made.
+    pub fn go_to_step(&mut self, step: usize) {
+        self.travel(|map, assets| map.go_to(step, assets));
+    }
+
+    fn travel(&mut self, travel: impl FnOnce(&mut MapFile, Option<&CelesteAssets>)) {
         if self.read_only() {
             return;
         }
         let Some(map) = &mut self.map else { return };
         let before = map.document().levels.clone();
-        map.redo(self.assets.as_ref());
+        travel(map, self.assets.as_ref());
         self.forget_missing();
         self.show_changes(&before);
     }

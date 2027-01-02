@@ -151,6 +151,12 @@ impl MapFile {
         }
     }
 
+    pub fn go_to(&mut self, step: usize, assets: Option<&CelesteAssets>) {
+        if let Some(document) = self.history.go_to(step, &self.document) {
+            self.replace(document, assets);
+        }
+    }
+
     pub fn replace(&mut self, document: Document, assets: Option<&CelesteAssets>) {
         self.document = document;
         self.refresh(assets);

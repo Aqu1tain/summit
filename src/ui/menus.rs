@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, vec2, Align2, Rounding, Sense, Stroke, TextStyle, Ui};
 
+use crate::app::layout::{Layout, Panel};
 use crate::app::recent;
 use crate::app::workspace::{Dialog, PlayFrom};
 use crate::app::{Action, CelesteMapEditor, ViewOptions};
@@ -50,6 +51,9 @@ pub fn all(editor: &CelesteMapEditor) -> Vec<Menu> {
     menus.push(Menu { title: "View", entries: view(editor) });
     if editor.map.is_some() {
         menus.push(Menu { title: "Play", entries: play(editor) });
+    }
+    if editor.map.is_some() {
+        menus.push(Menu { title: "Window", entries: window(editor) });
     }
     menus.push(Menu { title: "Help", entries: help() });
     menus
@@ -188,9 +192,6 @@ fn view(editor: &CelesteMapEditor) -> Vec<Entry> {
         with("C", option!(editor, "Player view", player)),
         option!(editor, "Hitboxes", hitboxes),
         Entry::Line,
-        with("H", check("Hide panels", editor.panels_hidden, |editor, _| {
-            editor.panels_hidden = !editor.panels_hidden;
-        })),
         check("Scrolling moves the view", editor.scroll_moves, |editor, _| {
             editor.scroll_moves = !editor.scroll_moves;
         }),
@@ -220,6 +221,23 @@ fn play(editor: &CelesteMapEditor) -> Vec<Entry> {
         }),
         item("Import test…", true, |editor, _| pick_recording(editor)),
     ]
+}
+
+/// Panels that are shown, and how to bring the closed ones back.
+fn window(editor: &CelesteMapEditor) -> Vec<Entry> {
+    let toggle = |panel: Panel| {
+        check(panel.title(), editor.layout.get(panel).open, move |editor, _| {
+            let placed = editor.layout.get_mut(panel);
+            placed.open = !placed.open;
+        })
+    };
+    let mut entries: Vec<Entry> = Panel::ALL.into_iter().map(toggle).collect();
+    entries.push(Entry::Line);
+    entries.push(with("H", check("Hide panels", editor.panels_hidden, |editor, _| {
+        editor.panels_hidden = !editor.panels_hidden;
+    })));
+    entries.push(item("Reset panels", true, |editor, _| editor.layout = Layout::default()));
+    entries
 }
 
 fn help() -> Vec<Entry> {
