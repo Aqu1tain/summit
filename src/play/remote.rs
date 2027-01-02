@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const OPENING_TIMEOUT: Duration = Duration::from_secs(30);
+/// Long enough for a large map to open.
+const ASKS_AGAIN: Duration = Duration::from_secs(8);
 
 /// Talks to the server Everest opens when its debug mode is on.
 #[derive(Clone, Copy)]
@@ -62,7 +64,7 @@ impl Remote {
         let area = encode(area);
         self.get(&format!("/reloadmap?area={area}&side=A"))?;
         if self.session()?.is_none() {
-            self.open(&area)?;
+            self.open(&area, ASKS_AGAIN)?;
         }
         let at = position.map(|(x, y)| format!("&x={x}&y={y}")).unwrap_or_default();
         let room = encode(room);
@@ -72,13 +74,20 @@ impl Remote {
     }
 
     /// Teleporting from the menu can crash Everest, which then creates the save
-    /// while the game reads it. Its console does it safely.
-    fn open(&self, area: &str) -> io::Result<()> {
-        self.get(&format!("/console?command=load%20{area}"))?;
+    /// while the game reads it. Its console does it safely, but what it opens is lost when
+    /// the title screen comes up at the same time.
+    fn open(&self, area: &str, again: Duration) -> io::Result<()> {
+        let load = format!("/console?command=load%20{area}");
+        self.get(&load)?;
+        let mut asked = Instant::now();
         let deadline = Instant::now() + OPENING_TIMEOUT;
         while self.session()?.is_none() {
             if Instant::now() > deadline {
                 return Err(io::Error::other("Celeste did not open the map, see its log.txt"));
+            }
+            if asked.elapsed() > again {
+                self.get(&load)?;
+                asked = Instant::now();
             }
             thread::sleep(Duration::from_millis(100));
         }
@@ -171,12 +180,21 @@ mod tests {
 
     /// Plays a map on a pretend game, and returns what was asked of it.
     fn requests_to_play(sessions: &'static [&'static str]) -> Vec<String> {
+        let play = |remote: Remote| remote.play("Summit/my-map", "a 00", Some((8.0, 16.0)));
+        requests(sessions, "/focus", play)
+    }
+
+    fn requests(
+        sessions: &'static [&'static str],
+        last: &'static str,
+        ask: impl FnOnce(Remote) -> io::Result<()>,
+    ) -> Vec<String> {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let mut sessions = sessions.iter().copied();
         let server = thread::spawn(move || {
             let mut asked = Vec::new();
-            while asked.last().map(String::as_str) != Some("/focus") {
+            while sessions.len() > 0 || asked.last().map(String::as_str) != Some(last) {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut request = [0; 512];
                 let length = stream.read(&mut request).unwrap();
@@ -188,7 +206,7 @@ mod tests {
             }
             asked
         });
-        Remote::new(port).play("Summit/my-map", "a 00", Some((8.0, 16.0))).unwrap();
+        ask(Remote::new(port)).unwrap();
         server.join().unwrap()
     }
 
@@ -200,6 +218,13 @@ mod tests {
     #[test]
     fn playing_reloads_then_teleports() {
         assert_eq!(requests_to_play(&[IN_LEVEL]), [RELOAD, "/session", TELEPORT, "/focus"]);
+    }
+
+    #[test]
+    fn a_map_that_does_not_open_is_asked_for_again() {
+        let asked = requests(&[MENU, MENU, IN_LEVEL], "/session", |remote| remote.open("a", Duration::ZERO));
+        let load = "/console?command=load%20a";
+        assert_eq!(asked, [load, "/session", load, "/session", load, "/session"]);
     }
 
     #[test]
