@@ -22,7 +22,7 @@ Priorities come from what mapmakers report on r/celestegame, on the issue tracke
 | P2 | Camera and physics simulation | Done for jumps, one dash, springs, bubbles, bumpers and crystals, with walls, spikes and landings. Objects that move are taken where they start |
 | P2 | Visual history | Done, each step and version shows what changed |
 | P2 | Groups, areas and alignment | Done, groups are the ones Lönn reads |
-| P2 | Tileset and decal registry editors | Not started |
+| P2 | Tileset and decal registry editors | Done: tilesets made by recoloring others or from an image, decals brought in and given effects, characters with their own faces. Masks of tilesets are not drawn |
 | P2 | Playtest analytics | Done without a companion mod, no comments from testers yet |
 | P3 | Real-time collaboration | To be evaluated |
 

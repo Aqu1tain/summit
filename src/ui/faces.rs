@@ -80,9 +80,12 @@ pub fn speaker(ui: &mut Ui, assets: Option<&mut CelesteAssets>, own: &str, line:
         let menu = egui::ComboBox::from_id_source("speaker").width(width).selected_text(shown);
         menu.show_ui(ui, |ui| {
             ui.set_min_width((CARD.x + 4.0) * COLUMNS as f32);
-            if ui.selectable_label(name.is_none(), NOBODY).clicked() {
-                line.speaker = None;
-            }
+            ui.horizontal(|ui| {
+                if ui.selectable_label(name.is_none(), NOBODY).clicked() {
+                    line.speaker = None;
+                }
+                chosen.adds_character = ui.button("Add a character…").clicked();
+            });
             let mut characters: Vec<(&String, &Vec<Face>)> = portraits.iter().collect();
             characters.sort_by_key(|(name, _)| !name.starts_with(own));
             for row in characters.chunks(COLUMNS) {
@@ -97,9 +100,6 @@ pub fn speaker(ui: &mut Ui, assets: Option<&mut CelesteAssets>, own: &str, line:
                         }
                     }
                 });
-            }
-            if ui.button("Add a character…").clicked() {
-                chosen.adds_character = true;
             }
         });
         let Some(speaker) = &mut line.speaker else { return };
