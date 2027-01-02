@@ -11,16 +11,16 @@ Priorities come from what mapmakers report on r/celestegame, on the issue tracke
 | P0 | Lönn plugin compatibility | Done, 724 entities with 14 mods installed |
 | P0 | Full room management | Done |
 | P0 | Autosave and recovery | Done |
-| P1 | Search in the player's own words, with previews | Done, previews are still images |
-| P1 | Interactive inspector | Done, links between switches and gates are not drawn |
+| P1 | Search in the player's own words, with previews | Done, previews move under the cursor |
+| P1 | Interactive inspector | Done, with lines from switches to what they open and between objects that share a flag |
 | P1 | One key playtest | Done, checked with Celeste 1.4 and Everest on macOS. Everest does not support Celeste 1.5 yet |
 | P1 | Diagnostics and dependencies | Done |
-| P1 | Visual styleground editor | Images and effects look and move as in the game, dark rooms and their lights too. Tentacles and the glow are missing |
+| P1 | Visual styleground editor | Done, images, effects, dark rooms, glow and tentacles look and move as in the game |
 | P1 | Project manager | Done |
 | P2 | Reference mode | Done, one map at a time |
 | P2 | Prefabs | Done |
-| P2 | Camera and physics simulation | Springs, jumps and camera frame |
-| P2 | Visual history | Versions open as references, without thumbnails |
+| P2 | Camera and physics simulation | Done for jumps, one dash, springs, bubbles, bumpers and crystals, with walls, spikes and landings. Objects that move are taken where they start |
+| P2 | Visual history | Done, each step and version shows what changed |
 | P2 | Groups, areas and alignment | Done, groups are the ones Lönn reads |
 | P2 | Tileset and decal registry editors | Not started |
 | P2 | Playtest analytics | Done without a companion mod, no comments from testers yet |
@@ -47,12 +47,12 @@ Same Mac, same Celeste folder and mods, Lönn 1.0.13, best of two or three runs 
 
 | Map | Opening, Summit | Opening, Lönn | Moving, Summit | Moving, Lönn | Memory, Summit | Memory, Lönn |
 |---|---|---|---|---|---|---|
-| Forsaken City | 1.1 s | 9.5 s | 1 ms | 8 ms | 340 MB | 231 MB |
-| The Summit | 1.8 s | 21.0 s | 8 ms | 16 ms | 633 MB | 304 MB |
-| Farewell | 1.5 s | 24.3 s | 5 ms | 84 ms | 551 MB | 307 MB |
-| The Sentient Forest | 2.5 s | 25.3 s | 8 ms | 72 ms | 599 MB | 303 MB |
+| Forsaken City | 1.1 s | 9.5 s | 1 ms | 8 ms | 274 MB | 231 MB |
+| The Summit | 1.8 s | 21.0 s | 8 ms | 16 ms | 455 MB | 304 MB |
+| Farewell | 1.5 s | 24.3 s | 5 ms | 84 ms | 359 MB | 307 MB |
+| The Sentient Forest | 2.5 s | 25.3 s | 8 ms | 72 ms | 374 MB | 303 MB |
 
-With the whole map on screen, a frame takes Summit 1 to 6 ms and Lönn 0.6 to 6 ms. Summit draws what moved at once and looks at the rest of the room over the next frames, Lönn redraws all the entities of the room. Summit uses more memory. Rysy was not timed, it needs .NET 10.
+With the whole map on screen, a frame takes Summit 1 to 6 ms and Lönn 0.6 to 6 ms. Summit draws what moved at once and looks at the rest of the room over the next frames, Lönn redraws all the entities of the room. Summit uses more memory, by 17 to 50%. Rysy was not timed, it needs .NET 10.
 
 ## References
 
