@@ -32,13 +32,17 @@ const MANIFEST: &str = "- Name: SummitPlaytest
     - Name: EverestCore
       Version: 1.4465.0
 ";
-const BACK: [(&str, &str); 6] = [
+const BACK: [(&str, &str); 10] = [
     ("English", "Back to Summit"),
     ("French", "Revenir à Summit"),
     ("German", "Zurück zu Summit"),
     ("Spanish", "Volver a Summit"),
     ("Italian", "Torna a Summit"),
     ("Brazilian Portuguese", "Voltar ao Summit"),
+    ("Russian", "Вернуться в Summit"),
+    ("Japanese", "Summitにもどる"),
+    ("Korean", "Summit으로 돌아가기"),
+    ("Simplified Chinese", "返回 Summit"),
 ];
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(90);
 const STEAM_TIMEOUT: Duration = Duration::from_secs(120);
