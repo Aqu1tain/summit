@@ -141,6 +141,10 @@ pub struct CelesteMapEditor {
     pub outline_only: bool,
     pub regular_shape: bool,
     pub pixel_precision: bool,
+    /// Objects dropped over another room go in it, rather than asking.
+    pub drops_change_room: bool,
+    /// Objects just dropped over another room, until something else is done.
+    pub dropped: Option<Selection>,
     pub placing: Option<Placing>,
     pub library_layer: Layer,
     /// What the objects to place are for, all of them when there is none.
@@ -208,6 +212,8 @@ impl Default for CelesteMapEditor {
             outline_only: false,
             regular_shape: false,
             pixel_precision: false,
+            drops_change_room: false,
+            dropped: None,
             placing: None,
             library_layer: Layer::Entities,
             category: None,
@@ -465,7 +471,8 @@ impl CelesteMapEditor {
         // What is only useful for a while does not come back by surprise.
         let view = ViewOptions { player: false, tests: false, ..self.view.clone() };
         let layout = self.layout.clone();
-        self.kept.update(&Preferences { view, scroll_moves: self.scroll_moves, layout });
+        let (scroll_moves, drops_change_room) = (self.scroll_moves, self.drops_change_room);
+        self.kept.update(&Preferences { view, scroll_moves, drops_change_room, layout });
     }
 
     /// Notes the room being worked on, to come back to it.

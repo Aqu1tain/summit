@@ -14,6 +14,7 @@ pub struct Preferences {
     pub view: ViewOptions,
     /// Scrolling moves the view and pinching zooms, which suits trackpads.
     pub scroll_moves: bool,
+    pub drops_change_room: bool,
     pub layout: Layout,
 }
 

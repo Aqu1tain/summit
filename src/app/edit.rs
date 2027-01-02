@@ -213,6 +213,45 @@ impl CelesteMapEditor {
         self.tool = Tool::Select;
     }
 
+    /// Where the selected objects are on the map, when they are whole.
+    pub fn selection_rect(&self) -> Option<Rect> {
+        let room = self.map.as_ref()?.rooms.get(self.selection.room)?;
+        let parts = &self.selection.parts;
+        if parts.iter().any(|part| part.node.is_some()) {
+            return None;
+        }
+        parts.iter().filter_map(|part| room.part_rect(*part, self.assets.as_ref())).reduce(Rect::union)
+    }
+
+    /// The room the selected objects are over, when it is not their own.
+    pub fn room_under_selection(&self) -> Option<usize> {
+        let center = self.selection_rect()?.center();
+        let rooms = &self.map.as_ref()?.rooms;
+        let hidden = self.read_only() || !self.view.all_rooms;
+        if hidden || rooms.get(self.selection.room)?.contains(center) {
+            return None;
+        }
+        rooms.iter().position(|room| room.contains(center))
+    }
+
+    /// Gives the selected objects to another room, without moving them on the map.
+    pub fn move_to_room(&mut self, target: usize) {
+        let origin = |room: usize| Some(self.map.as_ref()?.rooms.get(room)?.bounds.min);
+        let source = self.selection.room;
+        let Some((from, to)) = origin(source).zip(origin(target)) else { return };
+        let Some(mut objects) = self.selected_objects() else { return };
+        objects.iter_mut().for_each(|(_, item)| items::shift_with_nodes(item, from - to));
+        let parts = self.selection.parts.clone();
+        let added = self.edit("Change room", |document| {
+            document.level_mut(source).map(|level| items::remove(level, &parts));
+            let level = document.level_mut(target)?;
+            Some(objects.into_iter().map(|(layer, item)| items::add(level, layer, item)).collect::<Vec<_>>())
+        });
+        let parts = added.flatten().unwrap_or_default().into_iter().map(|item| Part { item, node: None });
+        self.selection.set(target, parts.collect());
+        self.go_to_room(target);
+    }
+
     /// Gets ready to place objects like this one, with its settings.
     pub fn place_copy_of(&mut self, layer: Layer, item: Value) {
         let shape = match (item["width"].is_number() || item["height"].is_number(), layer.kind()) {

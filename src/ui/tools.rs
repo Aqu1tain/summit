@@ -611,7 +611,15 @@ fn finish(editor: &mut CelesteMapEditor) {
             }
         }
         Gesture::Move { applied, .. } if moves_whole_objects(editor) && applied != Vec2::ZERO => {
+            if let Some(map) = &mut editor.map {
+                map.begin("Move");
+            }
             editor.edit_selection("Move", |level, parts| items::translate(level, parts, applied));
+            match editor.room_under_selection() {
+                Some(room) if editor.drops_change_room => editor.move_to_room(room),
+                Some(_) => editor.dropped = Some(editor.selection.clone()),
+                None => {}
+            }
         }
         Gesture::Lasso { from, kept } => {
             if let Some(p) = pointer {

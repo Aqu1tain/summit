@@ -723,3 +723,61 @@ fn closing_goes_back_to_the_start() {
     session.frame(vec![]);
     assert!(session.editor.map.is_none());
 }
+
+fn refill_dropped_in_the_next_room(name: &str, always: bool) -> Session {
+    let mut session = Session::with_tool(name, Tool::Select);
+    session.editor.add_room(Rect::from_min_size(ORIGIN + vec2(320.0, 0.0), vec2(320.0, 184.0)));
+    session.editor.tool = Tool::Select;
+    session.editor.go_to_room(0);
+    session.editor.drops_change_room = always;
+    session.frame(vec![]);
+    session.editor.show_map_whole();
+    session.frame(vec![]);
+    let item = session.item(REFILL).clone();
+    let at = |key: &str| item[key].as_f64().unwrap() as f32;
+    session.editor.selection.set(0, vec![Part { item: REFILL, node: None }]);
+    session.drag((at("x"), at("y")), (at("x") + 320.0, at("y")));
+    session
+}
+
+#[test]
+fn objects_dropped_over_another_room_ask_where_they_belong() {
+    let mut session = refill_dropped_in_the_next_room("ask-room", false);
+    let count = session.entity_count();
+    assert_eq!(session.editor.selection.room, 0);
+    assert!(session.editor.dropped.is_some());
+    let x = session.item(REFILL)["x"].as_i64().unwrap();
+    let place = session.editor.selection_rect().unwrap();
+
+    let target = session.editor.room_under_selection().unwrap();
+    session.editor.move_to_room(target);
+    assert_eq!((session.editor.selection.room, session.editor.current_room), (1, 1));
+    assert_eq!(session.entity_count(), count - 1);
+    let id = session.editor.selection.parts[0].item;
+    assert_eq!(session.editor.item(1, id).unwrap()["x"], x - 320);
+    assert_eq!(session.editor.selection_rect().unwrap(), place);
+    session.frame(vec![]);
+    assert!(session.editor.dropped.is_none());
+    session.undo();
+    assert_eq!(session.entity_count(), count);
+}
+
+#[test]
+fn objects_can_always_change_room_when_dropped() {
+    let mut session = refill_dropped_in_the_next_room("always-room", true);
+    assert_eq!(session.editor.selection.room, 1);
+    assert!(session.editor.dropped.is_none());
+    let moved = session.entity_count();
+    session.undo();
+    assert_eq!(session.entity_count(), moved + 1);
+    assert!(session.editor.map.as_ref().unwrap().history.undo_label() != Some("Move"));
+}
+
+#[test]
+fn moving_within_a_room_asks_nothing() {
+    let mut session = Session::with_tool("same-room", Tool::Select);
+    let item = session.item(REFILL).clone();
+    let at = |key: &str| item[key].as_f64().unwrap() as f32;
+    session.drag((at("x"), at("y")), (at("x") + 16.0, at("y")));
+    assert!(session.editor.dropped.is_none());
+}

@@ -161,6 +161,15 @@ fn edit(editor: &CelesteMapEditor) -> Vec<Entry> {
         with("F", item("Change decal side", selected, |editor, _| editor.swap_decals())),
         with("N", item("Add node", selected, |editor, _| tools::add_node(editor))),
         Entry::Line,
+        item("Move to the room below", editor.room_under_selection().is_some(), |editor, _| {
+            if let Some(room) = editor.room_under_selection() {
+                editor.move_to_room(room);
+            }
+        }),
+        check("Dropped objects change room", editor.drops_change_room, |editor, _| {
+            editor.drops_change_room = !editor.drops_change_room;
+        }),
+        Entry::Line,
         item("Duplicate room", true, |editor, _| editor.duplicate_rooms()),
         item("Fix problems", !editor.checks.problems.is_empty(), |editor, _| editor.checks.open = true),
         with("X", check("Move by pixels", editor.pixel_precision, |editor, _| {

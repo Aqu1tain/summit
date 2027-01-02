@@ -14,6 +14,7 @@ Summit is a graphical editor for Celeste maps. It reads and writes the game's bi
 - Edits one object or fifty at once, with handles on the map and every setting explained
 - Lists what a room is made of, and selects every object of a kind in one click
 - Groups objects the way Lönn does, lines them up and spaces them evenly
+- Asks which room objects belong to when they are dropped over another one
 - Creates, moves, resizes and duplicates rooms, one or several, and copies them from a map to another
 - Keeps the whole map in sight in a corner, and reopens maps where you left them
 - Saves a room or the whole map as a picture

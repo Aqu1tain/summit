@@ -17,7 +17,7 @@ use crate::map::rooms;
 use crate::map::styles::Side;
 use crate::ui::{overlays, picture};
 use crate::ui::paint::Batch;
-use crate::ui::theme::{ACCENT, CANVAS, TEXT};
+use crate::ui::theme::{self, ACCENT, CANVAS, TEXT};
 use crate::ui::tools::{self, edges_at, Gesture, Tool};
 
 const ROOM_FILL: Color32 = Color32::from_rgb(30, 30, 33);
@@ -38,6 +38,8 @@ const OVERFLOW_MARGIN: f32 = 64.0;
 /// Time spent per frame on rooms seen for the first time.
 const OBJECTS_BUDGET: Duration = Duration::from_millis(6);
 const SCROLL_PER_ZOOM: f32 = 400.0;
+/// Room taken by the question about objects dropped over another room.
+const QUESTION: Vec2 = Vec2::new(260.0, 84.0);
 
 pub fn show(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
@@ -61,7 +63,45 @@ pub fn show(editor: &mut CelesteMapEditor, ui: &mut egui::Ui) {
     }
     show_cursor(editor, &response);
     draw(editor, &painter, response.rect);
+    ask_for_room(editor, &response);
     picture::advance(editor, &painter);
+}
+
+/// Under objects dropped over another room: they stay in theirs unless told otherwise.
+fn ask_for_room(editor: &mut CelesteMapEditor, response: &Response) {
+    if editor.gesture.is_some() || editor.dropped.as_ref() != Some(&editor.selection) {
+        if editor.gesture.is_none() {
+            editor.dropped = None;
+        }
+        return;
+    }
+    let (Some(rect), Some(target)) = (editor.selection_rect(), editor.room_under_selection()) else {
+        editor.dropped = None;
+        return;
+    };
+    let Some(rooms) = editor.map.as_ref().map(|map| &map.rooms) else { return };
+    let names = [target, editor.selection.room].map(|room| rooms[room].name.clone());
+    let below = editor.camera.rect_to_screen(rect).center_bottom() + Vec2::new(0.0, 12.0);
+    let inside = response.rect.shrink(8.0);
+    let corner = below - Vec2::new(QUESTION.x / 2.0, 0.0);
+    let corner = corner.clamp(inside.min, (inside.max - QUESTION).max(inside.min));
+    let area = egui::Area::new("room of dropped objects").order(egui::Order::Foreground);
+    let (mut moves, mut stays) = (false, false);
+    area.current_pos(corner).show(&response.ctx, |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                moves = ui.add(theme::primary_button(&format!("Move to {}", names[0]))).clicked();
+                stays = ui.button(format!("Keep in {}", names[1])).clicked();
+            });
+            ui.checkbox(&mut editor.drops_change_room, "Always move");
+        });
+    });
+    if moves || editor.drops_change_room {
+        editor.move_to_room(target);
+    }
+    if moves || stays || editor.drops_change_room {
+        editor.dropped = None;
+    }
 }
 
 /// The cursor tells what a press would do.
